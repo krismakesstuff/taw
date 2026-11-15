@@ -772,7 +772,29 @@ void findHits (const float* x, int n, double rate, float peak, Heard& heard)
 
         // And not within 80 ms of the last: a mouth's drum is a consonant and then its body, one
         // hit that can jump twice.
-        if (! held && (onsets.empty() || onset - onsets.back() > (int) (0.08 * rate)))
+        //
+        // Nor a wobble in the last one's tail (a mouth's "boom" rings for a while, unevenly): a
+        // quarter of a second on, a new hit comes after the last has died away, or is as loud.
+        bool tail = false;
+
+        if (! onsets.empty() && onset - onsets.back() < (int) (0.25 * rate))
+        {
+            const int win = 10 * block;
+            double lastPeak = 0.0, dip = 1.0e9, now = 0.0;
+
+            for (int i = onsets.back(); i + win <= onset; i += win / 2)
+                lastPeak = std::max (lastPeak, energy (i, win));
+
+            for (int i = onsets.back(); i + 2 * win <= onset + win; i += win / 2)
+                dip = std::min (dip, energy (i, 2 * win));
+
+            for (int i = onset; i < onset + 4 * win; i += win / 2)
+                now = std::max (now, energy (i, win));
+
+            tail = dip > 0.03 * lastPeak && now < 0.5 * lastPeak; // never 15 dB down, and 3 dB under it
+        }
+
+        if (! held && ! tail && (onsets.empty() || onset - onsets.back() > (int) (0.08 * rate)))
             onsets.push_back (onset);
     }
 
@@ -1104,9 +1126,52 @@ std::vector<int> beatSteps (const std::vector<HumHit>& hits, double nearBpm, dou
     origin = pulseTimes.front() - steps[pulse.front()] * early;
     return steps;
 }
+
+// How late a take made to a click came back, over what the phone knew of: the way out to the
+// ear and back in through the microphone is longer than a browser says (a tenth of a second
+// and more), and the same for every sound. It's the shift that puts the most of the take on the
+// click's beats, then its half beats, then its sixteenths (loud hits counting for more), from a
+// touch early to a quarter of a second late; of two that fit as well, the smaller.
+double lateness (const std::vector<double>& times, const std::vector<double>& weights, double downbeat, double beat)
+{
+    if (times.size() < 3)
+        return 0.0;
+
+    const double slack = std::min (0.03, beat / 12.0);
+    double best = 0.0, bestScore = -1.0;
+
+    for (int ms = -40; ms <= 250; ms += 2)
+    {
+        const double shift = ms / 1000.0;
+        double score = 0.0;
+
+        for (size_t i = 0; i < times.size(); ++i)
+        {
+            const double at = times[i] - downbeat - shift;
+            double worth = 1.0;
+
+            for (const double grid : { beat, beat / 2.0, beat / 4.0 })
+            {
+                const double off = (at - grid * std::round (at / grid)) / slack;
+                score += weights[i] * worth * std::exp (-0.5 * off * off);
+                worth *= 0.5;
+            }
+        }
+
+        score *= 1.0 - 0.2 * std::abs (shift) / 0.25;
+
+        if (score > bestScore)
+        {
+            bestScore = score;
+            best = shift;
+        }
+    }
+
+    return best;
+}
 } // namespace
 
-HumPart arrange (const Heard& heard, bool asBeat, double nearBpm, double downbeat, bool onGrid)
+HumPart arrange (const Heard& heard, bool asBeat, double nearBpm, double downbeat, bool onGrid, double late)
 {
     HumPart part;
 
@@ -1128,6 +1193,16 @@ HumPart arrange (const Heard& heard, bool asBeat, double nearBpm, double downbea
             for (const auto& note : heard.notes)
                 times.push_back (note.start);
 
+        std::vector<double> weights;
+
+        if (asBeat)
+            for (const auto& hit : heard.hits)
+                weights.push_back (std::pow (10.0, hit.levelDb / 20.0));
+        else
+            weights.assign (times.size(), 1.0);
+
+        part.late = late >= 0.0 ? late : lateness (times, weights, downbeat, 60.0 / nearBpm);
+        downbeat += part.late;
         part.bpm = nearBpm;
         part.firstOnset = downbeat;
         const double step = 15.0 / nearBpm;

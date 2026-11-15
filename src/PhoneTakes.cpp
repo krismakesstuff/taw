@@ -204,8 +204,13 @@ void App::stepPhoneJob()
         if (first && clicked)
             session->tree().setProperty (ids::bpm, std::round (job.take.bpm), um());
 
-        job.part = clicked ? arrange (*heard, drums, session->bpm(), job.take.downbeat, job.take.onGrid)
+        // How late the phone's takes come back is found from a beat (its hits say it plainly) and
+        // kept for what's sung after it, whose notes start too softly to tell.
+        job.part = clicked ? arrange (*heard, drums, session->bpm(), job.take.downbeat, job.take.onGrid, drums ? -1.0 : phoneLate)
                            : arrange (*heard, drums, first ? 0.0 : session->bpm(), -1.0, job.take.onGrid);
+
+        if (clicked && drums && heard->hits.size() >= 3)
+            phoneLate = job.part.late;
         job.heardTake = *heard;
 
         // Notes kept to a key, so one sung part agrees with the next: the one the phone named,

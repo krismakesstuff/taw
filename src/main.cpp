@@ -4032,8 +4032,11 @@ int main (int argc, char** argv)
         // the take's own tempo): a row of steps for each drum, or the notes by beat.
         if (args.contains ("drums") || args.contains ("notes"))
         {
-            const auto part = taw::arrange (*heard, args.contains ("drums"), args[2].getDoubleValue()); // near the bpm given, if one is
-            std::printf ("\nas a part: %.2f bpm, %g beats, from %.3f s\n", part.bpm, part.beats, part.firstOnset);
+            // Near the bpm given, if one is; "click 0.1": made to a click at it, beat one 0.1 s in.
+            const int click = args.indexOf ("click");
+            const auto part = taw::arrange (*heard, args.contains ("drums"), args[2].getDoubleValue(), click > 0 ? args[click + 1].getDoubleValue() : -1.0);
+            std::printf ("\nas a part: %.2f bpm, %g beats, from %.3f s%s\n", part.bpm, part.beats, part.firstOnset,
+                         click > 0 ? (", " + juce::String (juce::roundToInt (part.late * 1000.0)) + " ms late").toRawUTF8() : "");
             juce::StringArray kinds;
 
             for (const auto& hit : part.hits)

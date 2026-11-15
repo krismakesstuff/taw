@@ -33,6 +33,11 @@
 - Sung parts from the phone are kept to a key, so one agrees with the next: found from the first
   one (or chosen on the phone, or `phone key a minor`), and the notes outside it go to the nearest
   one inside. `phone key auto` finds it again; "no key" on the phone leaves the notes as sung.
+- A take made to the phone's click comes back later than the phone knows (a tenth of a second
+  and more), which put a whole beat a sixteenth late: how late is now found from the take itself
+  (a beat says it plainly; what's sung after it uses the same), and the part and its recording
+  are lined up by it.
+- A beatboxed kick that rings ("boom") is one hit: a wobble in its tail isn't a second one.
 - "Snap to the grid" on the phone (on unless turned off): off, hits and notes land where they
   were played.
 - The phone's page says when the session closed in taw, or when taw can't be reached any more,

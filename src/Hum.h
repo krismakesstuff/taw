@@ -72,7 +72,8 @@ struct HumPart
     std::vector<Hit> hits;   // ... or a beat, as asked for
     double bpm = 120.0;
     double firstOnset = 0.0;
-    double beats = 0.0;      // its length, in whole bars of four
+    double late = 0.0;       // a take made to a click: how late it came back (see arrange)
+    double beats = 0.0;     // its length, in whole bars of four
 };
 
 // nearBpm: the tempo it was hummed to (the session's), if there was one; 0 finds it from the
@@ -80,7 +81,9 @@ struct HumPart
 // downbeat: where in the take beat one fell, for a take made to a click at nearBpm (firstOnset
 // is then that, not the first sound); under 0, the first sound is taken to be beat one.
 // onGrid: on sixteenths; else where it was sung or hit, to the tempo.
-HumPart arrange (const Heard&, bool asBeat, double nearBpm = 0.0, double downbeat = -1.0, bool onGrid = true);
+// late: how much later than the downbeat the click's beat one really came back (the phone's way
+// out and in, beyond what it knew of); under 0 finds it from the take, and the part's `late` says.
+HumPart arrange (const Heard&, bool asBeat, double nearBpm = 0.0, double downbeat = -1.0, bool onGrid = true, double late = -1.0);
 
 // A key, for sung parts to agree in: the notes outside it go to the nearest one inside (the way
 // the voice was leaning).

@@ -480,6 +480,7 @@ public:
     Result phoneCommand (const juce::String& arg);
     Result startPhoneSession();  // a new session ("phone", unless a name was given) with the link on: taw --phone, :phone
     bool phoneAtStart = false;   // taw --phone: once the device is open
+    double phoneLate = -1.0;      // how late the phone's clicked takes come back, from its last beat (-1: not known)
     double phoneStartBeat = -1.0; // where the parts made from takes start: the first one's bar, or "phone here" (-1: not yet)
     juce::File phoneStartIn;      // the session that's true of
     std::optional<HumKey> phoneKey; // the key its sung parts are kept to: the first one's, or "phone key" (none yet: found from the next)

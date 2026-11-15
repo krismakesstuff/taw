@@ -82,6 +82,10 @@ const char* const page = R"html(<!doctype html>
   <label><input type="radio" name="as" value="notes"><b>notes</b></label>
 </div>
 <select id="inst" hidden></select>
+<select id="part" hidden>
+  <option value="melody">a melody: the notes you sing</option>
+  <option value="chords">chords: each note you sing is a chord's root</option>
+</select>
 <select id="drum" hidden>
   <option value="">the whole kit: taw tells the drums apart</option>
   <option value="kick">kick: every hit is a kick</option>
@@ -211,15 +215,22 @@ const char* const page = R"html(<!doctype html>
   if (drumBox.selectedIndex < 0) drumBox.value = '';
   drumBox.addEventListener ('change', () => { keep ('taw.drum', drumBox.value); showChoice(); });
 
+  const partBox = document.getElementById('part');
+  partBox.value = kept ('taw.part') || 'melody';
+  if (partBox.selectedIndex < 0) partBox.value = 'melody';
+  partBox.addEventListener ('change', () => { keep ('taw.part', partBox.value); showChoice(); });
+
   function showChoice () {
     const as = chosen();
     inst.hidden = as !== 'notes';
     drumBox.hidden = as !== 'drums';
+    partBox.hidden = as !== 'notes';
     keyBox.hidden = as !== 'notes';
     gridRow.hidden = as === 'audio';
     hint.textContent = as === 'drums' ? (drumBox.value ? 'One drum at a time: every hit goes on one track, with the recording beside it, muted.'
                                          : 'Beatbox it: kicks, snares, hats. taw puts the hits on drum tracks, with the recording beside them, muted.')
-                     : as === 'notes' ? 'Hum or sing it. taw writes the notes for the instrument, with the recording beside them, muted.'
+                     : as === 'notes' ? (partBox.value === 'chords' ? 'Hum or sing the roots. taw writes a chord of the key on each, with the recording beside them, muted.'
+                                                    : 'Hum or sing it. taw writes the notes for the instrument, with the recording beside them, muted.')
                      : 'The recording goes on a track as it is.';
   }
 
@@ -256,7 +267,7 @@ const char* const page = R"html(<!doctype html>
   function send (file, click) {
     const as = chosen(), instrument = as === 'notes' ? inst.value : as === 'drums' ? drumBox.value : '';
     const clicked = (click ? '&at=' + click.at.toFixed (4) + '&bpm=' + click.bpm : '')
-                  + '&grid=' + (gridBox.checked ? 1 : 0) + '&key=' + encodeURIComponent (keyBox.value);
+                  + '&grid=' + (gridBox.checked ? 1 : 0) + '&key=' + encodeURIComponent (keyBox.value) + (as === 'notes' && partBox.value === 'chords' ? '&part=chords' : '');
     const row = document.createElement('li');
     const note = document.createElement('small');
     const bar = document.createElement('div');
@@ -782,7 +793,7 @@ struct PhoneLink::Server final : private juce::Thread
         // An upload: the file's name and what to make of it in the query, the file itself as the body.
         juce::String name, as ("audio"), instrument;
         double downbeat = -1.0, bpm = 0.0;
-        bool onGrid = true;
+        bool onGrid = true, chords = false;
         juce::String key ("auto");
 
         for (const auto& pair : juce::StringArray::fromTokens (query, "&", ""))
@@ -799,6 +810,8 @@ struct PhoneLink::Server final : private juce::Thread
                 downbeat = juce::jlimit (0.0, 60.0, value.getDoubleValue());
             else if (pair.startsWith ("grid="))
                 onGrid = value != "0";
+            else if (pair.startsWith ("part="))
+                chords = value == "chords";
             else if (pair.startsWith ("key="))
                 key = value.trim().substring (0, 20);
             else if (pair.startsWith ("bpm="))
@@ -857,7 +870,7 @@ struct PhoneLink::Server final : private juce::Thread
 
         {
             const juce::ScopedLock sl (lock);
-            arrived.push_back ({ file, as, instrument, bpm >= 20.0 ? downbeat : -1.0, bpm >= 20.0 ? bpm : 0.0, onGrid, key });
+            arrived.push_back ({ file, as, instrument, bpm >= 20.0 ? downbeat : -1.0, bpm >= 20.0 ? bpm : 0.0, onGrid, key, chords && as == "notes" });
             ++count;
             statusText = "got " + name;
         }

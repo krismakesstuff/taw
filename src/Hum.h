@@ -100,6 +100,10 @@ struct HumKey
 HumKey keyOf (const HumPart&);          // the key its notes fit best (by how long each is held)
 void snapToKey (HumPart&, HumKey);
 
+// Each note becomes the chord of the key on it: the note, and the third and fifth over it (a
+// note outside the key gets a major chord).
+void chordsOf (HumPart&, HumKey);
+
 // A time in seconds as beats at a tempo, on a grid (in beats; 0 leaves it alone).
 double humBeat (double seconds, double bpm, double grid);
 } // namespace taw

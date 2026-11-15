@@ -271,6 +271,14 @@ void App::stepPhoneJob()
             inKey = " in " + phoneKey->name();
         }
 
+        // Chords: one of the key on each note sung (with no key kept to, the one the take fits).
+        if (! drums && job.take.chords)
+        {
+            const auto key = job.take.key != "off" && phoneKey.has_value() ? *phoneKey : keyOf (job.part);
+            chordsOf (job.part, key);
+            inKey = " as chords in " + key.name();
+        }
+
         if (first && ! clicked)
             session->tree().setProperty (ids::bpm, std::round (job.part.bpm), um());
 

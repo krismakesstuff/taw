@@ -1400,6 +1400,39 @@ void snapToKey (HumPart& part, HumKey key)
     }
 }
 
+void chordsOf (HumPart& part, HumKey key)
+{
+    std::vector<HumPart::Note> chords;
+
+    for (const auto& root : part.notes)
+    {
+        chords.push_back (root);
+        int pitch = root.pitch;
+
+        for (int tone = 0; tone < 2; ++tone)
+        {
+            if (key.has (root.pitch))
+            {
+                // Two steps of the key up: the third, then the fifth.
+                for (int steps = 0; steps < 2;)
+                    steps += key.has (++pitch) ? 1 : 0;
+            }
+            else
+                pitch += tone == 0 ? 4 : 3;
+
+            if (pitch > 127)
+                break;
+
+            auto note = root;
+            note.pitch = pitch;
+            note.vel = std::max (1, root.vel - 8); // the root a touch forward
+            chords.push_back (note);
+        }
+    }
+
+    part.notes = std::move (chords);
+}
+
 double humBeat (double seconds, double bpm, double grid)
 {
     const double beat = seconds * bpm / 60.0;

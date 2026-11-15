@@ -44,6 +44,8 @@
 - Drums from the phone can be one drum at a time: the page offers the whole kit (taw tells the
   drums apart, as before), or kick, snare, hi-hat, percussion or other, and then every hit of
   the take goes on that one track ("other": a sample track waiting for a sample of yours).
+- Notes from the phone can be chords: the page offers a melody (the notes sung, as before) or
+  chords, where each note sung is a root and taw writes the key's chord on it.
 - "Snap to the grid" on the phone (on unless turned off): off, hits and notes land where they
   were played.
 - The phone's page says when the session closed in taw, or when taw can't be reached any more,

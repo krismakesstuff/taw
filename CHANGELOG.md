@@ -38,6 +38,9 @@
   (a beat says it plainly; what's sung after it uses the same), and the part and its recording
   are lined up by it.
 - A beatboxed kick that rings ("boom") is one hit: a wobble in its tail isn't a second one.
+- The sample picked for a beatboxed drum is matched by where the mouth's sound stands in a
+  mouth's range, not by its Hz (which always gave the brightest kick in the library): a low
+  "boom" gets a low kick, and of those, one that rings about as long.
 - "Snap to the grid" on the phone (on unless turned off): off, hits and notes land where they
   were played.
 - The phone's page says when the session closed in taw, or when taw can't be reached any more,

@@ -11,26 +11,42 @@ namespace
 {
 juce::String titled (const juce::String& kind) { return kind.substring (0, 1).toUpperCase() + kind.substring (1); }
 
-// The library's sample of a kind nearest in brightness to the mouth's version of it, or none.
-juce::String sampleFor (const Library* library, const juce::String& kind, double brightnessHz)
+// The library's sample of a kind for the mouth's version of it, or none. A mouth is nowhere near
+// a drum in Hz (its kick sits around 200 Hz, a kick drum around 50), so they're matched by where
+// each stands in its own range: a dark mouth kick is a dark kick of the library's. Of the samples
+// about that bright, the one that rings nearest as long.
+juce::String sampleFor (const Library* library, const juce::String& kind, double brightnessHz, double decayMs)
 {
-    juce::String best;
-    double nearest = 1.0e9;
+    std::vector<const SampleInfo*> found;
 
     if (library != nullptr)
         for (const auto& s : library->samples())
-        {
-            if (s.kind() != kind || s.seconds > 3.0 || s.centroidHz <= 0.0)
-                continue;
+            if (s.kind() == kind && s.seconds <= 3.0 && s.centroidHz > 0.0 && juce::File (s.path).existsAsFile())
+                found.push_back (&s);
 
-            if (const double off = std::abs (std::log2 (s.centroidHz / std::max (20.0, brightnessHz))); off < nearest && juce::File (s.path).existsAsFile())
-            {
-                nearest = off;
-                best = s.path;
-            }
+    if (found.empty())
+        return {};
+
+    std::sort (found.begin(), found.end(), [] (const SampleInfo* a, const SampleInfo* b) { return a->centroidHz < b->centroidHz; });
+
+    // What a mouth makes of each drum, darkest to brightest (a kick or tom by its body, the rest by their attack).
+    const auto [dark, bright] = kind == "kick" || kind == "tom" ? std::pair { 150.0, 450.0 }
+                              : kind == "snare" || kind == "clap" || kind == "rim" ? std::pair { 800.0, 4000.0 }
+                              : kind == "hihat" || kind == "open hat" || kind == "cymbal" ? std::pair { 2000.0, 9000.0 }
+                              : std::pair { 500.0, 6000.0 };
+    const double along = juce::jlimit (0.0, 1.0, std::log (std::max (20.0, brightnessHz) / dark) / std::log (bright / dark));
+    const int count = (int) found.size(), at = juce::roundToInt (along * (count - 1)), reach = std::max (2, count / 13);
+    const SampleInfo* best = found[(size_t) at];
+    double nearest = 1.0e9;
+
+    for (int i = std::max (0, at - reach); i <= std::min (count - 1, at + reach); ++i)
+        if (const double off = std::abs (std::log (std::max (5.0, found[(size_t) i]->decayMs) / std::max (5.0, decayMs))); off < nearest)
+        {
+            nearest = off;
+            best = found[(size_t) i];
         }
 
-    return best;
+    return best->path;
 }
 
 // How bright the take's hits of a kind are: a kick or tom by its body, a snare or hat by its attack.
@@ -41,6 +57,22 @@ double brightnessOf (const Heard& heard, const juce::String& kind)
     for (const auto& hit : heard.hits)
         if (hit.kind == kind)
             values.push_back (kind == "kick" || kind == "tom" ? hit.centroidHz : hit.attackHz);
+
+    if (values.empty())
+        return 0.0;
+
+    std::nth_element (values.begin(), values.begin() + (std::ptrdiff_t) values.size() / 2, values.end());
+    return values[values.size() / 2];
+}
+
+// How long the take's hits of a kind ring (the middle one).
+double decayOf (const Heard& heard, const juce::String& kind)
+{
+    std::vector<double> values;
+
+    for (const auto& hit : heard.hits)
+        if (hit.kind == kind)
+            values.push_back (hit.decayMs);
 
     if (values.empty())
         return 0.0;
@@ -289,7 +321,7 @@ void App::stepPhoneJob()
         const auto kind = job.kinds[job.kind];
         loadLibrary();
 
-        if (const auto sample = sampleFor (library.get(), kind, brightnessOf (job.heardTake, kind));
+        if (const auto sample = sampleFor (library.get(), kind, brightnessOf (job.heardTake, kind), decayOf (job.heardTake, kind));
             sample.isNotEmpty() && startImport ({ sample }, -1, ImportAs::sample).ok)
         {
             job.sampleComing = true;

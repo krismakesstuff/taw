@@ -4486,6 +4486,34 @@ int main (int argc, char** argv)
                 }
 
                 check ("its notes are in that key, where they were sung", inKey && offGrid);
+
+                // One drum asked for: every hit on its one track.
+                const int one = s.numTracks();
+                check ("a beat sent as kicks alone is taken", sendAs (args[2], "drums", "kick"));
+                check ("every hit is a kick, on one track",
+                       s.numTracks() == one + 2 && s.track (one + 1)[taw::ids::name].toString() == "Kick" && count (s.track (one + 1), taw::ids::HIT) == 16);
+                const int other = s.numTracks();
+                check ("a beat sent as some other drum is taken", sendAs (args[2], "drums", "other"));
+                check ("its hits wait on a sample track with no sample",
+                       s.numTracks() == other + 2 && taw::Session::isSampleTrack (s.track (other + 1)) && count (s.track (other + 1), taw::ids::HIT) == 16);
+
+                // Chromatic (what the page asks unless told): the notes as sung, though the key is F# major.
+                const int sung = s.numTracks();
+                check ("a melody sent with no scale is taken", sendAs (args[3], "notes"));
+                check ("its notes are as sung, not in the key", pitches (sung + 1) == pitches (then + 1) && pitches (sung + 1) != pitches (free + 1));
+
+                // A pentatonic, and chords.
+                const int five = s.numTracks();
+                check ("a melody sent for a pentatonic is taken", sendAs (args[3], "notes", "&scale=minor%20pentatonic&key=A%20minor"));
+                check ("its notes are the five", [&] { for (const int p : pitches (five + 1)) if (! juce::Array<int> { 9, 0, 2, 4, 7 }.contains (p % 12)) return false; return true; }());
+                const int chorded = s.numTracks();
+                check ("a melody sent as chords is taken", sendAs (args[3], "notes", "&scale=key&part=chords&key=C%20major"));
+                bool triads = pitches (chorded + 1).size() == 27;
+
+                for (const int p : pitches (chorded + 1))
+                    triads = triads && taw::HumKey::named ("C major")->has (p);
+
+                check ("each note is a chord of the key", triads);
             }
 
             // HTTPS, asked as a browser would (curl, taking the certificate as it is).

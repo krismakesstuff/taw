@@ -46,6 +46,9 @@
   the take goes on that one track ("other": a sample track waiting for a sample of yours).
 - Notes from the phone can be chords: the page offers a melody (the notes sung, as before) or
   chords, where each note sung is a root and taw writes the key's chord on it.
+- Which notes a sung part snaps to is chosen on the phone, on the key's root: chromatic (every
+  note, as sung: the default now), the key's own scale, major, minor, or either pentatonic. The
+  key is still found (or chosen) either way, and chords are built from it.
 - "Snap to the grid" on the phone (on unless turned off): off, hits and notes land where they
   were played.
 - The phone's page says when the session closed in taw, or when taw can't be reached any more,

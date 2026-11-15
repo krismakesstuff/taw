@@ -95,6 +95,14 @@ const char* const page = R"html(<!doctype html>
   <option value="other">other: every hit on one track, for a sample of yours</option>
 </select>
 <select id="key" hidden></select>
+<select id="scale" hidden>
+  <option value="chromatic">snap to: chromatic (every note, as sung)</option>
+  <option value="key">snap to: the key's own scale</option>
+  <option value="major">snap to: major</option>
+  <option value="minor">snap to: minor</option>
+  <option value="major pentatonic">snap to: major pentatonic</option>
+  <option value="minor pentatonic">snap to: minor pentatonic</option>
+</select>
 <label class="check" id="gridRow" hidden><input id="grid" type="checkbox" checked> snap to the grid (sixteenths)</label>
 <p id="hint"></p>
 <div id="click" hidden>
@@ -197,9 +205,6 @@ const char* const page = R"html(<!doctype html>
   keyAuto.textContent = 'key: found from what you sing';
   keyBox.append (keyAuto);
 
-  for (const [value, text] of [['off', 'no key: the notes as sung']])
-    keyBox.append (new Option (text, value));
-
   for (const mode of ['major', 'minor'])
     for (const root of ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'])
       keyBox.append (new Option ('key: ' + root + ' ' + mode, root + ' ' + mode));
@@ -207,6 +212,10 @@ const char* const page = R"html(<!doctype html>
   keyBox.value = kept ('taw.key') || 'auto';
   if (keyBox.selectedIndex < 0) keyBox.value = 'auto';
   keyBox.addEventListener ('change', () => keep ('taw.key', keyBox.value));
+  const scaleBox = document.getElementById('scale');
+  scaleBox.value = kept ('taw.scale') || 'chromatic';
+  if (scaleBox.selectedIndex < 0) scaleBox.value = 'chromatic';
+  scaleBox.addEventListener ('change', () => keep ('taw.scale', scaleBox.value));
   gridBox.checked = kept ('taw.grid') !== '0';
   gridBox.addEventListener ('change', () => keep ('taw.grid', gridBox.checked ? '1' : '0'));
 
@@ -226,6 +235,7 @@ const char* const page = R"html(<!doctype html>
     drumBox.hidden = as !== 'drums';
     partBox.hidden = as !== 'notes';
     keyBox.hidden = as !== 'notes';
+    scaleBox.hidden = as !== 'notes';
     gridRow.hidden = as === 'audio';
     hint.textContent = as === 'drums' ? (drumBox.value ? 'One drum at a time: every hit goes on one track, with the recording beside it, muted.'
                                          : 'Beatbox it: kicks, snares, hats. taw puts the hits on drum tracks, with the recording beside them, muted.')
@@ -267,7 +277,7 @@ const char* const page = R"html(<!doctype html>
   function send (file, click) {
     const as = chosen(), instrument = as === 'notes' ? inst.value : as === 'drums' ? drumBox.value : '';
     const clicked = (click ? '&at=' + click.at.toFixed (4) + '&bpm=' + click.bpm : '')
-                  + '&grid=' + (gridBox.checked ? 1 : 0) + '&key=' + encodeURIComponent (keyBox.value) + (as === 'notes' && partBox.value === 'chords' ? '&part=chords' : '');
+                  + '&grid=' + (gridBox.checked ? 1 : 0) + '&key=' + encodeURIComponent (keyBox.value) + '&scale=' + encodeURIComponent (scaleBox.value) + (as === 'notes' && partBox.value === 'chords' ? '&part=chords' : '');
     const row = document.createElement('li');
     const note = document.createElement('small');
     const bar = document.createElement('div');
@@ -794,7 +804,7 @@ struct PhoneLink::Server final : private juce::Thread
         juce::String name, as ("audio"), instrument;
         double downbeat = -1.0, bpm = 0.0;
         bool onGrid = true, chords = false;
-        juce::String key ("auto");
+        juce::String key ("auto"), scale ("chromatic");
 
         for (const auto& pair : juce::StringArray::fromTokens (query, "&", ""))
         {
@@ -810,6 +820,8 @@ struct PhoneLink::Server final : private juce::Thread
                 downbeat = juce::jlimit (0.0, 60.0, value.getDoubleValue());
             else if (pair.startsWith ("grid="))
                 onGrid = value != "0";
+            else if (pair.startsWith ("scale="))
+                scale = value.trim().toLowerCase().substring (0, 20);
             else if (pair.startsWith ("part="))
                 chords = value == "chords";
             else if (pair.startsWith ("key="))
@@ -870,7 +882,7 @@ struct PhoneLink::Server final : private juce::Thread
 
         {
             const juce::ScopedLock sl (lock);
-            arrived.push_back ({ file, as, instrument, bpm >= 20.0 ? downbeat : -1.0, bpm >= 20.0 ? bpm : 0.0, onGrid, key, chords && as == "notes" });
+            arrived.push_back ({ file, as, instrument, bpm >= 20.0 ? downbeat : -1.0, bpm >= 20.0 ? bpm : 0.0, onGrid, key, scale, chords && as == "notes" });
             ++count;
             statusText = "got " + name;
         }

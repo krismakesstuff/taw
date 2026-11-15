@@ -91,6 +91,7 @@ struct HumKey
 {
     int root = 0;       // 0 C .. 11 B
     bool minor = false; // natural minor; else major
+    bool five = false;  // its pentatonic: five of its seven notes
 
     juce::String name() const;                                  // "A minor"
     static std::optional<HumKey> named (const juce::String&);   // "A minor", "am", "F# major", "Bb"

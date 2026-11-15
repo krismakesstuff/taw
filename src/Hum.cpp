@@ -1288,7 +1288,7 @@ HumPart arrange (const Heard& heard, bool asBeat, double nearBpm, double downbea
 juce::String HumKey::name() const
 {
     static const char* const names[] = { "C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B" };
-    return juce::String (names[((root % 12) + 12) % 12]) + (minor ? " minor" : " major");
+    return juce::String (names[((root % 12) + 12) % 12]) + (minor ? " minor" : " major") + (five ? " pentatonic" : "");
 }
 
 std::optional<HumKey> HumKey::named (const juce::String& text)
@@ -1334,7 +1334,9 @@ bool HumKey::has (int pitch) const
     static const bool major[] = { true, false, true, false, true, true, false, true, false, true, false, true };
     static const bool natural[] = { true, false, true, true, false, true, false, true, true, false, true, false };
     const int degree = (((pitch - root) % 12) + 12) % 12;
-    return minor ? natural[degree] : major[degree];
+    static const bool majorFive[] = { true, false, true, false, true, false, false, true, false, true, false, false };
+    static const bool minorFive[] = { true, false, false, true, false, true, false, true, false, false, true, false };
+    return five ? (minor ? minorFive[degree] : majorFive[degree]) : minor ? natural[degree] : major[degree];
 }
 
 HumKey keyOf (const HumPart& part)
@@ -1390,13 +1392,20 @@ void snapToKey (HumPart& part, HumKey key)
         if (key.has (note.pitch))
             continue;
 
-        // A semitone up or down, whichever is in the key; both, and it's the way the voice leaned.
-        const bool up = key.has (note.pitch + 1), down = key.has (note.pitch - 1);
+        // The nearest note up or down that's in the key (a semitone off; two in a pentatonic);
+        // both as near, and it's the way the voice leaned.
+        for (int off = 1; off <= 2; ++off)
+        {
+            const bool up = key.has (note.pitch + off), down = key.has (note.pitch - off);
 
-        if (up && (! down || note.cents > 0.0))
-            ++note.pitch;
-        else if (down)
-            --note.pitch;
+            if (up && (! down || note.cents > 0.0))
+                note.pitch += off;
+            else if (down)
+                note.pitch -= off;
+
+            if (up || down)
+                break;
+        }
     }
 }
 

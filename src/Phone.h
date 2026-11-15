@@ -46,6 +46,7 @@ public:
         double bpm = 0.0;       // ... and the click's tempo
         bool onGrid = true;     // hits and notes on sixteenths; else as played
         juce::String key { "auto" }; // notes kept to a key: "auto" (the session's, or found from the take), "off", or "A minor"
+        juce::String scale { "chromatic" }; // ... and which of its notes: "chromatic" (all twelve: as sung), "key" (the key's own), "major", "minor", "major pentatonic", "minor pentatonic"
         bool chords = false;    // notes: each one sung is a chord's root
     };
 

@@ -4439,7 +4439,7 @@ int main (int argc, char** argv)
                 check ("a track for each drum heard, with all its hits", made == juce::StringArray { "Kick", "Hihat", "Snare", "Open hat" } && hits == 16);
 
                 const int then = s.numTracks();
-                check ("a melody sent as notes is taken", sendAs (args[3], "notes"));
+                check ("a melody sent as notes is taken", sendAs (args[3], "notes", "&scale=key"));
                 check ("its recording is muted too, and its notes are on an instrument track",
                        s.numTracks() == then + 2 && (bool) s.track (then)[taw::ids::mute] && taw::Session::isInstrumentTrack (s.track (then + 1))
                            && count (s.track (then + 1), taw::ids::NOTE) == 9);
@@ -4453,7 +4453,7 @@ int main (int argc, char** argv)
                 };
                 const double unclicked = firstBeat (then + 1);
                 const int again = s.numTracks();
-                check ("a melody recorded to the click is taken", sendAs (args[3], "notes", "&at=0&bpm=" + juce::String (s.bpm(), 2)));
+                check ("a melody recorded to the click is taken", sendAs (args[3], "notes", "&scale=key&at=0&bpm=" + juce::String (s.bpm(), 2)));
                 const double clickedAt = firstBeat (again + 1);
                 std::printf ("       first note at beat %.2f without the click, %.2f with beat one at the file's start\n", unclicked, clickedAt);
                 check ("its notes fall from the click's beat one, not from the first note",
@@ -4475,7 +4475,7 @@ int main (int argc, char** argv)
                 check ("a key is found from the first sung part, and its notes are in it",
                        [&] { for (const int p : pitches (then + 1)) if (! app->phoneKey->has (p)) return false; return true; }());
                 const int free = s.numTracks();
-                check ("a melody sent in another key, off the grid, is taken", sendAs (args[3], "notes", "&grid=0&key=F%23%20major"));
+                check ("a melody sent in another key, off the grid, is taken", sendAs (args[3], "notes", "&grid=0&scale=key&key=F%23%20major"));
                 bool inKey = app->phoneKeyName() == "F# major", offGrid = false;
 
                 for (const auto& note : s.track (free + 1).getChild (0))

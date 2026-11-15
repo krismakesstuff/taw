@@ -259,7 +259,7 @@ void App::stepPhoneJob()
         // else the session's so far, else the one this take fits best (the session's from now).
         juce::String inKey;
 
-        if (! drums && job.take.key != "off")
+        if (! drums)
         {
             if (const auto named = HumKey::named (job.take.key))
                 phoneKey = named;
@@ -267,14 +267,22 @@ void App::stepPhoneJob()
                 phoneKey = keyOf (job.part);
 
             phoneKeyIn = session->folder();
-            snapToKey (job.part, *phoneKey);
-            inKey = " in " + phoneKey->name();
+
+            // The scale on the key's root that the notes go to: chromatic leaves them as sung.
+            if (const auto& scale = job.take.scale; scale != "chromatic")
+            {
+                auto to = *phoneKey;
+                to.minor = scale.startsWith ("minor") || (! scale.startsWith ("major") && to.minor);
+                to.five = scale.endsWith ("pentatonic");
+                snapToKey (job.part, to);
+                inKey = " in " + to.name();
+            }
         }
 
-        // Chords: one of the key on each note sung (with no key kept to, the one the take fits).
+        // Chords: one of the key on each note sung (its own seven notes, whatever the scale snapped to).
         if (! drums && job.take.chords)
         {
-            const auto key = job.take.key != "off" && phoneKey.has_value() ? *phoneKey : keyOf (job.part);
+            const auto key = *phoneKey;
             chordsOf (job.part, key);
             inKey = " as chords in " + key.name();
         }

@@ -41,7 +41,7 @@ public:
     struct Take
     {
         juce::File file;
-        juce::String as, instrument;
+        juce::String as, instrument; // instrument, for drums: the one drum every hit is (kick, snare, hihat, perc, other), or none for a kit
         double downbeat = -1.0; // recorded on the page to its click: where in the file beat one is (seconds) ...
         double bpm = 0.0;       // ... and the click's tempo
         bool onGrid = true;     // hits and notes on sixteenths; else as played

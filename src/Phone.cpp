@@ -82,6 +82,14 @@ const char* const page = R"html(<!doctype html>
   <label><input type="radio" name="as" value="notes"><b>notes</b></label>
 </div>
 <select id="inst" hidden></select>
+<select id="drum" hidden>
+  <option value="">the whole kit: taw tells the drums apart</option>
+  <option value="kick">kick: every hit is a kick</option>
+  <option value="snare">snare: every hit is a snare</option>
+  <option value="hihat">hi-hat: every hit is a hat</option>
+  <option value="perc">percussion: every hit on one perc track</option>
+  <option value="other">other: every hit on one track, for a sample of yours</option>
+</select>
 <select id="key" hidden></select>
 <label class="check" id="gridRow" hidden><input id="grid" type="checkbox" checked> snap to the grid (sixteenths)</label>
 <p id="hint"></p>
@@ -198,12 +206,19 @@ const char* const page = R"html(<!doctype html>
   gridBox.checked = kept ('taw.grid') !== '0';
   gridBox.addEventListener ('change', () => keep ('taw.grid', gridBox.checked ? '1' : '0'));
 
+  const drumBox = document.getElementById('drum');
+  drumBox.value = kept ('taw.drum') || '';
+  if (drumBox.selectedIndex < 0) drumBox.value = '';
+  drumBox.addEventListener ('change', () => { keep ('taw.drum', drumBox.value); showChoice(); });
+
   function showChoice () {
     const as = chosen();
     inst.hidden = as !== 'notes';
+    drumBox.hidden = as !== 'drums';
     keyBox.hidden = as !== 'notes';
     gridRow.hidden = as === 'audio';
-    hint.textContent = as === 'drums' ? 'Beatbox it: kicks, snares, hats. taw puts the hits on drum tracks, with the recording beside them, muted.'
+    hint.textContent = as === 'drums' ? (drumBox.value ? 'One drum at a time: every hit goes on one track, with the recording beside it, muted.'
+                                         : 'Beatbox it: kicks, snares, hats. taw puts the hits on drum tracks, with the recording beside them, muted.')
                      : as === 'notes' ? 'Hum or sing it. taw writes the notes for the instrument, with the recording beside them, muted.'
                      : 'The recording goes on a track as it is.';
   }
@@ -239,7 +254,7 @@ const char* const page = R"html(<!doctype html>
   showChoice();
 
   function send (file, click) {
-    const as = chosen(), instrument = as === 'notes' ? inst.value : '';
+    const as = chosen(), instrument = as === 'notes' ? inst.value : as === 'drums' ? drumBox.value : '';
     const clicked = (click ? '&at=' + click.at.toFixed (4) + '&bpm=' + click.bpm : '')
                   + '&grid=' + (gridBox.checked ? 1 : 0) + '&key=' + encodeURIComponent (keyBox.value);
     const row = document.createElement('li');

@@ -245,6 +245,16 @@ void App::stepPhoneJob()
             phoneLate = job.part.late;
         job.heardTake = *heard;
 
+        // One drum asked for on the phone: every hit is that one, whatever it sounded like.
+        if (drums && juce::StringArray { "kick", "snare", "hihat", "perc", "other" }.contains (job.take.instrument))
+        {
+            for (auto& hit : job.part.hits)
+                hit.kind = job.take.instrument;
+
+            for (auto& hit : job.heardTake.hits)
+                hit.kind = job.take.instrument;
+        }
+
         // Notes kept to a key, so one sung part agrees with the next: the one the phone named,
         // else the session's so far, else the one this take fits best (the session's from now).
         juce::String inKey;

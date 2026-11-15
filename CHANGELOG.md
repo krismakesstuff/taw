@@ -41,6 +41,9 @@
 - The sample picked for a beatboxed drum is matched by where the mouth's sound stands in a
   mouth's range, not by its Hz (which always gave the brightest kick in the library): a low
   "boom" gets a low kick, and of those, one that rings about as long.
+- Drums from the phone can be one drum at a time: the page offers the whole kit (taw tells the
+  drums apart, as before), or kick, snare, hi-hat, percussion or other, and then every hit of
+  the take goes on that one track ("other": a sample track waiting for a sample of yours).
 - "Snap to the grid" on the phone (on unless turned off): off, hits and notes land where they
   were played.
 - The phone's page says when the session closed in taw, or when taw can't be reached any more,

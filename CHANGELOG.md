@@ -51,6 +51,12 @@
   key is still found (or chosen) either way, and chords are built from it.
 - "Snap to the grid" on the phone (on unless turned off): off, hits and notes land where they
   were played.
+- The phone's click can be heard before a take: "Listen" beside the tempo plays it (no
+  microphone), and "Tap" sets the tempo from taps (in a session with nothing in it yet, where
+  the tempo is the phone's). While it's heard, the click falls in with the taps.
+- The phone's click can be a note to sing to: the key's root (an octave up on beat one), or the
+  key's chord, a note a beat. The key is the one chosen on the page, or the session's; the
+  count-in uses it too.
 - The phone's page says when the session closed in taw, or when taw can't be reached any more,
   with a button to close the tab; it comes back by itself if taw does.
 - `taw --phone` starts a new session with the phone link on (`taw my-song --phone`: in my-song);

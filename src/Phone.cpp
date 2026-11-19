@@ -23,32 +23,46 @@ const char* const page = R"html(<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>taw</title>
 <style>
   :root { color-scheme: dark; }
   [hidden] { display: none !important; }
-  body { margin: 0; padding: 24px 16px; background: #14161a; color: #e8e6e1; font: 17px/1.4 system-ui, sans-serif; }
+  /* For a phone in one hand: every control a thumb high (52px and up), text 16px and up (smaller, and iOS zooms in on a field). */
+  html { -webkit-text-size-adjust: 100%; }
+  body { max-width: 520px; margin: 0 auto; padding: 20px 16px calc(24px + env(safe-area-inset-bottom)); background: #14161a; color: #e8e6e1; font: 17px/1.4 system-ui, sans-serif; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
   h1 { font-size: 20px; margin: 0 0 4px; }
+  .top { display: flex; align-items: center; justify-content: space-between; }
+  .icon { display: flex; align-items: center; justify-content: center; width: 52px; height: 52px; margin: -10px 0 0; border-radius: 12px; background: #2a2e35; color: #e8e6e1; }
   p { margin: 0 0 20px; color: #9a9890; overflow-wrap: anywhere; }
   p b { color: #e8e6e1; }
   p.off { color: #e0705c; }
-  .what { display: flex; align-items: center; gap: 6px; margin: 0 0 12px; }
-  .what span { color: #9a9890; margin-right: 4px; }
+  /* What the take becomes: three tabs, and under them the chosen one's own settings. What they share (tempo, key, click, grid) sits outside. */
+  .what { display: flex; gap: 4px; margin: 8px 0 0; }
   .what label { flex: 1; }
   .what input { position: absolute; opacity: 0; }
-  .what b { display: block; padding: 10px 4px; border-radius: 10px; background: #2a2e35; text-align: center; font-weight: 500; font-size: 15px; }
-  .what input:checked + b { background: #e8e6e1; color: #14161a; }
-  select { width: 100%; margin: 0 0 12px; padding: 12px; border-radius: 10px; border: 0; background: #2a2e35; color: #e8e6e1; font: inherit; }
-  .check { display: block; margin: 0 0 12px; color: #9a9890; font-size: 15px; }
-  #hint { font-size: 14px; margin: 0 0 16px; }
+  .what b { display: block; padding: 15px 4px; border-radius: 12px 12px 0 0; background: #1b1e23; color: #9a9890; text-align: center; font-weight: 600; font-size: 16px; }
+  .what input:checked + b { background: #2a2e35; color: #e8e6e1; box-shadow: inset 0 3px 0 #c8452f; }
+  #panel { margin: 0 0 12px; padding: 14px 14px 2px; border-radius: 0 0 12px 12px; background: #2a2e35; }
+  #panel select { background: #14161a; }
+  #panel #hint { margin: 0 0 12px; }
+  select { width: 100%; min-height: 54px; margin: 0 0 12px; padding: 12px 14px; border-radius: 12px; border: 0; background: #2a2e35; color: #e8e6e1; font: inherit; }
+  .check { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 60px; margin: 0 0 12px; padding: 6px 14px; box-sizing: border-box; border-radius: 12px; background: #2a2e35; }
+  .check small { display: block; color: #9a9890; font-size: 14px; }
+  .check input { -webkit-appearance: none; appearance: none; flex: none; position: relative; width: 60px; height: 36px; margin: 0; border-radius: 18px; background: #14161a; transition: background 0.15s; }
+  .check input::after { content: ''; position: absolute; top: 4px; left: 4px; width: 28px; height: 28px; border-radius: 50%; background: #9a9890; transition: transform 0.15s; }
+  .check input:checked { background: #c8452f; }
+  .check input:checked::after { transform: translateX(24px); background: #fff; }
+  #hint, #soundNote { font-size: 15px; margin: 0 0 16px; }
   .button { display: block; box-sizing: border-box; width: 100%; margin: 0 0 12px; padding: 18px; border: 0; border-radius: 12px; text-align: center; font: inherit; font-weight: 600; }
-  .record { background: #c8452f; color: #fff; }
+  .record { padding: 30px 18px; font-size: 20px; background: #c8452f; color: #fff; }
   .record.on { background: #e8e6e1; color: #14161a; }
-  .tempo { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; color: #9a9890; font-size: 15px; }
-  .tempo input[type=number] { width: 76px; padding: 10px; border-radius: 10px; border: 0; background: #2a2e35; color: #e8e6e1; font: inherit; }
+  .tempo { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; color: #9a9890; }
+  .tempo input[type=number] { box-sizing: border-box; width: 84px; height: 54px; padding: 10px; border-radius: 12px; border: 0; background: #2a2e35; color: #e8e6e1; font: inherit; font-size: 20px; text-align: center; }
   .tempo input:disabled { opacity: 0.6; }
-  .tempo label { flex: 1; }
+  .tempo button { flex: 1; height: 54px; padding: 0 4px; border: 0; border-radius: 12px; background: #2a2e35; color: #e8e6e1; font: inherit; font-weight: 600; touch-action: manipulation; }
+  .tempo button.on { background: #e8e6e1; color: #14161a; }
+  .tempo button:disabled { opacity: 0.6; }
   #pulse { margin: 0 0 12px; padding: 18px; border-radius: 12px; background: #2a2e35; text-align: center; }
   #pulse.beat { background: #e8e6e1; color: #14161a; }
   #pulse.beat.one { background: #c8452f; color: #fff; }
@@ -58,7 +72,7 @@ const char* const page = R"html(<!doctype html>
   .pick { background: #2a2e35; color: #e8e6e1; }
   input[type=file] { display: none; }
   ul { list-style: none; margin: 20px 0 0; padding: 0; }
-  li { padding: 12px 0; border-top: 1px solid #2a2e35; overflow-wrap: anywhere; }
+  li { padding: 14px 0; border-top: 1px solid #2a2e35; overflow-wrap: anywhere; }
   li small { display: block; color: #9a9890; }
   li.ok small { color: #7fbf7f; }
   li.bad small { color: #e0705c; }
@@ -66,8 +80,11 @@ const char* const page = R"html(<!doctype html>
   .bar i { display: block; height: 4px; width: 0; border-radius: 2px; background: #e8e6e1; }
 </style>
 </head>
-<body>
-<h1>taw</h1>
+)html" R"html(<body>
+<div class="top">
+  <h1>taw</h1>
+  <label class="icon" id="up" aria-label="Upload a file" title="Upload a file"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg><input id="pick" type="file" accept="audio/*,.m4a,.mp3,.wav,.aac,.flac,.ogg,.aif,.aiff,.wma" multiple></label>
+</div>
 <div id="gone" hidden>
   <p id="why" class="off"></p>
   <button id="shut" class="button pick">Close this tab</button>
@@ -75,48 +92,58 @@ const char* const page = R"html(<!doctype html>
 </div>
 <div id="main">
 <p id="session">&nbsp;</p>
-<div class="what">
-  <span>Make it</span>
-  <label><input type="radio" name="as" value="audio" checked><b>a recording</b></label>
-  <label><input type="radio" name="as" value="drums"><b>drums</b></label>
-  <label><input type="radio" name="as" value="notes"><b>notes</b></label>
+<div class="tempo live" hidden>
+  <span>Tempo</span><input id="bpm" type="number" min="40" max="240" step="1" inputmode="numeric">
+  <button id="tap" type="button">Tap</button>
+  <button id="hear" type="button">Listen</button>
 </div>
-<select id="inst" hidden></select>
-<select id="part" hidden>
-  <option value="melody">a melody: the notes you sing</option>
-  <option value="chords">chords: each note you sing is a chord's root</option>
-</select>
-<select id="drum" hidden>
-  <option value="">the whole kit: taw tells the drums apart</option>
-  <option value="kick">kick: every hit is a kick</option>
-  <option value="snare">snare: every hit is a snare</option>
-  <option value="hihat">hi-hat: every hit is a hat</option>
-  <option value="perc">percussion: every hit on one perc track</option>
-  <option value="other">other: every hit on one track, for a sample of yours</option>
-</select>
-<select id="key" hidden></select>
-<select id="scale" hidden>
-  <option value="chromatic">snap to: chromatic (every note, as sung)</option>
-  <option value="key">snap to: the key's own scale</option>
-  <option value="major">snap to: major</option>
-  <option value="minor">snap to: minor</option>
-  <option value="major pentatonic">snap to: major pentatonic</option>
-  <option value="minor pentatonic">snap to: minor pentatonic</option>
-</select>
-<label class="check" id="gridRow" hidden><input id="grid" type="checkbox" checked> snap to the grid (sixteenths)</label>
-<p id="hint"></p>
+<select id="key"></select>
+<div class="live" hidden>
+  <select id="sound">
+    <option value="plain">click: plain</option>
+    <option value="root">click: the key's root note</option>
+    <option value="chord">click: the key's chord, a note a beat</option>
+  </select>
+  <p id="soundNote" hidden>No key yet: pick one, or the click stays plain until a sung part finds it.</p>
+</div>
+<div class="what" role="tablist">
+  <label><input type="radio" name="as" value="audio" checked><b>Recording</b></label>
+  <label><input type="radio" name="as" value="drums"><b>Drums</b></label>
+  <label><input type="radio" name="as" value="notes"><b>Notes</b></label>
+</div>
+<div id="panel">
+  <select id="inst" hidden></select>
+  <select id="part" hidden>
+    <option value="melody">a melody: the notes you sing</option>
+    <option value="chords">chords: each note you sing is a chord's root</option>
+  </select>
+  <select id="drum" hidden>
+    <option value="">the whole kit: taw tells the drums apart</option>
+    <option value="kick">kick: every hit is a kick</option>
+    <option value="snare">snare: every hit is a snare</option>
+    <option value="hihat">hi-hat: every hit is a hat</option>
+    <option value="perc">percussion: every hit on one perc track</option>
+    <option value="other">other: every hit on one track, for a sample of yours</option>
+  </select>
+  <select id="scale" hidden>
+    <option value="chromatic">snap to: chromatic (as sung)</option>
+    <option value="key">snap to: the key's own scale</option>
+    <option value="major">snap to: major</option>
+    <option value="minor">snap to: minor</option>
+    <option value="major pentatonic">snap to: major pentatonic</option>
+    <option value="minor pentatonic">snap to: minor pentatonic</option>
+  </select>
+  <p id="hint"></p>
+</div>
+<label class="check" id="gridRow" hidden><span>Snap to the grid<small>sixteenths</small></span><input id="grid" type="checkbox" checked></label>
 <div id="click" hidden>
-  <div class="tempo">
-    <span>Tempo</span><input id="bpm" type="number" min="40" max="240" step="1" inputmode="numeric">
-    <label><input id="during" type="checkbox"> click while recording (headphones)</label>
-  </div>
+  <label class="check"><span>Click while recording<small>for headphones</small></span><input id="during" type="checkbox"></label>
   <button id="go" class="button record">Record with a count-in</button>
   <div id="pulse" hidden><b id="count"></b><small id="counting"></small></div>
   <button id="cancel" class="button pick" hidden>Cancel (nothing is sent)</button>
 </div>
 <p id="plain" hidden>To record here with a count-in, open <a id="secure">the secure page</a> (the phone asks once whether to go on).</p>
 <label class="button record" id="old">Record now<input id="record" type="file" accept="audio/*" capture></label>
-<label class="button pick">Upload a file<input id="pick" type="file" accept="audio/*,.m4a,.mp3,.wav,.aac,.flac,.ogg,.aif,.aiff,.wma" multiple></label>
 </div>
 <ul id="list"></ul>
 <script>
@@ -152,13 +179,15 @@ const char* const page = R"html(<!doctype html>
     if (why && typeof take !== 'undefined' && take)
       return;
 
-    if (why)
+    if (why) {
+      stopTrial();
       document.getElementById('why').textContent = why;
+    }
     else if (! gone.hidden)
       shutNote.textContent = 'This page comes back by itself if taw does.';
 
     gone.hidden = ! why;
-    main.hidden = !! why;
+    main.hidden = document.getElementById('up').hidden = !! why;
   }
 
   // A page the phone opened itself (from the QR code) often may not close its own tab.
@@ -234,7 +263,6 @@ const char* const page = R"html(<!doctype html>
     inst.hidden = as !== 'notes';
     drumBox.hidden = as !== 'drums';
     partBox.hidden = as !== 'notes';
-    keyBox.hidden = as !== 'notes';
     scaleBox.hidden = as !== 'notes';
     gridRow.hidden = as === 'audio';
     hint.textContent = as === 'drums' ? (drumBox.value ? 'One drum at a time: every hit goes on one track, with the recording beside it, muted.'
@@ -256,7 +284,7 @@ const char* const page = R"html(<!doctype html>
     .then (text => {
       const none = document.createElement ('option');
       none.value = '';
-      none.textContent = 'no instrument yet (pick one in taw)';
+      none.textContent = 'no instrument yet (pick in taw)';
       inst.append (none);
 
       for (const name of text.split ('\n').filter (n => n)) {
@@ -323,7 +351,7 @@ const char* const page = R"html(<!doctype html>
       e.target.value = '';
     });
 
-)html" /* (in two: a compiler's limit on one string) */ R"html(
+)html" /* (in pieces: a compiler's limit on one string) */ R"html(
   // Recording here, to a click: a bar counted in at the session's tempo, then the take, which
   // starts on beat one. Only a secure page may record (the https address).
   const canRecord = window.isSecureContext && navigator.mediaDevices && navigator.mediaDevices.getUserMedia
@@ -331,9 +359,12 @@ const char* const page = R"html(<!doctype html>
   const bpmBox = document.getElementById('bpm'), during = document.getElementById('during'), go = document.getElementById('go');
   const pulse = document.getElementById('pulse'), count = document.getElementById('count'), counting = document.getElementById('counting');
   const cancel = document.getElementById('cancel');
-  let beatsPerBar = 4, bpmTouched = false, take = null;
+  const tapBox = document.getElementById('tap'), hear = document.getElementById('hear');
+  const soundBox = document.getElementById('sound'), soundNote = document.getElementById('soundNote');
+  let beatsPerBar = 4, bpmTouched = false, take = null, sessionKey = '';
 
   document.getElementById('click').hidden = ! canRecord;
+  for (const live of document.querySelectorAll ('.live')) live.hidden = ! canRecord;
   document.getElementById('old').hidden = !! canRecord;
 
   if (! canRecord && location.protocol === 'http:') {
@@ -355,11 +386,13 @@ const char* const page = R"html(<!doctype html>
         beatsPerBar = parseInt (parts[1]) || 4;
         const key = parts.slice (3).join (' ');
         keyAuto.textContent = key ? "key: the session's (" + key + ')' : 'key: found from what you sing';
+        sessionKey = key;
+        showSound();
 
         if (take)
           return;
 
-        bpmBox.disabled = ! empty;
+        bpmBox.disabled = tapBox.disabled = ! empty;
 
         if (! empty)
           bpmBox.value = bpm;
@@ -397,19 +430,49 @@ const char* const page = R"html(<!doctype html>
     return view.buffer;
   }
 
-  function tick (t, time, accent) {
-    const osc = t.ctx.createOscillator(), gain = t.ctx.createGain();
-    osc.frequency.value = accent ? 1760 : 1175;
-    gain.gain.setValueAtTime (0.0001, time);
-    gain.gain.exponentialRampToValueAtTime (0.9, time + 0.002);
-    gain.gain.exponentialRampToValueAtTime (0.0001, time + 0.045);
-    osc.connect (gain).connect (t.ctx.destination);
-    osc.start (time);
-    osc.stop (time + 0.06);
+  // The key the click's notes are in: the one chosen for sung parts, or the session's. None: null.
+  function clickKey () {
+    const m = /^([A-G])([#b]?) (major|minor)/.exec (keyBox.value === 'auto' ? sessionKey : keyBox.value);
+    return m ? { root: ({ C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[m[1]] + (m[2] === '#' ? 1 : m[2] === 'b' ? 11 : 0)) % 12, minor: m[3] === 'minor' } : null;
   }
 
+  function showSound () {
+    soundNote.hidden = soundBox.value === 'plain' || !! clickKey();
+  }
+
+  // One click, on a beat of the bar (0: beat one). Plain, or a note to sing to: the key's root
+  // (an octave up on beat one), or its chord a note a beat (root, third, fifth, third).
+  function tick (ctx, time, beat) {
+    const osc = ctx.createOscillator(), gain = ctx.createGain();
+    const key = soundBox.value === 'plain' ? null : clickKey();
+    let length = 0.045, level = 0.9, rise = 0.002;
+
+    if (key) {
+      const third = key.minor ? 3 : 4;
+      const up = soundBox.value === 'chord' ? [0, third, 7, third][beat % 4] : beat === 0 ? 12 : 0;
+      osc.type = 'triangle';
+      osc.frequency.value = 261.626 * Math.pow (2, (key.root + up) / 12); // the root from middle C up
+      length = 0.22; rise = 0.004;
+      level = beat === 0 ? 0.9 : 0.6;
+    }
+    else
+      osc.frequency.value = beat === 0 ? 1760 : 1175;
+
+    gain.gain.setValueAtTime (0.0001, time);
+    gain.gain.exponentialRampToValueAtTime (level, time + rise);
+    gain.gain.exponentialRampToValueAtTime (0.0001, time + length);
+    osc.connect (gain).connect (ctx.destination);
+    osc.start (time);
+    osc.stop (time + length + 0.02);
+    return gain;
+  }
+
+  const bpmNow = () => Math.max (40, Math.min (240, Math.round (parseFloat (bpmBox.value) || 120)));
+
   async function begin () {
-    const bpm = Math.max (40, Math.min (240, Math.round (parseFloat (bpmBox.value) || 120)));
+    stopTrial();
+    hear.disabled = tapBox.disabled = true;
+    const bpm = bpmNow();
     const t = { bpm, bar: beatsPerBar, beat: 60 / bpm, blocks: [], next: 0 };
     t.stream = await navigator.mediaDevices.getUserMedia ({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 } });
     t.ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -443,7 +506,7 @@ const char* const page = R"html(<!doctype html>
     t.timer = setInterval (() => {
       for (; t.start + t.next * t.beat < t.ctx.currentTime + 0.4; ++t.next)
         if (t.next < t.bar || during.checked)
-          tick (t, t.start + t.next * t.beat, t.next % t.bar === 0);
+          tick (t.ctx, t.start + t.next * t.beat, t.next % t.bar);
     }, 50);
 
     const show = () => {
@@ -459,6 +522,7 @@ const char* const page = R"html(<!doctype html>
     };
 
     take = t;
+    go.after (pulse);
     pulse.hidden = false;
     cancel.hidden = false;
     go.textContent = 'Stop and send';
@@ -476,6 +540,8 @@ const char* const page = R"html(<!doctype html>
     take = null;
     pulse.hidden = true;
     cancel.hidden = true;
+    hear.disabled = false;
+    tapBox.disabled = bpmBox.disabled;
     go.textContent = 'Record with a count-in';
     go.className = 'button record';
 
@@ -507,6 +573,8 @@ const char* const page = R"html(<!doctype html>
 
     go.disabled = true;
     begin().catch (e => {
+      hear.disabled = false;
+      tapBox.disabled = bpmBox.disabled;
       const row = document.createElement('li'), note = document.createElement('small');
       row.className = 'bad';
       row.textContent = "couldn't record";
@@ -514,6 +582,104 @@ const char* const page = R"html(<!doctype html>
       row.appendChild (note);
       list.prepend (row);
     }).then (() => { go.disabled = false; });
+  });
+
+)html" R"html(
+  // The click on its own, before a take: to hear the tempo and the key, with no microphone. It
+  // goes by the tempo box beat by beat, so typing or tapping a new tempo is heard at once.
+  let trial = null;
+
+  function stopTrial () {
+    if (! trial)
+      return;
+
+    clearInterval (trial.timer);
+    trial.ctx.close();
+    trial = null;
+    hear.textContent = 'Listen';
+    hear.className = '';
+    pulse.hidden = true;
+  }
+
+  function startTrial () {
+    const a = { ctx: new (window.AudioContext || window.webkitAudioContext)(), n: 0, ahead: [] };
+    a.ctx.resume();
+    a.next = a.ctx.currentTime + 0.1;
+
+    // Clicks set only a little ahead, so a change of tempo isn't kept waiting.
+    a.fill = () => {
+      for (; a.next < a.ctx.currentTime + 0.2; ++a.n) {
+        a.ahead.push ({ time: a.next, n: a.n, node: tick (a.ctx, a.next, a.n % beatsPerBar) });
+        a.next += 60 / bpmNow();
+      }
+
+      while (a.ahead.length > 8)
+        a.ahead.shift();
+    };
+
+    const show = () => {
+      if (trial !== a)
+        return;
+
+      const now = a.ctx.currentTime - (a.ctx.outputLatency || 0);
+      let last = null;
+      for (const b of a.ahead) if (b.time <= now) last = b;
+      pulse.className = last && now - last.time < 0.12 ? (last.n % beatsPerBar === 0 ? 'beat one' : 'beat') : '';
+      count.textContent = last ? String (last.n % beatsPerBar + 1) : '';
+      counting.textContent = 'the click at ' + bpmNow();
+      requestAnimationFrame (show);
+    };
+
+    trial = a;
+    a.timer = setInterval (a.fill, 40);
+    a.fill();
+    hear.textContent = 'Stop';
+    hear.className = 'on';
+    document.querySelector ('.tempo').after (pulse); // beside the button that started it
+    pulse.hidden = false;
+    requestAnimationFrame (show);
+  }
+
+  hear.addEventListener ('click', () => { if (trial) stopTrial(); else if (! take) startTrial(); });
+
+  soundBox.value = kept ('taw.sound') || 'plain';
+  if (soundBox.selectedIndex < 0 || ! canRecord) soundBox.value = 'plain';
+  soundBox.addEventListener ('change', () => { keep ('taw.sound', soundBox.value); showChoice(); showSound(); });
+  keyBox.addEventListener ('change', showSound);
+  showChoice();
+  showSound();
+
+  // Tap the tempo: the beat of the last few taps (a pause of two seconds starts over). While the
+  // click is being heard it falls in with the taps: each tap is a beat, the next click one beat on.
+  let taps = [];
+
+  tapBox.addEventListener ('pointerdown', e => {
+    e.preventDefault();
+
+    if (tapBox.disabled)
+      return;
+
+    const now = performance.now();
+
+    if (taps.length && now - taps[taps.length - 1] > 2000)
+      taps = [];
+
+    taps.push (now);
+
+    if (taps.length > 1) {
+      const from = Math.max (0, taps.length - 7);
+      const bpm = Math.round (60000 * (taps.length - 1 - from) / (now - taps[from]));
+      bpmBox.value = Math.max (40, Math.min (240, bpm));
+      bpmTouched = true;
+      keep ('taw.bpm', bpmBox.value);
+    }
+
+    if (trial) {
+      const a = trial, at = a.ctx.currentTime;
+      a.ahead = a.ahead.filter (b => b.time <= at + 0.01 || (b.node.disconnect(), false));
+      a.n = taps.length;
+      a.next = at + 60 / bpmNow();
+    }
   });
 </script>
 </body>

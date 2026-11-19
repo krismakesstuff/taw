@@ -117,7 +117,7 @@ add_dependencies(taw taw_build_info)
 target_sources(taw PRIVATE ${TAW_BUILD_INFO})
 
 if (WIN32)
-    target_sources(taw PRIVATE src/ConsoleWindows.cpp)
+    target_sources(taw PRIVATE src/ConsoleWindows.cpp assets/taw.rc) # taw.rc: the exe's icon
 else()
     target_sources(taw PRIVATE src/ConsolePosix.cpp)
 endif()

@@ -26,64 +26,97 @@ const char* const page = R"html(<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>taw</title>
 <style>
-  :root { color-scheme: dark; }
+  /* A control deck for a phone in one hand: a display, tiles a thumb high, and the transport
+     (play, record) docked at the bottom where the thumb is. Text 16px and up in fields (smaller,
+     and iOS zooms in on one). Amber is "on", red is recording. */
+  :root { color-scheme: dark; --bg: #14161a; --tile: #262a31; --deep: #0c0d10; --ink: #e8e6e1; --dim: #9a9890; --amber: #ffb000; --red: #c8452f; }
   [hidden] { display: none !important; }
-  /* For a phone in one hand: every control a thumb high (52px and up), text 16px and up (smaller, and iOS zooms in on a field). */
   html { -webkit-text-size-adjust: 100%; }
-  body { max-width: 520px; margin: 0 auto; padding: 20px 16px calc(24px + env(safe-area-inset-bottom)); background: #14161a; color: #e8e6e1; font: 17px/1.4 system-ui, sans-serif; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
-  h1 { font-size: 20px; margin: 0 0 4px; }
-  .top { display: flex; align-items: center; justify-content: space-between; }
-  .icon { display: flex; align-items: center; justify-content: center; width: 52px; height: 52px; margin: -10px 0 0; border-radius: 12px; background: #2a2e35; color: #e8e6e1; }
-  p { margin: 0 0 20px; color: #9a9890; overflow-wrap: anywhere; }
-  p b { color: #e8e6e1; }
+  body { max-width: 520px; margin: 0 auto; padding: 14px 12px calc(124px + env(safe-area-inset-bottom)); background: var(--bg); color: var(--ink); font: 16px/1.35 system-ui, sans-serif; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+  h1 { font-size: 18px; margin: 0; }
+  p { margin: 0 0 12px; color: var(--dim); overflow-wrap: anywhere; }
+  p b { color: var(--ink); }
   p.off { color: #e0705c; }
-  /* What the take becomes: three tabs, and under them the chosen one's own settings. What they share (tempo, key, click, grid) sits outside. */
-  .what { display: flex; gap: 4px; margin: 8px 0 0; }
+  a { color: var(--ink); }
+  .top { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; }
+  .top #session { flex: 1; min-width: 0; margin: 0; font-size: 14px; }
+  .icon { flex: none; display: flex; align-items: center; justify-content: center; width: 48px; height: 48px; border-radius: 12px; background: var(--tile); color: var(--ink); }
+  input[type=file] { display: none; }
+
+  .deck { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; margin: 0 0 10px; }
+  .lcd { grid-column: span 6; display: flex; align-items: center; gap: 12px; min-height: 88px; padding: 8px 10px 8px 16px; box-sizing: border-box; border: 1px solid var(--tile); border-radius: 14px; background: var(--deep); }
+  .lcd label { display: flex; flex-direction: column; color: var(--dim); font-size: 12px; letter-spacing: 0.1em; }
+  #bpm { width: 96px; padding: 0; border: 0; background: none; color: var(--amber); font: 700 44px/1.1 ui-monospace, Consolas, monospace; -moz-appearance: textfield; }
+  #bpm::-webkit-inner-spin-button { -webkit-appearance: none; }
+  #bpm:disabled { color: var(--ink); opacity: 1; }
+  #pulse, #idle { flex: 1; text-align: right; }
+  #pulse { padding: 8px 12px; border-radius: 10px; }
+  #pulse.beat { background: var(--ink); color: var(--bg); }
+  #pulse.beat.one { background: var(--amber); color: var(--bg); }
+  #pulse b { display: block; font: 700 36px/1 ui-monospace, Consolas, monospace; }
+  #pulse small { font-size: 13px; opacity: 0.75; }
+  #pulse:not([hidden]) + #idle { display: none; }
+  #idle { padding-right: 6px; color: var(--dim); font-size: 13px; }
+
+  .tile { grid-column: span 3; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 62px; padding: 6px; box-sizing: border-box; border: 0; border-radius: 14px; background: var(--tile); color: var(--ink); font: 600 16px/1.2 system-ui, sans-serif; text-align: center; }
+  .tile small { font-weight: 400; font-size: 12px; color: var(--dim); }
+  .tile:disabled { opacity: 0.5; }
+  .tile.on, .tog input:checked + span { background: var(--amber); color: var(--bg); }
+  .tile.on small, .tog input:checked + span small { color: var(--bg); opacity: 0.7; }
+  .tile.hit { background: var(--ink); color: var(--bg); transform: scale(0.97); }
+  .tile.hit small { color: var(--bg); }
+  .tog { padding: 0; background: none; }
+  .tog input { position: absolute; opacity: 0; }
+  .tog span { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; width: 100%; min-height: 62px; padding: 6px; box-sizing: border-box; border-radius: 14px; background: var(--tile); }
+  .togs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; margin: 0 0 10px; }
+  .seg { grid-column: span 6; display: flex; align-items: center; gap: 4px; padding: 6px 6px 6px 14px; border-radius: 14px; background: var(--tile); }
+  .seg span { margin-right: 6px; color: var(--dim); font-size: 14px; }
+  .seg button { flex: 1; min-height: 48px; padding: 0; border: 0; border-radius: 10px; background: none; color: var(--ink); font: 600 16px system-ui, sans-serif; }
+  .seg button.on { background: var(--amber); color: var(--bg); }
+  select { width: 100%; min-height: 54px; margin: 0 0 10px; padding: 10px 12px; border: 0; border-radius: 14px; background: var(--tile); color: var(--ink); font: inherit; }
+  .deck select { grid-column: span 3; margin: 0; font-size: 15px; }
+  #soundNote { font-size: 14px; }
+
+  /* What the take becomes: three tabs, and under them the chosen one's own settings. */
+  .what { display: flex; gap: 4px; margin: 0; }
   .what label { flex: 1; }
   .what input { position: absolute; opacity: 0; }
-  .what b { display: block; padding: 15px 4px; border-radius: 12px 12px 0 0; background: #1b1e23; color: #9a9890; text-align: center; font-weight: 600; font-size: 16px; }
-  .what input:checked + b { background: #2a2e35; color: #e8e6e1; box-shadow: inset 0 3px 0 #c8452f; }
-  #panel { margin: 0 0 12px; padding: 14px 14px 2px; border-radius: 0 0 12px 12px; background: #2a2e35; }
-  #panel select { background: #14161a; }
-  #panel #hint { margin: 0 0 12px; }
-  select { width: 100%; min-height: 54px; margin: 0 0 12px; padding: 12px 14px; border-radius: 12px; border: 0; background: #2a2e35; color: #e8e6e1; font: inherit; }
-  .check { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 60px; margin: 0 0 12px; padding: 6px 14px; box-sizing: border-box; border-radius: 12px; background: #2a2e35; }
-  .check small { display: block; color: #9a9890; font-size: 14px; }
-  .check input { -webkit-appearance: none; appearance: none; flex: none; position: relative; width: 60px; height: 36px; margin: 0; border-radius: 18px; background: #14161a; transition: background 0.15s; }
-  .check input::after { content: ''; position: absolute; top: 4px; left: 4px; width: 28px; height: 28px; border-radius: 50%; background: #9a9890; transition: transform 0.15s; }
-  .check input:checked { background: #c8452f; }
-  .check input:checked::after { transform: translateX(24px); background: #fff; }
-  #hint, #soundNote { font-size: 15px; margin: 0 0 16px; }
-  .button { display: block; box-sizing: border-box; width: 100%; margin: 0 0 12px; padding: 18px; border: 0; border-radius: 12px; text-align: center; font: inherit; font-weight: 600; }
-  .record { padding: 30px 18px; font-size: 20px; background: #c8452f; color: #fff; }
-  .record.on { background: #e8e6e1; color: #14161a; }
-  .tempo { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; color: #9a9890; }
-  .tempo input[type=number] { box-sizing: border-box; width: 84px; height: 54px; padding: 10px; border-radius: 12px; border: 0; background: #2a2e35; color: #e8e6e1; font: inherit; font-size: 20px; text-align: center; }
-  .tempo input:disabled { opacity: 0.6; }
-  .tempo button { flex: 1; height: 54px; padding: 0 4px; border: 0; border-radius: 12px; background: #2a2e35; color: #e8e6e1; font: inherit; font-weight: 600; touch-action: manipulation; }
-  .tempo button.on { background: #e8e6e1; color: #14161a; }
-  .tempo button:disabled { opacity: 0.6; }
-  #pulse { margin: 0 0 12px; padding: 18px; border-radius: 12px; background: #2a2e35; text-align: center; }
-  #pulse.beat { background: #e8e6e1; color: #14161a; }
-  #pulse.beat.one { background: #c8452f; color: #fff; }
-  #pulse b { display: block; font-size: 44px; line-height: 1.1; }
-  #pulse small { color: inherit; opacity: 0.7; }
-  a { color: #e8e6e1; }
-  .pick { background: #2a2e35; color: #e8e6e1; }
-  input[type=file] { display: none; }
-  ul { list-style: none; margin: 20px 0 0; padding: 0; }
-  li { padding: 14px 0; border-top: 1px solid #2a2e35; overflow-wrap: anywhere; }
-  li small { display: block; color: #9a9890; }
+  .what b { display: block; padding: 14px 4px; border-radius: 14px 14px 0 0; background: #1b1e23; color: var(--dim); text-align: center; font-weight: 600; }
+  .what input:checked + b { background: var(--tile); color: var(--ink); box-shadow: inset 0 3px 0 var(--amber); }
+  #panel { margin: 0 0 10px; padding: 12px 12px 2px; border-radius: 0 0 14px 14px; background: var(--tile); }
+  #panel select { background: var(--bg); }
+  #hint { font-size: 14px; margin: 0 0 10px; }
+
+  .dock { position: fixed; left: 0; right: 0; bottom: 0; display: flex; gap: 10px; padding: 18px max(12px, calc(50% - 248px)) calc(12px + env(safe-area-inset-bottom)); background: linear-gradient(transparent, var(--bg) 24%); }
+  .big { flex: 1; display: flex; align-items: center; justify-content: center; gap: 12px; height: 84px; padding: 0 10px; box-sizing: border-box; border: 0; border-radius: 18px; background: var(--tile); color: var(--ink); font: 700 20px/1.15 system-ui, sans-serif; }
+  .big span { display: flex; flex-direction: column; align-items: flex-start; }
+  .big small { font-weight: 400; font-size: 12px; opacity: 0.75; }
+  .big i { flex: none; width: 18px; height: 18px; background: currentColor; }
+  .big:disabled { opacity: 0.5; }
+  #play i { clip-path: polygon(0 0, 100% 50%, 0 100%); }
+  #play.on { background: var(--amber); color: var(--bg); }
+  #play.on i { clip-path: none; border-radius: 2px; }
+  .rec { flex: 1.5; background: var(--red); color: #fff; }
+  .rec i { border-radius: 50%; }
+  .rec.on { background: var(--ink); color: var(--bg); }
+  .rec.on i { border-radius: 2px; }
+
+  .button { display: block; box-sizing: border-box; width: 100%; margin: 0 0 12px; padding: 18px; border: 0; border-radius: 14px; text-align: center; font: inherit; font-weight: 600; }
+  .pick { background: var(--tile); color: var(--ink); }
+  ul { list-style: none; margin: 14px 0 0; padding: 0; }
+  li { padding: 12px 0; border-top: 1px solid var(--tile); overflow-wrap: anywhere; }
+  li small { display: block; color: var(--dim); }
   li.ok small { color: #7fbf7f; }
   li.bad small { color: #e0705c; }
-  .bar { height: 4px; margin-top: 8px; border-radius: 2px; background: #2a2e35; }
-  .bar i { display: block; height: 4px; width: 0; border-radius: 2px; background: #e8e6e1; }
+  .bar { height: 4px; margin-top: 8px; border-radius: 2px; background: var(--tile); }
+  .bar i { display: block; height: 4px; width: 0; border-radius: 2px; background: var(--ink); }
 </style>
 </head>
 )html" R"html(<body>
 <div class="top">
   <h1>taw</h1>
-  <label class="icon" id="up" aria-label="Upload a file" title="Upload a file"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg><input id="pick" type="file" accept="audio/*,.m4a,.mp3,.wav,.aac,.flac,.ogg,.aif,.aiff,.wma" multiple></label>
+  <p id="session">&nbsp;</p>
+  <label class="icon" id="up" aria-label="Upload a file" title="Upload a file"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg><input id="pick" type="file" accept="audio/*,.m4a,.mp3,.wav,.aac,.flac,.ogg,.aif,.aiff,.wma" multiple></label>
 </div>
 <div id="gone" hidden>
   <p id="why" class="off"></p>
@@ -91,21 +124,31 @@ const char* const page = R"html(<!doctype html>
   <p id="shutNote">This page comes back by itself if taw does.</p>
 </div>
 <div id="main">
-<p id="session">&nbsp;</p>
-<div class="tempo live" hidden>
-  <span>Tempo</span><input id="bpm" type="number" min="40" max="240" step="1" inputmode="numeric">
-  <button id="tap" type="button">Tap</button>
-  <button id="hear" type="button">Listen</button>
-</div>
-<select id="key"></select>
-<div class="live" hidden>
-  <select id="sound">
+<div class="deck">
+  <div class="lcd live" hidden>
+    <label><input id="bpm" type="number" min="40" max="240" step="1" inputmode="numeric">BPM</label>
+    <div id="pulse" hidden><b id="count"></b><small id="counting"></small></div>
+    <div id="idle">Listen plays the click<br>Tap sets the tempo</div>
+  </div>
+  <button id="tap" type="button" class="tile live" hidden>Tap<small>the tempo</small></button>
+  <button id="hear" type="button" class="tile live" hidden>Listen<small>the click</small></button>
+  <div class="seg" id="barsSeg">
+    <span>Loop</span>
+    <button type="button" data-v="0">free</button>
+    <button type="button" data-v="2">2</button>
+    <button type="button" data-v="4">4</button>
+    <button type="button" data-v="8">8</button>
+    <button type="button" data-v="16">16</button>
+  </div>
+  <input id="bars" type="hidden" value="8">
+  <select id="key"></select>
+  <select id="sound" class="live" hidden>
     <option value="plain">click: plain</option>
-    <option value="root">click: the key's root note</option>
-    <option value="chord">click: the key's chord, a note a beat</option>
+    <option value="root">click: root note</option>
+    <option value="chord">click: the chord</option>
   </select>
-  <p id="soundNote" hidden>No key yet: pick one, or the click stays plain until a sung part finds it.</p>
 </div>
+<p id="soundNote" hidden>No key yet: pick one, or the click stays plain until a sung part finds it.</p>
 <div class="what" role="tablist">
   <label><input type="radio" name="as" value="audio" checked><b>Recording</b></label>
   <label><input type="radio" name="as" value="drums"><b>Drums</b></label>
@@ -135,18 +178,21 @@ const char* const page = R"html(<!doctype html>
   </select>
   <p id="hint"></p>
 </div>
-<label class="check" id="gridRow" hidden><span>Snap to the grid<small>sixteenths</small></span><input id="grid" type="checkbox" checked></label>
-<div id="click" hidden>
-  <label class="check"><span>Click while recording<small>for headphones</small></span><input id="during" type="checkbox"></label>
-  <button id="go" class="button record">Record with a count-in</button>
-  <div id="pulse" hidden><b id="count"></b><small id="counting"></small></div>
-  <button id="cancel" class="button pick" hidden>Cancel (nothing is sent)</button>
+<div class="togs">
+  <label class="tile tog" id="gridRow" hidden><input id="grid" type="checkbox" checked><span>Grid<small>snap to sixteenths</small></span></label>
+  <label class="tile tog"><input id="after" type="checkbox" checked><span>Play back<small>when the take is in</small></span></label>
+  <label class="tile tog live" hidden><input id="during" type="checkbox"><span>Click in take<small>for headphones</small></span></label>
 </div>
 <p id="plain" hidden>To record here with a count-in, open <a id="secure">the secure page</a> (the phone asks once whether to go on).</p>
-<label class="button record" id="old">Record now<input id="record" type="file" accept="audio/*" capture></label>
+<div class="dock">
+  <button id="go" type="button" class="big rec"><i></i><span><b id="goText">Record</b><small id="goNote">with a count-in</small></span></button>
+  <label class="big rec" id="old"><i></i><span><b>Record now</b><small>the phone's recorder</small></span><input id="record" type="file" accept="audio/*" capture></label>
+  <button id="play" type="button" class="big"><i></i><span><b id="playText">Play</b><small>the loop in taw</small></span></button>
+  <button id="cancel" type="button" class="big" hidden><span><b>Cancel</b><small>nothing is sent</small></span></button>
+</div>
 </div>
 <ul id="list"></ul>
-<script>
+)html" R"html(<script>
   const list = document.getElementById('list');
   const session = document.getElementById('session');
   const home = location.pathname.replace (/\/$/, '');
@@ -231,7 +277,7 @@ const char* const page = R"html(<!doctype html>
   const keyBox = document.getElementById('key'), gridRow = document.getElementById('gridRow'), gridBox = document.getElementById('grid');
   const keyAuto = document.createElement ('option');
   keyAuto.value = 'auto';
-  keyAuto.textContent = 'key: found from what you sing';
+  keyAuto.textContent = 'key: auto';
   keyBox.append (keyAuto);
 
   for (const mode of ['major', 'minor'])
@@ -305,7 +351,8 @@ const char* const page = R"html(<!doctype html>
   function send (file, click) {
     const as = chosen(), instrument = as === 'notes' ? inst.value : as === 'drums' ? drumBox.value : '';
     const clicked = (click ? '&at=' + click.at.toFixed (4) + '&bpm=' + click.bpm : '')
-                  + '&grid=' + (gridBox.checked ? 1 : 0) + '&key=' + encodeURIComponent (keyBox.value) + '&scale=' + encodeURIComponent (scaleBox.value) + (as === 'notes' && partBox.value === 'chords' ? '&part=chords' : '');
+                  + '&grid=' + (gridBox.checked ? 1 : 0) + '&key=' + encodeURIComponent (keyBox.value) + '&scale=' + encodeURIComponent (scaleBox.value) + (as === 'notes' && partBox.value === 'chords' ? '&part=chords' : '')
+                  + '&bars=' + document.getElementById('bars').value + (document.getElementById('after').checked ? '&play=1' : '');
     const row = document.createElement('li');
     const note = document.createElement('small');
     const bar = document.createElement('div');
@@ -358,12 +405,12 @@ const char* const page = R"html(<!doctype html>
                     && (window.AudioContext || window.webkitAudioContext);
   const bpmBox = document.getElementById('bpm'), during = document.getElementById('during'), go = document.getElementById('go');
   const pulse = document.getElementById('pulse'), count = document.getElementById('count'), counting = document.getElementById('counting');
-  const cancel = document.getElementById('cancel');
+  const cancel = document.getElementById('cancel'), goText = document.getElementById('goText'), goNote = document.getElementById('goNote');
   const tapBox = document.getElementById('tap'), hear = document.getElementById('hear');
   const soundBox = document.getElementById('sound'), soundNote = document.getElementById('soundNote');
   let beatsPerBar = 4, bpmTouched = false, take = null, sessionKey = '';
 
-  document.getElementById('click').hidden = ! canRecord;
+  go.hidden = ! canRecord;
   for (const live of document.querySelectorAll ('.live')) live.hidden = ! canRecord;
   document.getElementById('old').hidden = !! canRecord;
 
@@ -385,7 +432,7 @@ const char* const page = R"html(<!doctype html>
         const bpm = Math.round (parseFloat (parts[0]) || 120), empty = parts[2] === '1';
         beatsPerBar = parseInt (parts[1]) || 4;
         const key = parts.slice (3).join (' ');
-        keyAuto.textContent = key ? "key: the session's (" + key + ')' : 'key: found from what you sing';
+        keyAuto.textContent = key ? 'key: auto (' + key + ')' : 'key: auto';
         sessionKey = key;
         showSound();
 
@@ -473,7 +520,10 @@ const char* const page = R"html(<!doctype html>
     stopTrial();
     hear.disabled = tapBox.disabled = true;
     const bpm = bpmNow();
-    const t = { bpm, bar: beatsPerBar, beat: 60 / bpm, blocks: [], next: 0 };
+    const t = { bpm, bar: beatsPerBar, beat: 60 / bpm, blocks: [], next: 0, loop: parseInt (barsBox.value) || 0 };
+
+    if (rolling === 'playing')
+      transport ('stop'); // taw's speakers would be in the take
     t.stream = await navigator.mediaDevices.getUserMedia ({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 } });
     t.ctx = new (window.AudioContext || window.webkitAudioContext)();
     await t.ctx.resume();
@@ -507,6 +557,10 @@ const char* const page = R"html(<!doctype html>
       for (; t.start + t.next * t.beat < t.ctx.currentTime + 0.4; ++t.next)
         if (t.next < t.bar || during.checked)
           tick (t.ctx, t.start + t.next * t.beat, t.next % t.bar);
+
+      // A loop's take ends itself, at the end of its last bar (and a moment: what's played comes back late).
+      if (t.loop && t.ctx.currentTime >= t.one + t.loop * t.bar * t.beat + t.late + 0.15)
+        finish (t, true);
     }, 50);
 
     const show = () => {
@@ -517,16 +571,17 @@ const char* const page = R"html(<!doctype html>
       const lit = beats >= 0 && beats - whole < 0.25;
       pulse.className = lit ? (((whole % t.bar) + t.bar) % t.bar === 0 ? 'beat one' : 'beat') : '';
       count.textContent = whole < 0 ? '' : whole < t.bar ? String (t.bar - whole) : String (whole % t.bar + 1);
-      counting.textContent = whole < t.bar ? 'counting in' : 'recording: bar ' + Math.floor (whole / t.bar);
+      counting.textContent = whole < t.bar ? 'counting in' : 'recording: bar ' + Math.floor (whole / t.bar) + (t.loop ? ' of ' + t.loop : '');
       requestAnimationFrame (show);
     };
 
     take = t;
-    go.after (pulse);
+    showRolling (rolling);
     pulse.hidden = false;
     cancel.hidden = false;
-    go.textContent = 'Stop and send';
-    go.className = 'button record on';
+    goText.textContent = 'Stop';
+    goNote.textContent = 'and send';
+    go.classList.add ('on');
     requestAnimationFrame (show);
   }
 
@@ -538,12 +593,14 @@ const char* const page = R"html(<!doctype html>
     const rate = t.ctx.sampleRate;
     t.ctx.close();
     take = null;
+    showRolling (rolling);
     pulse.hidden = true;
     cancel.hidden = true;
     hear.disabled = false;
     tapBox.disabled = bpmBox.disabled;
-    go.textContent = 'Record with a count-in';
-    go.className = 'button record';
+    goText.textContent = 'Record';
+    goNote.textContent = 'with a count-in';
+    go.classList.remove ('on');
 
     // From a tenth of a second before beat one (as it came back in): a first hit a touch early is kept.
     const lead = 0.1, from = t.one + t.late - lead;
@@ -596,8 +653,8 @@ const char* const page = R"html(<!doctype html>
     clearInterval (trial.timer);
     trial.ctx.close();
     trial = null;
-    hear.textContent = 'Listen';
-    hear.className = '';
+    hear.firstChild.nodeValue = 'Listen';
+    hear.classList.remove ('on');
     pulse.hidden = true;
   }
 
@@ -633,9 +690,8 @@ const char* const page = R"html(<!doctype html>
     trial = a;
     a.timer = setInterval (a.fill, 40);
     a.fill();
-    hear.textContent = 'Stop';
-    hear.className = 'on';
-    document.querySelector ('.tempo').after (pulse); // beside the button that started it
+    hear.firstChild.nodeValue = 'Stop';
+    hear.classList.add ('on');
     pulse.hidden = false;
     requestAnimationFrame (show);
   }
@@ -661,6 +717,11 @@ const char* const page = R"html(<!doctype html>
 
     const now = performance.now();
 
+    // Lit for a moment: this tap counted.
+    tapBox.classList.add ('hit');
+    clearTimeout (tapBox.lit);
+    tapBox.lit = setTimeout (() => tapBox.classList.remove ('hit'), 110);
+
     if (taps.length && now - taps[taps.length - 1] > 2000)
       taps = [];
 
@@ -681,6 +742,51 @@ const char* const page = R"html(<!doctype html>
       a.next = at + 60 / bpmNow();
     }
   });
+
+  // taw's transport, from here: the loop the takes make (from the bar they all start on, as many
+  // bars as chosen), played in taw, out of its speakers. A take stops it first.
+  const barsBox = document.getElementById('bars'), playBox = document.getElementById('play'), afterBox = document.getElementById('after');
+  let rolling = '';
+
+  // The loop's length: one of a row of buttons.
+  function showBars (value) {
+    barsBox.value = value;
+
+    for (const b of document.querySelectorAll ('#barsSeg button'))
+      b.classList.toggle ('on', b.dataset.v === value);
+  }
+
+  for (const b of document.querySelectorAll ('#barsSeg button'))
+    b.addEventListener ('click', () => { showBars (b.dataset.v); keep ('taw.bars', b.dataset.v); });
+
+  showBars (['0', '2', '4', '8', '16'].includes (kept ('taw.bars')) ? kept ('taw.bars') : '8');
+  afterBox.checked = kept ('taw.after') !== '0';
+  afterBox.addEventListener ('change', () => keep ('taw.after', afterBox.checked ? '1' : '0'));
+
+  function showRolling (state) {
+    rolling = state;
+    document.getElementById('playText').textContent = state === 'playing' ? 'Stop' : state === 'recording' ? 'Recording' : 'Play';
+    playBox.classList.toggle ('on', state === 'playing');
+    playBox.disabled = state === 'recording';
+    playBox.hidden = !! take; // Cancel has its place
+  }
+
+  // Asks for play or stop, or (nothing asked) what taw is doing.
+  function transport (what) {
+    return fetch (home + '/transport' + (what ? '?do=' + what + '&bars=' + barsBox.value : ''), { method: what ? 'POST' : 'GET', cache: 'no-store' })
+      .then (r => r.ok ? r.text() : Promise.reject())
+      .then (state => { if (! what) showRolling (state); })
+      .catch (() => {});
+  }
+
+  playBox.addEventListener ('click', () => {
+    const what = rolling === 'playing' ? 'stop' : 'play';
+    showRolling (what === 'play' ? 'playing' : 'stopped');
+    transport (what).then (() => setTimeout (transport, 300));
+  });
+
+  transport();
+  setInterval (() => transport(), 1000);
 </script>
 </body>
 </html>
@@ -963,13 +1069,45 @@ struct PhoneLink::Server final : private juce::Thread
             reply (socket, status, "text/plain; charset=utf-8", why);
         };
 
+        // The transport: what taw is doing ("stopped", "playing", "recording"), and, posted, play
+        // (the loop, so many bars long) or stop: kept for taw to do when it next asks.
+        if (path == home + "/transport" && (method == "GET" || method == "POST"))
+        {
+            const juce::ScopedLock sl (lock);
+
+            if (method == "POST")
+            {
+                Ask ask;
+                bool known = false;
+
+                for (const auto& pair : juce::StringArray::fromTokens (query, "&", ""))
+                {
+                    const auto value = pair.fromFirstOccurrenceOf ("=", false, false);
+
+                    if (pair.startsWith ("do="))
+                    {
+                        known = value == "play" || value == "stop";
+                        ask.play = value == "play";
+                    }
+                    else if (pair.startsWith ("bars="))
+                        ask.bars = juce::jlimit (0, 64, value.getIntValue());
+                }
+
+                if (known && asks.size() < 8)
+                    asks.push_back (ask);
+            }
+
+            return reply (socket, "200 OK", "text/plain; charset=utf-8", transport);
+        }
+
         if (method != "POST" || path != home + "/up")
             return refuse ("404 Not Found", "not here");
 
         // An upload: the file's name and what to make of it in the query, the file itself as the body.
         juce::String name, as ("audio"), instrument;
         double downbeat = -1.0, bpm = 0.0;
-        bool onGrid = true, chords = false;
+        bool onGrid = true, chords = false, playAfter = false;
+        int bars = 0;
         juce::String key ("auto"), scale ("chromatic");
 
         for (const auto& pair : juce::StringArray::fromTokens (query, "&", ""))
@@ -994,6 +1132,10 @@ struct PhoneLink::Server final : private juce::Thread
                 key = value.trim().substring (0, 20);
             else if (pair.startsWith ("bpm="))
                 bpm = juce::jlimit (0.0, 400.0, value.getDoubleValue());
+            else if (pair.startsWith ("bars="))
+                bars = juce::jlimit (0, 64, value.getIntValue());
+            else if (pair.startsWith ("play="))
+                playAfter = value == "1";
         }
 
         name = juce::File::createLegalFileName (name.trim()).substring (0, 120);
@@ -1048,7 +1190,7 @@ struct PhoneLink::Server final : private juce::Thread
 
         {
             const juce::ScopedLock sl (lock);
-            arrived.push_back ({ file, as, instrument, bpm >= 20.0 ? downbeat : -1.0, bpm >= 20.0 ? bpm : 0.0, onGrid, key, scale, chords && as == "notes" });
+            arrived.push_back ({ file, as, instrument, bpm >= 20.0 ? downbeat : -1.0, bpm >= 20.0 ? bpm : 0.0, onGrid, key, scale, chords && as == "notes", bars, playAfter });
             ++count;
             statusText = "got " + name;
         }
@@ -1078,7 +1220,8 @@ struct PhoneLink::Server final : private juce::Thread
 
     juce::CriticalSection lock;
     std::vector<Take> arrived;
-    juce::String statusText, session, tempo;
+    std::vector<Ask> asks;
+    juce::String statusText, session, tempo, transport { "stopped" };
     juce::StringArray instruments;
     PhoneTls tls;
     bool secure = false; // the key and certificate are there: HTTPS is answered
@@ -1136,6 +1279,24 @@ std::vector<PhoneLink::Take> PhoneLink::takeReceived()
 
     const juce::ScopedLock sl (server->lock);
     return std::exchange (server->arrived, {});
+}
+
+std::vector<PhoneLink::Ask> PhoneLink::asksReceived()
+{
+    if (server == nullptr)
+        return {};
+
+    const juce::ScopedLock sl (server->lock);
+    return std::exchange (server->asks, {});
+}
+
+void PhoneLink::setTransport (const juce::String& state)
+{
+    if (server == nullptr)
+        return;
+
+    const juce::ScopedLock sl (server->lock);
+    server->transport = state;
 }
 
 int PhoneLink::received() const

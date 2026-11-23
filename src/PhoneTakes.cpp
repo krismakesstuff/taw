@@ -109,11 +109,38 @@ void App::pollPhone()
     else
         phone.setSession ({});
 
+    phone.setTransport (recording ? "recording" : engine.isRolling() ? "playing" : "stopped");
+
+    // Play and stop, from the phone. A recording made at the keys isn't the phone's to stop.
+    for (const auto& ask : phone.asksReceived())
+    {
+        if (session == nullptr)
+            continue;
+
+        if (ask.play)
+            say (phonePlay (ask.bars, true));
+        else if (recording)
+            say (Result::fail ("the phone asked for stop: taw is recording, so it's left to you"));
+        else if (engine.isRolling())
+            say (stop());
+    }
+
     for (auto& take : phone.takeReceived())
         phoneWaiting.push_back (std::move (take));
 
     if (phoneJob != nullptr)
-        return stepPhoneJob();
+    {
+        const bool playAfter = phoneJob->take.playAfter;
+        const int bars = phoneJob->take.bars;
+        stepPhoneJob();
+
+        // The take is in (or wasn't to be): the loop plays, if the phone asked, once nothing more is waiting.
+        if (phoneJob == nullptr && playAfter && phoneWaiting.empty() && session != nullptr && ! recording)
+            if (const auto r = phonePlay (bars, false); ! r.ok)
+                say (r);
+
+        return;
+    }
 
     if (phoneWaiting.empty() || session == nullptr || import != nullptr || recording)
         return;
@@ -137,6 +164,35 @@ void App::pollPhone()
 
     say (Result::good ("from the phone: " + job->take.file.getFileName() + (job->take.as != "audio" ? ", to be made into " + job->take.as : juce::String())));
     phoneJob = std::move (job);
+}
+
+Result App::phonePlay (int bars, bool restart)
+{
+    if (session == nullptr)
+        return Result::fail ("no session open");
+
+    if (recording)
+        return Result::fail ("the phone asked for play: taw is recording");
+
+    if (engine.isRolling() && ! restart)
+        return Result::good();
+
+    // The loop: from the bar the phone's parts start on. (Not an undo step: ctrl+z after a take takes the take back.)
+    if (bars > 0 && phoneStartBeat >= 0.0 && phoneStartIn == session->folder())
+    {
+        const double spb = session->samplesPerBeat();
+        const auto from = (juce::int64) std::llround (phoneStartBeat * spb);
+        const auto to = (juce::int64) std::llround ((phoneStartBeat + bars * juce::jmax (1, session->beatsPerBar())) * spb);
+        auto s = session->tree();
+
+        if ((juce::int64) s[ids::loopStart] != from || (juce::int64) s[ids::loopEnd] != to || ! (bool) s[ids::loop])
+            s.setProperty (ids::loopStart, from, nullptr).setProperty (ids::loopEnd, to, nullptr).setProperty (ids::loop, true, nullptr);
+    }
+
+    if (engine.isRolling())
+        return returnPlayhead();
+
+    return play();
 }
 
 void App::writePhoneHits (int index, const juce::String& kind)
@@ -167,10 +223,13 @@ void App::stepPhoneJob()
     const bool first = job.tracksBefore == 0;
     const bool clicked = job.take.downbeat >= 0.0 && job.take.bpm > 0.0;
 
+    // A layer of a loop (made to the click, the phone's loop so many bars): nothing of it past the loop's end.
+    const double loopBeats = clicked ? job.take.bars * (double) juce::jmax (1, session->beatsPerBar()) : 0.0;
+
     // Every part starts on the same bar line, so one take sits over the last: the first bar
     // line the first take's first beat could reach from the cursor ("phone here" moves it).
     // The recording moves along to sit under its part, losing what won't fit before it.
-    const auto place = [this] (juce::ValueTree take, double leadSeconds)
+    const auto place = [this, loopBeats] (juce::ValueTree take, double leadSeconds)
     {
         const double spb = session->samplesPerBeat(), bar = juce::jmax (1, session->beatsPerBar());
         const double lead = leadSeconds * sampleRate();
@@ -185,7 +244,12 @@ void App::stepPhoneJob()
         const auto cut = juce::jmax ((juce::int64) 0, -from);
         take.setProperty (ids::start, from + cut, um());
         take.setProperty (ids::offset, (juce::int64) take[ids::offset] + cut, um());
-        take.setProperty (ids::length, juce::jmax ((juce::int64) 1, (juce::int64) take[ids::length] - cut), um());
+        auto length = juce::jmax ((juce::int64) 1, (juce::int64) take[ids::length] - cut);
+
+        if (loopBeats > 0.0)
+            length = juce::jlimit ((juce::int64) 1, length, (juce::int64) std::llround ((phoneStartBeat + loopBeats) * spb) - (from + cut));
+
+        take.setProperty (ids::length, length, um());
         return phoneStartBeat;
     };
 
@@ -243,6 +307,18 @@ void App::stepPhoneJob()
 
         if (clicked && drums && heard->hits.size() >= 3)
             phoneLate = job.part.late;
+
+        if (loopBeats > 0.0)
+        {
+            auto& part = job.part;
+            std::erase_if (part.hits, [&] (const auto& hit) { return hit.beat >= loopBeats - 1.0e-6; });
+            std::erase_if (part.notes, [&] (const auto& note) { return note.beat >= loopBeats - 1.0e-6; });
+
+            for (auto& note : part.notes)
+                note.length = std::min (note.length, loopBeats - note.beat);
+
+            part.beats = loopBeats; // a short take's clip is the loop's length too
+        }
         job.heardTake = *heard;
 
         // One drum asked for on the phone: every hit is that one, whatever it sounded like.

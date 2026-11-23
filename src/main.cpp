@@ -4534,13 +4534,61 @@ int main (int argc, char** argv)
                     }
 
                     reading.join();
-                    check ("the page is served over HTTPS", answer.contains ("Upload a file") && answer.contains ("Record with a count-in") && answer.contains ("Cancel (nothing is sent)"));
+                    check ("the page is served over HTTPS", answer.contains ("Upload a file") && answer.contains ("with a count-in") && answer.contains ("nothing is sent"));
                 }
                 else
                     std::printf ("       (no curl: HTTPS not asked)\n");
             }
             else
                 check ("the link is HTTPS", false);
+
+            // A layer of a loop: five seconds made to the click, the phone's loop one bar. The clip
+            // is cut to the bar, and play from the phone loops that bar.
+            {
+                juce::MemoryBlock longWav;
+                {
+                    std::unique_ptr<juce::OutputStream> stream = std::make_unique<juce::MemoryOutputStream> (longWav, false);
+
+                    if (auto w = juce::WavAudioFormat().createWriterFor (stream, juce::AudioFormatWriterOptions{}.withSampleRate (44100.0).withNumChannels (1).withBitsPerSample (16)))
+                    {
+                        juce::AudioBuffer<float> b (1, 5 * 44100);
+
+                        for (int i = 0; i < b.getNumSamples(); ++i)
+                            b.setSample (0, i, 0.5f * std::sin ((float) i * 0.05f));
+
+                        w->writeFromAudioSampleBuffer (b, 0, b.getNumSamples());
+                    }
+                }
+
+                auto& s = *app->session;
+                const int before = s.numTracks(), soFar = app->phone.received();
+                check ("the page is told the transport is stopped", ask ("GET", appHome + "/transport", {}).endsWith ("\r\n\r\nstopped"));
+                check ("a loop's take is taken", ask ("POST", appHome + "/up?name=layer.wav&at=0.1&bpm=" + juce::String (s.bpm(), 0) + "&bars=1", longWav).startsWith ("HTTP/1.1 200"));
+
+                for (const auto until = juce::Time::getMillisecondCounter() + 10000; juce::Time::getMillisecondCounter() < until;)
+                {
+                    app->pumpBackgroundWork();
+                    juce::Thread::sleep (5);
+
+                    if (app->phone.received() > soFar && app->phoneJob == nullptr && app->phoneWaiting.empty() && ! app->hasBackgroundWork())
+                        break;
+                }
+
+                const auto bar = (juce::int64) std::llround (s.beatsPerBar() * s.samplesPerBeat());
+                const auto clip = s.numTracks() > before ? s.track (s.numTracks() - 1).getChildWithName (taw::ids::CLIP) : juce::ValueTree();
+                const auto from = (juce::int64) std::llround (app->phoneStartBeat * s.samplesPerBeat());
+                std::printf ("       clip %lld + %lld, a bar is %lld\n", (long long) (juce::int64) clip[taw::ids::start], (long long) (juce::int64) clip[taw::ids::length], (long long) bar);
+                check ("it ends with the loop's one bar", clip.isValid() && bar < 4 * 44100
+                                                           && (juce::int64) clip[taw::ids::start] + (juce::int64) clip[taw::ids::length] == from + bar);
+
+                check ("play is taken from the page", ask ("POST", appHome + "/transport?do=play&bars=1", {}).startsWith ("HTTP/1.1 200"));
+                check ("anything else isn't", app->phone.asksReceived().size() == 1 && ask ("POST", appHome + "/transport?do=erase", {}).startsWith ("HTTP/1.1 200")
+                                               && app->phone.asksReceived().empty());
+                const auto played = app->phonePlay (1, true); // (what the ask does; no device here, so nothing rolls)
+                std::printf ("       %s\n", played.message.toRawUTF8());
+                check ("the loop is the phone's parts' bar", (bool) s.tree()[taw::ids::loop] && (juce::int64) s.tree()[taw::ids::loopStart] == from
+                                                              && (juce::int64) s.tree()[taw::ids::loopEnd] == from + bar);
+            }
 
             check ("phone off ends it", app->execute ("phone off").ok && ! app->phone.running() && ! app->phoneVisible);
         }

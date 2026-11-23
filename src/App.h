@@ -488,6 +488,10 @@ public:
     juce::String phoneKeyName() const { return phoneKey.has_value() && session != nullptr && phoneKeyIn == session->folder() ? phoneKey->name() : juce::String(); }
     bool handlePhoneKey (const Key&);
     void pollPhone();
+    // Play, asked for from the phone: the loop its parts make (from the bar they start on, bars
+    // long; the session's loop from then on), from its start. Already playing: again from the
+    // start if restart, else left to play.
+    Result phonePlay (int bars, bool restart);
     PhoneLink phone;
     bool phoneVisible = false;
     std::vector<PhoneLink::Take> phoneWaiting; // arrived, not started on yet

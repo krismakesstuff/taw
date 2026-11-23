@@ -48,7 +48,21 @@ public:
         juce::String key { "auto" }; // notes kept to a key: "auto" (the session's, or found from the take), "off", or "A minor"
         juce::String scale { "chromatic" }; // ... and which of its notes: "chromatic" (all twelve: as sung), "key" (the key's own), "major", "minor", "major pentatonic", "minor pentatonic"
         bool chords = false;    // notes: each one sung is a chord's root
+        int bars = 0;           // the loop it's a layer of, in bars: a take made to the click is cut to it (0: any length)
+        bool playAfter = false; // once it's in, the loop is played
     };
+
+    // What the page asks of the transport: play (the loop the takes make, so many bars long; 0:
+    // from where taw would) or stop. Those asked since last asked.
+    struct Ask
+    {
+        bool play = false;
+        int bars = 0;
+    };
+    std::vector<Ask> asksReceived();
+
+    // What the transport is doing, for the page: "stopped", "playing" or "recording".
+    void setTransport (const juce::String& state);
 
     // The recordings that have come in since last asked, whole, in a temporary folder that lasts
     // until stop.

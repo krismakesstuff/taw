@@ -57,6 +57,12 @@
 - The phone's click can be a note to sing to: the key's root (an octave up on beat one), or the
   key's chord, a note a beat. The key is the one chosen on the page, or the session's; the
   count-in uses it too.
+- Loops from the phone: the page has a loop length (2, 4, 8 or 16 bars, or free) and a Play
+  button. Play plays the loop in taw, from the bar the phone's parts all start on, round and
+  round; Stop stops it (a recording made at the keys is left alone). A take made to the click
+  ends itself at the end of the loop's last bar, and nothing of it is kept past there.
+- "Play it back in taw" on the phone (on unless turned off): once a take is in, the loop plays.
+  Starting a take on the phone stops taw first, so its speakers aren't in the take.
 - The phone's page says when the session closed in taw, or when taw can't be reached any more,
   with a button to close the tab; it comes back by itself if taw does.
 - `taw --phone` starts a new session with the phone link on (`taw my-song --phone`: in my-song);

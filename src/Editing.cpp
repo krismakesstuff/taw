@@ -704,6 +704,184 @@ Result App::consolidate (const std::vector<int>& tracks)
     return Result::good (msg);
 }
 
+// A section played again right after itself, on every track: what came after it moves later by
+// its length (a clip running across its end is cut there), and the section's clips and
+// automation go into the gap, on the playlists too. Markers and the loop at or after its end
+// move with what they mark.
+Result App::repeatSection (juce::Range<juce::int64> range, int times)
+{
+    if (session == nullptr)
+        return Result::fail ("no session");
+
+    if (recording)
+        return Result::fail ("stop recording first");
+
+    if (range.isEmpty())
+        return Result::fail ("that range is empty");
+
+    const auto a = range.getStart(), b = range.getEnd(), length = range.getLength();
+    const auto from = snapBeats (a), to = snapBeats (b), beats = to - from;
+    const auto slack = 0.5 / session->samplesPerBeat();
+
+    for (int pass = 0; pass < times; ++pass)
+    {
+        for (int t = 0; t < session->numTracks(); ++t)
+        {
+            const auto track = session->track (t);
+            std::vector<juce::ValueTree> holders { track };
+
+            for (const auto& p : Session::playlists (track))
+                holders.push_back (p);
+
+            for (auto holder : holders)
+            {
+                const auto copy = gatherLane (track, holder, range);
+                splitClipsAt (holder, b);
+
+                for (auto clip : Session::clips (holder))
+                    if (const auto s = (juce::int64) clip[ids::start]; s >= b)
+                        clip.setProperty (ids::start, s + length, um());
+
+                for (auto clip : Session::beatClips (holder))
+                    if (const double s = clip[ids::beat]; s >= to - slack)
+                        clip.setProperty (ids::beat, s + beats, um());
+
+                for (const auto& item : copy.items)
+                {
+                    auto piece = item.createCopy();
+
+                    if (copy.instrument || copy.sample)
+                        piece.setProperty (ids::beat, to + (double) item[ids::beat], nullptr);
+                    else
+                        piece.setProperty (ids::start, b + (juce::int64) item[ids::start], nullptr);
+
+                    holder.appendChild (piece, um());
+                }
+            }
+
+            repeatAutomation (track, from, to);
+        }
+
+        repeatAutomation (session->tree(), from, to); // the mix's
+
+        auto tree = session->tree();
+
+        for (auto m : tree)
+            if (m.hasType (ids::MARKER) && (juce::int64) m[ids::position] >= b)
+                m.setProperty (ids::position, (juce::int64) m[ids::position] + length, um());
+
+        if (const auto loopFrom = (juce::int64) tree[ids::loopStart], loopTo = (juce::int64) tree[ids::loopEnd]; loopTo > loopFrom && loopFrom >= b)
+            tree.setProperty (ids::loopStart, loopFrom + length, um()).setProperty (ids::loopEnd, loopTo + length, um());
+    }
+
+    // The selection goes onto the (last) copy, as when duplicating.
+    timeAnchor = b + length * (times - 1);
+    timeHead = timeAnchor + length;
+
+    if (! engine.isRolling())
+        setCursor (timeHead);
+
+    return Result::good ("repeated " + formatBars (a) + L" \x2192 " + formatBars (b) + (times > 1 ? " " + juce::String (times) + " times" : juce::String())
+                         + L" on every track \x00b7 what came after starts at " + formatBars (b + length * times) + L" \x00b7 ctrl+z undoes");
+}
+
+// "repeat" (or "again", which can be typed on an empty line, where r zooms): the time
+// selection; "repeat 9 25": bars 9 to 25; "repeat chorus": from the marker chorus to the next
+// one; "repeat chorus bridge": between two markers. A last "x3": that many times.
+Result App::repeatCommand (juce::StringArray args)
+{
+    if (session == nullptr)
+        return Result::fail ("no session");
+
+    args.removeEmptyStrings();
+    int times = 1;
+
+    if (! args.isEmpty() && args[args.size() - 1].substring (0, 1).equalsIgnoreCase ("x") && args[args.size() - 1].substring (1).containsOnly ("0123456789")
+        && args[args.size() - 1].length() > 1)
+    {
+        times = args[args.size() - 1].substring (1).getIntValue();
+        args.remove (args.size() - 1);
+
+        if (times < 1 || times > 32)
+            return Result::fail ("repeat it 1 to 32 times (x2)");
+    }
+
+    const auto usage = Result::fail (L"repeat 9 25 (bars) \x00b7 repeat chorus (a marker, to the next one) \x00b7 repeat (the selection) \x00b7 x2 at the end: twice");
+
+    // A marker's name may be more than one word ("beat in").
+    if (args.size() >= 2)
+        for (const auto& m : session->tree())
+            if (m.hasType (ids::MARKER) && m[ids::name].toString().equalsIgnoreCase (args.joinIntoString (" ")))
+            {
+                args = juce::StringArray (args.joinIntoString (" "));
+                break;
+            }
+
+    if (args.size() > 2)
+        return usage;
+
+    if (args.isEmpty())
+        return hasTimeSelection() ? repeatSection (timeSelection(), times) : usage;
+
+    // A marker dropped while playing lands a moment late: its section starts on the nearest beat.
+    const auto spb = session->samplesPerBeat();
+    auto onBeat = [spb] (juce::int64 pos) { return (juce::int64) std::llround (std::round ((double) pos / spb) * spb); };
+    juce::int64 nextMarker = -1;
+
+    auto place = [&] (const juce::String& spec, juce::int64& pos) -> juce::String
+    {
+        if (spec.containsOnly ("0123456789.:"))
+        {
+            const auto r = parsePosition (spec, pos);
+            return r.wasOk() ? juce::String() : r.getErrorMessage();
+        }
+
+        juce::int64 found = -1;
+
+        for (const auto& m : session->tree())
+            if (m.hasType (ids::MARKER) && m[ids::name].toString().equalsIgnoreCase (spec) && found < 0)
+                found = (juce::int64) m[ids::position];
+
+        if (found < 0)
+            return "no marker named " + spec;
+
+        for (const auto& m : session->tree())
+            if (const auto at = (juce::int64) m[ids::position]; m.hasType (ids::MARKER) && at > found && (nextMarker < 0 || at < nextMarker))
+                nextMarker = at;
+
+        pos = onBeat (found);
+        return {};
+    };
+
+    juce::int64 from = 0, to = 0;
+
+    if (const auto why = place (args[0], from); why.isNotEmpty())
+        return Result::fail (why);
+
+    if (args.size() == 2)
+    {
+        if (const auto why = place (args[1], to); why.isNotEmpty())
+            return Result::fail (why);
+    }
+    else if (args[0].containsOnly ("0123456789.:"))
+    {
+        return usage;
+    }
+    else if (nextMarker < 0)
+    {
+        return Result::fail ("no marker after " + args[0] + L" \x00b7 repeat " + args[0] + " 25 says where it ends");
+    }
+    else
+    {
+        to = onBeat (nextMarker);
+    }
+
+    if (to <= from)
+        return Result::fail (to == from ? "that range is empty" : "it ends before it starts");
+
+    return repeatSection ({ from, to }, times);
+}
+
 Result App::selectRange (const juce::String& fromSpec, const juce::String& toSpec)
 {
     juce::int64 from = 0, to = 0;

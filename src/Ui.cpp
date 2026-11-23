@@ -2823,6 +2823,7 @@ void Ui::drawHelp (App& app)
           { { L"EDIT", {
                 { L"copy / cut / paste", L"ctrl c x v" },
                 { L"duplicate after itself", L"ctrl d" },
+                { L"repeat a section (all)", L"again 9 25" },
                 { L"clear the range", L"delete" },
                 { L"undo / redo", L"ctrl z / y" },
                 { L"consolidate (cons)", L"alt+shift+3" },

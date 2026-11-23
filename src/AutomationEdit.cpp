@@ -574,6 +574,51 @@ void App::pasteAutomation (const juce::ValueTree& track, const std::vector<Clipb
     }
 }
 
+// A section's curves again right after it, what came after moved later by its length (the
+// track's lanes, or the mix's). A lane that's level right across just moves its later points.
+void App::repeatAutomation (const juce::ValueTree& owner, double from, double to)
+{
+    const auto length = to - from;
+
+    for (const auto& lane : Session::automations (owner))
+    {
+        const auto pts = readPoints (lane);
+
+        if (pts.empty())
+            continue;
+
+        const auto param = lane[ids::param].toString();
+        const auto steps = AutomationTarget::parse (param).kind == Kind::mute;
+        const auto atStart = valueIn (pts, from, steps, 0.0), atEnd = valueIn (pts, to - sameBeat, steps, 0.0), after = valueIn (pts, to, steps, 0.0);
+        std::vector<std::pair<double, double>> out, again;
+
+        for (const auto& p : pts)
+        {
+            if (p.beat < to - sameBeat)
+                out.push_back ({ p.beat, p.val });
+
+            if (p.beat > from + sameBeat && p.beat < to - sameBeat)
+                again.push_back ({ p.beat + length, p.val });
+        }
+
+        // Ties keep this order: the section's end, its start again, its end again, what came after.
+        if (! again.empty() || std::abs (atStart - atEnd) > 1.0e-4 || std::abs (atEnd - after) > 1.0e-4)
+        {
+            out.push_back ({ to, atEnd });
+            out.push_back ({ to, atStart });
+            out.insert (out.end(), again.begin(), again.end());
+            out.push_back ({ to + length, atEnd });
+            out.push_back ({ to + length, after });
+        }
+
+        for (const auto& p : pts)
+            if (p.beat >= to - sameBeat)
+                out.push_back ({ p.beat + length, p.val });
+
+        writeLane (owner, param, out);
+    }
+}
+
 void App::moveAutomation (const juce::ValueTree& track, double from, double length, double to)
 {
     if (std::abs (to - from) <= sameBeat)

@@ -1215,6 +1215,151 @@ int main (int argc, char** argv)
         return failures;
     }
 
+    // taw --repeattest <session>   "repeat" on an empty session (made with --new; no device
+    // needed): a section again after itself on every track, what came after moved along: audio
+    // and hit clips (one cut at the section's end), a playlist, automation, markers, the loop.
+    if (args[0] == "--repeattest" && args.size() >= 2)
+    {
+        const auto dir = juce::File::getCurrentWorkingDirectory().getChildFile (args[1]);
+        auto appOwned = std::make_unique<taw::App> (dir, juce::File(), juce::String(), juce::String());
+        auto& app = *appOwned;
+        int failures = 0;
+        auto check = [&] (const char* what, bool ok)
+        {
+            std::printf ("%s  %s\n", ok ? "ok    " : "FAILED", what);
+            failures += ok ? 0 : 1;
+        };
+
+        if (app.session == nullptr)
+            return 1;
+
+        using taw::Session;
+        namespace ids = taw::ids;
+        auto& s = *app.session;
+        const auto spb = s.samplesPerBeat();
+        auto at = [spb] (double beat) { return (juce::int64) std::llround (beat * spb); };
+        auto same = [] (double x, double y) { return std::abs (x - y) < 1e-6; };
+        app.execute ("add Vox");
+        app.execute ("add Kick");
+        auto vox = s.track (0), kick = s.track (1);
+        kick.setProperty (ids::kind, "sample", nullptr);
+
+        // A take right through (beats 0 to 40), one inside the section, one after it; another
+        // take on a playlist.
+        vox.appendChild (Session::makeClip ("audio/v.wav", 0, 0, at (40.0)), nullptr);
+        vox.appendChild (Session::makeClip ("audio/in.wav", at (10.0), 0, at (2.0)), nullptr);
+        vox.appendChild (Session::makeClip ("audio/late.wav", at (48.0), 0, at (4.0)), nullptr);
+        juce::ValueTree alt (ids::PLAYLIST);
+        alt.setProperty (ids::name, "Vox.01", nullptr);
+        alt.appendChild (Session::makeClip ("audio/alt.wav", at (20.0), 0, at (4.0)), nullptr);
+        vox.appendChild (alt, nullptr);
+
+        // Hits on every beat from 0 to 32, in one clip.
+        auto hits = Session::makeHitClip (0.0, 0.0, 32.0);
+
+        for (int b = 0; b < 32; ++b)
+            hits.appendChild (Session::makeHit ((double) b, 0.8f), nullptr);
+
+        kick.appendChild (hits, nullptr);
+
+        // Volume: a ramp over the section, level after it.
+        juce::ValueTree lane (ids::AUTO);
+        lane.setProperty (ids::param, "vol", nullptr);
+
+        for (const auto& [beat, val] : std::vector<std::pair<double, double>> { { 8.0, 0.2 }, { 16.0, 0.8 }, { 20.0, 0.5 } })
+            lane.appendChild (Session::makePoint (beat, val), nullptr);
+
+        vox.appendChild (lane, nullptr);
+
+        // Markers: "a" a moment late, as dropped while playing; "beat in" at the section's end.
+        app.addMarker (at (8.04), "a");
+        app.addMarker (at (16.0), "beat in");
+        app.addMarker (at (4.0), "intro");
+        s.tree().setProperty (ids::loopStart, at (16.0), nullptr).setProperty (ids::loopEnd, at (24.0), nullptr);
+
+        auto markerAt = [&] (const char* name)
+        {
+            for (const auto& m : s.tree())
+                if (m.hasType (ids::MARKER) && m[ids::name].toString() == name)
+                    return (double) (juce::int64) m[ids::position] / spb;
+
+            return -1.0;
+        };
+
+        check ("nothing selected: says how", ! app.execute ("again").ok);
+
+        // Beats 8 to 16, by its marker.
+        auto r = app.execute ("repeat a");
+        std::printf ("       %s\n", r.message.toRawUTF8());
+        check ("repeat a: the marker's section, from the beat it was dropped by", r.ok);
+
+        auto clips = Session::clips (vox);
+        auto has = [&] (const std::vector<juce::ValueTree>& list, double start, double length, double offset)
+        {
+            for (const auto& c : list)
+                if (c.hasType (ids::CLIP) && (juce::int64) c[ids::start] == at (start) && (juce::int64) c[ids::length] == at (length) && (juce::int64) c[ids::offset] == at (offset))
+                    return true;
+
+            return false;
+        };
+        check ("the take is cut at the section's end: its head stays", has (clips, 0.0, 16.0, 0.0));
+        check ("...the section of it plays again", has (clips, 16.0, 8.0, 8.0));
+        check ("...and the rest carries on after that", has (clips, 24.0, 24.0, 16.0));
+        check ("a clip inside the section is there twice", has (clips, 10.0, 2.0, 0.0) && has (clips, 18.0, 2.0, 0.0));
+        check ("a clip after it moved later", has (clips, 56.0, 4.0, 0.0) && ! has (clips, 48.0, 4.0, 0.0) && clips.size() == 6);
+        check ("the playlist's clip moved too", has (Session::clips (alt), 28.0, 4.0, 0.0));
+
+        const auto placed = Session::placedHits (kick);
+        int inCopy = 0, afterIt = 0;
+        bool onBeats = placed.size() == 40;
+
+        for (const auto& h : placed)
+        {
+            inCopy += h.beat > 15.5 && h.beat < 23.5 ? 1 : 0;
+            afterIt += h.beat > 23.5 ? 1 : 0;
+            onBeats = onBeats && same (h.beat, std::round (h.beat));
+        }
+
+        check ("hits: 8 more, a hit on every beat still (0 to 40)", onBeats && inCopy == 8 && afterIt == 16);
+
+        std::vector<std::pair<double, double>> pts;
+
+        for (const auto& p : Session::points (vox.getChildWithName (ids::AUTO)))
+            pts.push_back ({ (double) p[ids::beat], (double) p[ids::val] });
+
+        auto point = [&] (double beat, double val)
+        {
+            for (const auto& [b, v] : pts)
+                if (same (b, beat) && same (v, val))
+                    return true;
+
+            return false;
+        };
+        check ("automation: the ramp again (0.2 at its start, 0.8 at its end), what followed later",
+               point (8.0, 0.2) && point (16.0, 0.8) && point (16.0, 0.2) && point (24.0, 0.8) && point (28.0, 0.5) && ! point (20.0, 0.5));
+        check ("markers: beat in moved with what it marks, a and intro stayed",
+               same (markerAt ("beat in"), 24.0) && same (markerAt ("a"), 8.04) && same (markerAt ("intro"), 4.0));
+        check ("the loop after it moved", (juce::int64) s.tree()[ids::loopStart] == at (24.0) && (juce::int64) s.tree()[ids::loopEnd] == at (32.0));
+
+        app.execute ("undo");
+        check ("undo puts it all back", Session::clips (vox).size() == 3 && Session::placedHits (kick).size() == 32 && same (markerAt ("beat in"), 16.0)
+                                            && (juce::int64) s.tree()[ids::loopStart] == at (16.0));
+
+        // By bars, twice (4/4: bar 3 is beat 8).
+        r = app.execute ("repeat 3 5 x2");
+        std::printf ("       %s\n", r.message.toRawUTF8());
+        check ("repeat 3 5 x2: twice", r.ok && Session::placedHits (kick).size() == 48 && same (markerAt ("beat in"), 32.0)
+                                           && has (Session::clips (vox), 16.0, 8.0, 8.0) && has (Session::clips (vox), 24.0, 8.0, 8.0)
+                                           && has (Session::clips (vox), 32.0, 24.0, 16.0));
+        app.execute ("undo");
+
+        check ("no such marker says so", ! app.execute ("repeat nowhere").ok && Session::clips (vox).size() == 3);
+        check ("a marker with nothing after it asks for an end", ! app.execute ("repeat beat in").ok);
+        app.execute ("sel 3 5");
+        check ("again: the selection", app.execute ("again").ok && Session::placedHits (kick).size() == 40);
+        return failures;
+    }
+
     // taw --screencmdtest <session> <scratch>   the session screen's command line (":"): it opens
     // without touching the new session's name, runs the commands that need no session (theme,
     // index, library), says which ones need one, and esc or backspace closes it. Run it with

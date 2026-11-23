@@ -806,6 +806,10 @@ public:
     Result cutSelection (const std::vector<int>& tracks);
     Result deleteSelection (const std::vector<int>& tracks);
     Result duplicateSelection (const std::vector<int>& tracks); // right after itself
+    // Repeat: a section again right after itself on every track, what came after moved later
+    // (clips, playlists, automation, markers, the loop). "repeat 9 25", "repeat chorus", "repeat".
+    Result repeatSection (juce::Range<juce::int64> range, int times);
+    Result repeatCommand (juce::StringArray args);
     Result paste (int firstTrack); // at the cursor, lanes on consecutive tracks
     Result selectRange (const juce::String& from, const juce::String& to); // "sel 3 5": bars 3 to 5
     Result selectClipAtCursor(); // "sel clip": the focused track's clip under the cursor
@@ -1267,6 +1271,7 @@ public:
     // (ranges in beats). Clearing keeps the curve outside the range as it was.
     std::vector<Clipboard::Automation> gatherAutomation (const juce::ValueTree& track, double from, double to) const;
     void clearAutomationRange (const juce::ValueTree& track, double from, double to);
+    void repeatAutomation (const juce::ValueTree& owner, double from, double to);
     void pasteAutomation (const juce::ValueTree& track, const std::vector<Clipboard::Automation>&, double at, double length);
     void moveAutomation (const juce::ValueTree& track, double from, double length, double to); // a dragged clip's
     // While writing, what a controller has written this pass on the lane at pos (false: nothing there).

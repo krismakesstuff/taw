@@ -89,7 +89,7 @@ juce::String parseSelector (const juce::String& text, const TrackNumbering& numb
 const char* const verbs[] = { "r", "rec", "play", "stop", "mark", "click", "c", "l", "loop", "b", "bounce", "bounces", "import", "imp", "undo", "redo", "dev", "panel",
                               "help", "q", "quit", "exit", "save", "cons", "consolidate", "sep", "separate", "split", "bpm", "grid", "height", "light", "dark", "grey", "gray", "project", "settings", "sig", "snap", "lat", "add", "new",
                               "a", "arm", "m", "mute", "s", "solo", "mon", "x", "i", "in", "v", "vol", "n", "name",
-                              "sample", "audio", "remove", "rm", "pat", "sel", "copy", "cut", "paste", "dup", "del", "close",
+                              "sample", "audio", "remove", "rm", "pat", "sel", "copy", "cut", "paste", "dup", "repeat", "again", "del", "close",
                               "inst", "ed", "edit", "scan", "midi", "stats", "phone", "fill",
                               "bus", "out", ">", "send", "io", "count", "fx", "ins",
                               "pan", "mono", "stereo", "lowlat", "browse", "index", "library", "video", "keycast", "bv", "lane", "pt", "map", "unmap", "aw", "auto", "hub", "pl", "clip", "xfade", "declick", "kit", "note", "choke", "pad" };
@@ -1168,6 +1168,7 @@ Result App::execute (const juce::String& line)
     if (v == "dup" && p.args[0].equalsIgnoreCase ("track"))
         return duplicateTracks (p.hasSelector ? p.tracks : defaultTargets(), ! p.args[1].equalsIgnoreCase ("empty"));
     if (v == "dup")   return duplicateSelection (p.hasSelector ? p.tracks : defaultTargets());
+    if (v == "repeat" || v == "again") return repeatCommand (p.args);
     if (v == "paste")
     {
         const auto targets = p.hasSelector ? p.tracks : defaultTargets();

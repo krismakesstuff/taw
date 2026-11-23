@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- `repeat` plays a section again right after itself, on every track: `repeat 9 25` (bars 9 to
+  25), `repeat chorus` (from the marker chorus to the next marker) or `repeat` alone (the time
+  selection); `x2` at the end repeats it twice. What came after moves later with its markers,
+  automation and loop; a clip running across the section's end is cut there. `again` is the
+  same command, for an empty command line (where r zooms). Agents can run it too.
+
 - Clips drag with the mouse on the timeline: along their track by the grid's step, selected as
   they go, their automation with them. In the MIDI editor, the clip's strip in the ruler drags
   it too.

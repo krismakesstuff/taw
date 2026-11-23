@@ -736,7 +736,41 @@ Result App::repeatSection (juce::Range<juce::int64> range, int times)
             for (auto holder : holders)
             {
                 const auto copy = gatherLane (track, holder, range);
-                splitClipsAt (holder, b);
+                bool stretched = false;
+
+                // A MIDI clip running across the section's end stays whole and grows: what it
+                // plays after the section moves later inside it, a note held right through the
+                // section holds through the repeat too (a drone stays one note), and one that
+                // starts in the section stops at its end. The section's own notes go over it.
+                if (copy.instrument)
+                {
+                    for (auto clip : Session::beatClips (holder))
+                    {
+                        const double s = clip[ids::beat], e = Session::clipEnd (clip);
+
+                        if (s >= to - slack || e <= to + slack)
+                            continue;
+
+                        const auto zero = Session::contentZero (clip);
+
+                        for (auto n : clip)
+                        {
+                            const double start = zero + (double) n[ids::beat];
+
+                            if (start >= to - slack)
+                                n.setProperty (ids::beat, (double) n[ids::beat] + beats, um());
+                            else if (n.hasType (ids::NOTE) && start + (double) n[ids::len] > to + slack)
+                                n.setProperty (ids::len, start <= from + slack ? (double) n[ids::len] + beats : to - start, um());
+                        }
+
+                        clip.setProperty (ids::len, e - s + beats, um());
+                        stretched = true;
+                    }
+                }
+                else
+                {
+                    splitClipsAt (holder, b);
+                }
 
                 for (auto clip : Session::clips (holder))
                     if (const auto s = (juce::int64) clip[ids::start]; s >= b)
@@ -748,6 +782,10 @@ Result App::repeatSection (juce::Range<juce::int64> range, int times)
 
                 for (const auto& item : copy.items)
                 {
+                    // Nothing of a clip that grew starts in the section: no empty clip over it.
+                    if (stretched && item.getNumChildren() == 0 && (double) item[ids::len] >= beats - slack)
+                        continue;
+
                     auto piece = item.createCopy();
 
                     if (copy.instrument || copy.sample)

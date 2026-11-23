@@ -1262,6 +1262,18 @@ int main (int argc, char** argv)
 
         kick.appendChild (hits, nullptr);
 
+        // A pad: one clip (beats 0 to 40) with a drone held right through, a note inside the
+        // section, one that starts in it and rings past its end, and one after it.
+        app.execute ("add Pad");
+        auto pad = s.track (2);
+        pad.setProperty (ids::kind, "instrument", nullptr);
+        auto chords = Session::makeMidiClip (0.0, 0.0, 40.0);
+        chords.appendChild (Session::makeNote (0.0, 40.0, 60, 100), nullptr);
+        chords.appendChild (Session::makeNote (10.0, 2.0, 64, 100), nullptr);
+        chords.appendChild (Session::makeNote (14.0, 6.0, 67, 100), nullptr);
+        chords.appendChild (Session::makeNote (30.0, 2.0, 72, 100), nullptr);
+        pad.appendChild (chords, nullptr);
+
         // Volume: a ramp over the section, level after it.
         juce::ValueTree lane (ids::AUTO);
         lane.setProperty (ids::param, "vol", nullptr);
@@ -1321,6 +1333,20 @@ int main (int argc, char** argv)
         }
 
         check ("hits: 8 more, a hit on every beat still (0 to 40)", onBeats && inCopy == 8 && afterIt == 16);
+
+        auto sounds = [&] (int pitch, double start, double end)
+        {
+            for (const auto& n : Session::placedNotes (pad))
+                if ((int) n.node[ids::pitch] == pitch && same (n.start, start) && same (n.end, end))
+                    return true;
+
+            return false;
+        };
+        check ("a held note holds through the repeat: one note, one clip", sounds (60, 0.0, 48.0) && Session::beatClips (pad).size() == 2
+                                                                               && Session::placedNotes (pad).size() == 6);
+        check ("...the section's notes play again, one ringing past its end stops there", sounds (64, 10.0, 12.0) && sounds (64, 18.0, 20.0)
+                                                                                              && sounds (67, 14.0, 16.0) && sounds (67, 22.0, 24.0));
+        check ("...a note after it moved later", sounds (72, 38.0, 40.0));
 
         std::vector<std::pair<double, double>> pts;
 

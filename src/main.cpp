@@ -1383,6 +1383,93 @@ int main (int argc, char** argv)
         check ("a marker with nothing after it asks for an end", ! app.execute ("repeat beat in").ok);
         app.execute ("sel 3 5");
         check ("again: the selection", app.execute ("again").ok && Session::placedHits (kick).size() == 40);
+
+        // Clip gain: the audio clips in the selection on the track (beats 16 to 24 after "again":
+        // the copy of the take), or the one under the cursor.
+        auto gains = [&]
+        {
+            juce::StringArray out;
+
+            for (const auto& c : Session::clips (vox))
+                if (c.hasProperty (ids::clipDb))
+                    out.add (juce::String ((double) (juce::int64) c[ids::start] / spb, 1) + ":" + c[ids::clipDb].toString());
+
+            return out.joinIntoString (" ");
+        };
+        r = app.execute ("1 clip gain -3");
+        std::printf ("       %s\n       %s\n", r.message.toRawUTF8(), gains().toRawUTF8());
+        check ("clip gain -3: the clips in the selection, no others", r.ok && gains() == "16.0:-3.0 18.0:-3.0");
+        check ("clip gain alone says what it is", app.execute ("1 clip gain").message.contains ("-3.0 dB"));
+        check ("clip gain off takes it away", app.execute ("1 clip gain off").ok && gains().isEmpty());
+        check ("not a number: refused", ! app.execute ("1 clip gain loud").ok && gains().isEmpty());
+        app.execute ("sel none");
+        app.cursor = at (1.0);
+        app.timeAnchor = app.timeHead = -1;
+        r = app.execute ("1 clip gain +4.5");
+        std::printf ("       %s\n", r.message.toRawUTF8());
+        check ("no selection: the clip under the cursor", r.ok && gains() == "0.0:4.5");
+        check ("...and no other clip", Session::clips (vox).size() > 1);
+        app.execute ("undo");
+        check ("...one undo step", gains().isEmpty());
+        return failures;
+    }
+
+    // taw --solotest <session>   solo on an empty session (made with --new; no device needed):
+    // every soloed track is heard, with the buses they feed; nothing else is.
+    if (args[0] == "--solotest" && args.size() >= 2)
+    {
+        const auto dir = juce::File::getCurrentWorkingDirectory().getChildFile (args[1]);
+        auto appOwned = std::make_unique<taw::App> (dir, juce::File(), juce::String(), juce::String());
+        auto& app = *appOwned;
+        int failures = 0;
+
+        if (app.session == nullptr)
+            return 1;
+
+        for (auto* line : { "add A", "add B", "add C", "add D", "bus Verb", "1 send verb", "3 send verb" })
+            std::printf ("%-14s %s\n", line, app.execute (line).message.toRawUTF8());
+
+        auto heard = [&]
+        {
+            juce::String out;
+            const auto g = app.offlineGraph();
+
+            for (int t = 0; t < (int) g->tracks.size(); ++t)
+                out << (g->tracks[(size_t) t].audible && g->tracks[(size_t) t].out != taw::TrackPlay::nowhere ? app.session->track (t)[taw::ids::name].toString() + " " : juce::String());
+
+            return out.trim();
+        };
+        auto check = [&] (const char* what, const juce::String& want)
+        {
+            const auto got = heard();
+            std::printf ("%s  %s: %s\n", got == want ? "ok    " : "FAILED", what, got.toRawUTF8());
+            failures += got == want ? 0 : 1;
+        };
+
+        check ("no solo: everything", "A B C D Verb");
+        app.execute ("1s");
+        check ("one solo, and the bus it sends to", "A Verb");
+        app.execute ("2s");
+        check ("two solos", "A B Verb");
+        app.execute ("4s");
+        check ("three solos", "A B D Verb");
+        app.execute ("1s");
+        check ("one off: the others stay, the bus has nothing soloed feeding it", "B D");
+        app.execute ("2s");
+        app.execute ("4s");
+        check ("all off", "A B C D Verb");
+
+        // By the keys, a track at a time (shift+S on the focused track).
+        for (int t : { 0, 1, 3 })
+        {
+            app.focusTrack (t);
+            taw::Key k;
+            k.code = taw::Key::Char;
+            k.ch = 'S';
+            app.pressKey (k);
+        }
+
+        check ("shift+S on three tracks in turn", "A B D Verb");
         return failures;
     }
 
@@ -3472,6 +3559,13 @@ int main (int argc, char** argv)
             expectF (40, 1.0f, "crossfade starts on the earlier clip");
             expectF (50, 1.0f * mid + 2.0f * mid, "equal power: both at -3 dB halfway");
             expectF (60, 2.0f, "after the crossfade: the later clip");
+
+            // Clip gain: on the clip's own audio (its fades too), not on what's under it.
+            x.clips[1].gain = 0.5f;
+            render (x, 100, 100);
+            expectF (39, 1.0f, "clip gain: the clip under is untouched");
+            expectF (50, 1.0f * mid + 1.0f * mid, "...the crossfade takes the gained clip");
+            expectF (60, 1.0f, "...and its body is at its gain");
 
             // Each shape runs 0 to 1, and backwards under the other clip.
             for (int s = 0; s < 4; ++s)

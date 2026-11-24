@@ -280,7 +280,63 @@ Result App::fadeSelection (const std::vector<int>& tracks)
 // clip fade alone: as ctrl+f.
 Result App::clipCommand (const juce::StringArray& args)
 {
-    static const auto usage = L"clip fade in 10ms \x00b7 clip fade out 1/4 \x00b7 clip fade off (shapes: eqp lin s exp)";
+    static const auto usage = L"clip gain -3 \x00b7 clip fade in 10ms \x00b7 clip fade out 1/4 \x00b7 clip fade off (shapes: eqp lin s exp)";
+
+    // clip gain -3 / clip gain off / clip gain: the audio clips in the time selection on the
+    // chosen tracks, else the clip under the cursor. On the clip's own audio, so before the
+    // track's inserts, sends and fader.
+    if (args[0].equalsIgnoreCase ("gain"))
+    {
+        std::vector<juce::ValueTree> found;
+
+        if (hasTimeSelection())
+        {
+            const auto range = timeSelection();
+
+            for (auto t : defaultTargets())
+                if (Session::isAudioTrack (session->track (t)))
+                    for (const auto& c : Session::clips (clipHolder (t)))
+                        if (const auto s = (juce::int64) c[ids::start]; s < range.getEnd() && s + (juce::int64) c[ids::length] > range.getStart())
+                            found.push_back (c);
+
+            if (found.empty())
+                return Result::fail ("no audio clips in the selection");
+        }
+        else if (auto clip = clipUnderCursor(); clip.isValid())
+            found.push_back (clip);
+        else
+            return Result::fail ("no audio clip under the cursor on the focused track");
+
+        const auto what = found.size() == 1 ? L"the clip at " + formatBars ((juce::int64) found.front()[ids::start]) : juce::String ((int) found.size()) + " clips";
+        const auto word = args[1].toLowerCase();
+
+        if (word.isEmpty())
+        {
+            juce::StringArray levels;
+
+            for (const auto& c : found)
+                levels.addIfNotAlreadyThere (formatDb (c.getProperty (ids::clipDb, 0.0)) + " dB");
+
+            return Result::good ("clip gain " + levels.joinIntoString (", ") + " on " + what + L" \x00b7 clip gain -3 sets it");
+        }
+
+        const bool off = word == "off" || word == "x";
+
+        if (! off && ! word.containsOnly ("+-.0123456789"))
+            return Result::fail (L"clip gain -3 (dB, -96 to +24) \x00b7 clip gain off");
+
+        const auto db = off ? 0.0 : juce::jlimit (-96.0, 24.0, word.getDoubleValue());
+
+        for (auto& c : found)
+        {
+            if (db == 0.0)
+                c.removeProperty (ids::clipDb, um());
+            else
+                c.setProperty (ids::clipDb, db, um());
+        }
+
+        return Result::good ("clip gain " + formatDb (db) + " dB on " + what + L" \x00b7 before the track's inserts and fader");
+    }
 
     if (! args[0].equalsIgnoreCase ("fade"))
         return Result::fail (usage);

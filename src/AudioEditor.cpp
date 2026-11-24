@@ -386,7 +386,9 @@ private:
         for (int ch = 0; ch < channels; ++ch)
         {
             const auto band = r.withY (r.getY() + (float) ch * bandH).withHeight (bandH);
-            const auto mid = band.getCentreY(), half = band.getHeight() * 0.48f * (float) ampZoom;
+            // As it plays: with the clip's gain.
+            const auto clipGain = juce::Decibels::decibelsToGain ((float) (double) clip.node.getProperty (ids::clipDb, 0.0), -96.0f);
+            const auto mid = band.getCentreY(), half = band.getHeight() * 0.48f * (float) ampZoom * clipGain;
             auto yOf = [&] (float v) { return juce::jlimit (band.getY(), band.getBottom(), mid - v * half); };
 
             g.setColour (c.faint);

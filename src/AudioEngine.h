@@ -100,6 +100,7 @@ struct ClipPlay
     juce::int64 start = 0, offset = 0, length = 0;
     juce::int64 fadeIn = 0, fadeOut = 0;
     FadeShape fadeInShape = FadeShape::equalPower, fadeOutShape = FadeShape::equalPower;
+    float gain = 1.0f; // clip gain: on the clip's own audio, before everything on the track
 };
 
 // A delay on one route (a track's output or a send), so every path reaches the mix, or a bus,
@@ -330,14 +331,14 @@ inline void renderClips (const TrackPlay& tp, juce::int64 pos, int n, float* lef
         if (bodyTo > bodyFrom)
         {
             const auto count = (int) (bodyTo - bodyFrom);
-            juce::FloatVectorOperations::copy (left + (bodyFrom - pos), srcL + (bodyFrom - c.start), count);
-            juce::FloatVectorOperations::copy (right + (bodyFrom - pos), srcR + (bodyFrom - c.start), count);
+            juce::FloatVectorOperations::copyWithMultiply (left + (bodyFrom - pos), srcL + (bodyFrom - c.start), c.gain, count);
+            juce::FloatVectorOperations::copyWithMultiply (right + (bodyFrom - pos), srcR + (bodyFrom - c.start), c.gain, count);
         }
 
         // t runs 0 to 1 into the clip: up from its start, down to its last sample.
         auto blend = [&] (juce::int64 x, FadeShape shape, float t)
         {
-            const auto in = fadeCurve (shape, t), out = fadeCurve (shape, 1.0f - t);
+            const auto in = fadeCurve (shape, t) * c.gain, out = fadeCurve (shape, 1.0f - t);
             auto& l = left[x - pos];
             auto& r = right[x - pos];
             l = l * out + srcL[x - c.start] * in;

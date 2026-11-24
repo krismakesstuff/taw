@@ -633,7 +633,7 @@ Result App::consolidate (const std::vector<int>& tracks)
         // Audio: what plays in the range rendered to a new file (silence where nothing does),
         // later clips over earlier ones as they play. The old files stay in audio/.
         const auto a = range.getStart(), b = range.getEnd();
-        struct Piece { const ClipData* data; juce::int64 start, offset, length; };
+        struct Piece { const ClipData* data; juce::int64 start, offset, length; float gain; };
         std::vector<Piece> pieces;
         int channels = 1;
 
@@ -641,7 +641,8 @@ Result App::consolidate (const std::vector<int>& tracks)
             if (const auto s = (juce::int64) c[ids::start], e = s + (juce::int64) c[ids::length]; s < b && e > a)
                 if (const auto* data = clipFor (c))
                 {
-                    pieces.push_back ({ data, s, (juce::int64) c[ids::offset], e - s });
+                    pieces.push_back ({ data, s, (juce::int64) c[ids::offset], e - s,
+                                        juce::Decibels::decibelsToGain ((float) (double) c.getProperty (ids::clipDb, 0.0), -96.0f) }); // clip gain goes into the file
                     channels = std::max (channels, data->audio->getNumChannels());
                 }
 
@@ -665,7 +666,7 @@ Result App::consolidate (const std::vector<int>& tracks)
                 continue;
 
             for (int ch = 0; ch < channels; ++ch)
-                out.copyFrom (ch, (int) (lo - a), src, std::min (ch, src.getNumChannels() - 1), (int) srcAt, n);
+                out.copyFrom (ch, (int) (lo - a), src.getReadPointer (std::min (ch, src.getNumChannels() - 1), (int) srcAt), n, pc.gain);
         }
 
         const auto base = juce::String (t + 1).paddedLeft ('0', 2) + "-"

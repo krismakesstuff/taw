@@ -1822,6 +1822,7 @@ void Ui::drawTimeline (App& app)
                 const ClipData* data;
                 juce::int64 start, offset, length;
                 juce::int64 fadeIn, fadeOut; // as set (the declick isn't drawn)
+                double db;                   // clip gain: the waveform is drawn with it
             };
 
             std::vector<LaneClip> laneClips;
@@ -1847,7 +1848,7 @@ void Ui::drawTimeline (App& app)
                 for (const auto& c : Session::clips (source))
                     if (auto it = app.clips.find (c[ids::file].toString()); it != app.clips.end())
                         laneClips.push_back ({ &it->second, (juce::int64) c[ids::start], (juce::int64) c[ids::offset], (juce::int64) c[ids::length],
-                                               (juce::int64) c[ids::fadeIn], (juce::int64) c[ids::fadeOut] });
+                                               (juce::int64) c[ids::fadeIn], (juce::int64) c[ids::fadeOut], (double) c.getProperty (ids::clipDb, 0.0) });
             }
 
             const LiveTake* liveTake = nullptr;
@@ -1922,6 +1923,14 @@ void Ui::drawTimeline (App& app)
                         {
                             const auto fileZero = lc.start - lc.offset; // timeline position of the file's first sample
                             wave = waveRange (lc.data->overview, lc.data->audio.get(), fileZero, std::max (t0, start), std::min (t1, end));
+
+                            if (lc.db != 0.0)
+                            {
+                                const auto g = juce::Decibels::decibelsToGain ((float) lc.db, -96.0f);
+                                wave->lo = std::max (-1.0f, wave->lo * g);
+                                wave->hi = std::min (1.0f, wave->hi * g);
+                            }
+
                             fg = colour::wave;
                             cellBg = k % 2 == 0 ? colour::clipBg : colour::clipAltBg;
                             inClip = true;
@@ -2020,6 +2029,31 @@ void Ui::drawTimeline (App& app)
                             canvas.at (laneX + c, rowY + r).over = r == 0;
                             canvas.at (laneX + c, rowY + r).under = r == rowsPerTrack - 1;
                         }
+                    }
+                }
+
+                // A clip with gain says so at its start ("+3.0"), where there's room and it's on top.
+                for (size_t k = 0; k < laneClips.size(); ++k)
+                {
+                    const auto& lc = laneClips[k];
+
+                    if (lc.db == 0.0)
+                        continue;
+
+                    const auto label = formatDb (lc.db);
+                    const int from = (int) std::ceil (((double) lc.start - origin) / spc) + 1;
+                    const auto room = (double) (lc.start + lc.length);
+                    const bool covered = std::any_of (laneClips.begin() + (std::ptrdiff_t) k + 1, laneClips.end(), [&] (const LaneClip& o)
+                                                      { return (double) o.start < origin + (from + label.length()) * spc && (double) (o.start + o.length) > origin + from * spc; });
+
+                    if (from < 0 || from + label.length() >= laneW || covered || origin + (from + label.length() + 1) * spc > room)
+                        continue;
+
+                    for (int j = 0; j < label.length(); ++j)
+                    {
+                        auto& cell = canvas.at (laneX + from + j, rowY);
+                        canvas.put (laneX + from + j, rowY, (wchar_t) label[j], colour::accent, cell.bg, true);
+                        canvas.at (laneX + from + j, rowY).over = true;
                     }
                 }
             }
@@ -2833,7 +2867,8 @@ void Ui::drawHelp (App& app)
           { { L"FADES", {
                 { L"fade / crossfade sel.", L"ctrl f" },
                 { L"crossfade nearest here", L"xfade 20ms" },
-                { L"in 10ms, out 1/4, off", L"clip fade" } } },
+                { L"in 10ms, out 1/4, off", L"clip fade" },
+                { L"clip gain, dB (pre-fader)", L"clip gain -3" } } },
             { L"MIDI", {
                 { L"piano roll", L"f" },
                 { L"MIDI / audio editor", L"shift+E" } } } },

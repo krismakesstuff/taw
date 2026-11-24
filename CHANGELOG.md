@@ -7,6 +7,13 @@
   selection); `x2` at the end repeats it twice. What came after moves later with its markers,
   automation and loop; a clip running across the section's end is cut there. `again` is the
   same command, for an empty command line (where r zooms). Agents can run it too.
+- Clip gain: `clip gain -3` sets an audio clip's own level in dB (-96 to +24), before the
+  track's inserts, sends and fader: the clips in the time selection, else the one under the
+  cursor. `clip gain off` takes it away, `clip gain` says what it is. The clip shows it at its
+  start, and its waveform is drawn at that level; consolidating writes it into the file.
+- Solo with more than one track soloed played only the first of them (in track order): every
+  soloed track plays now.
+- While playing, the cursor's arrow stays in view when there are more tracks below.
 
 - Clips drag with the mouse on the timeline: along their track by the grid's step, selected as
   they go, their automation with them. In the MIDI editor, the clip's strip in the ruler drags

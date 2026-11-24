@@ -712,7 +712,9 @@ Several at once are all made; a whole clip inside the selection gets nothing. `C
 on the same fades moves each to its next curve: equal power (`eqp`, default), linear (`lin`),
 S-curve (`s`), exponential (`exp`). Typed (not `fade`: `f` is a hotkey): `clip fade` (as
 `Ctrl+F`), `clip fade in 10ms [shape]`, `clip fade out 1/4`, `clip fade off` on the clip under
-the cursor; `xfade 20ms [shape]` where two clips meet nearest the cursor (left selected, so
+the cursor (`clip gain -3` / `clip gain off`: the clip's own level, `clipDb`, applied in
+`renderClips` before everything on the track; the clips in the time selection, else the one
+under the cursor); `xfade 20ms [shape]` where two clips meet nearest the cursor (left selected, so
 `Ctrl+F` changes its curve); `declick 2` / `declick off`. Lengths: `ms`, `s`, note values
 (`1/4` a beat), a bare number in ms.
 

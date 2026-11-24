@@ -1970,6 +1970,7 @@ std::unique_ptr<Graph> App::buildGraph (bool offline)
                 play.fadeOut = std::max ((juce::int64) c[ids::fadeOut], starts.count (start + length) > 0 ? 0 : declick);
                 play.fadeInShape = fadeShapeFromName (c[ids::fadeInShape]);
                 play.fadeOutShape = fadeShapeFromName (c[ids::fadeOutShape]);
+                play.gain = juce::Decibels::decibelsToGain ((float) (double) c.getProperty (ids::clipDb, 0.0), -96.0f);
                 tp.clips.push_back (std::move (play));
                 tp.stereo = tp.stereo || data->audio->getNumChannels() > 1;
             }

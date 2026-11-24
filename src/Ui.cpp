@@ -2352,9 +2352,11 @@ void Ui::drawTimeline (App& app)
 
     canvas.unclip();
 
-    // The cursor's handle sits under the last track, clear of the ruler's numbers.
-    if (cursorCol >= 0 && cursorCol < laneW && n > 0 && tracksEnd < tracksBottom + 1)
-        canvas.put (laneX + cursorCol, tracksEnd, L'\x25b2', colour::accent);
+    // The cursor's handle sits under the last track, clear of the ruler's numbers. With more
+    // tracks below the view it's out of sight, except while playing, when it's all that says
+    // where the cursor is: then it sits on the row above the Mix.
+    if (cursorCol >= 0 && cursorCol < laneW && n > 0 && (rolling || tracksEnd <= tracksBottom))
+        canvas.put (laneX + cursorCol, std::min (tracksEnd, tracksBottom), L'\x25b2', colour::accent);
 
     // Mix ---------------------------------------------------------------------------
     const bool mixFocused = app.mixFocused();

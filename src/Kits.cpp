@@ -225,14 +225,51 @@ Result App::joinKit (const std::vector<int>& tracks, const juce::String& queryIn
     if (kit < 0 || kit >= session->numTracks() || ! Session::isKit (session->track (kit)))
         return Result::fail (query.isEmpty() ? L"which kit? 3 kit drums \x2014 kit makes one" : "no kit " + query + L" \x2014 kit " + query + " makes it");
 
-    juce::StringArray placed;
+    for (auto t : tracks)
+        if (! Session::isSampleTrack (session->track (t)))
+            return Result::fail ("track " + trackLabel (t) + L" isn't a sample track \x2014 kits are made of them (3 sample converts one)");
+
+    // The tracks move under the kit, after the pads it has, in the order given: a pad shows
+    // under its kit, wherever the track was.
+    auto& tree = session->tree();
+    const auto kitNode = session->track (kit);
+    std::vector<juce::ValueTree> joining;
+    auto anchor = kitNode;
 
     for (auto t : tracks)
-    {
-        auto track = session->track (t);
+        joining.push_back (session->track (t));
 
-        if (! Session::isSampleTrack (track))
-            return Result::fail ("track " + trackLabel (t) + L" isn't a sample track \x2014 kits are made of them (3 sample converts one)");
+    for (auto m : kitMembers (kit))
+        if (std::find (tracks.begin(), tracks.end(), m) == tracks.end() && tree.indexOf (session->track (m)) > tree.indexOf (anchor))
+            anchor = session->track (m);
+
+    auto indexOfTrack = [this] (const juce::ValueTree& node)
+    {
+        for (int t = 0; t < session->numTracks(); ++t)
+            if (session->track (t) == node)
+                return t;
+
+        return -1;
+    };
+
+    for (auto& node : joining)
+    {
+        const auto from = tree.indexOf (node);
+        const auto to = tree.indexOf (anchor);
+
+        if (from != to + 1)
+            tree.moveChild (from, from < to ? to : to + 1, um());
+
+        anchor = node;
+    }
+
+    kit = indexOfTrack (kitNode);
+    juce::StringArray placed;
+
+    for (auto& node : joining)
+    {
+        const auto t = indexOfTrack (node);
+        auto track = node;
 
         track.setProperty (ids::out, session->track (kit)[ids::busId], um());
 
@@ -245,9 +282,10 @@ Result App::joinKit (const std::vector<int>& tracks, const juce::String& queryIn
 
             track.setProperty (ids::note, note, um());
         }
-
-        placed.add (trackLabel (t) + " " + track[ids::name].toString());
     }
+
+    for (auto& node : joining) // once they're all in: a pad's number has its kit's, which counts the tracks above
+        placed.add (trackLabel (indexOfTrack (node)) + " " + node[ids::name].toString());
 
     return Result::good ("into kit " + busName ((int) session->track (kit)[ids::busId]) + ": " + placed.joinIntoString (", "));
 }

@@ -22,6 +22,9 @@
 - Solo with more than one track soloed played only the first of them (in track order): every
   soloed track plays now.
 - While playing, the cursor's arrow stays in view when there are more tracks below.
+- Tracks put into a kit (`1-3 kit drums`) stayed where they were, away from the kit they showed
+  as pads of: they move under it now, after the pads it has, and the message gives their numbers
+  as they end up.
 
 - Clips drag with the mouse on the timeline: along their track by the grid's step, selected as
   they go, their automation with them. In the MIDI editor, the clip's strip in the ruler drags

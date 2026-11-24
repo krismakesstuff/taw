@@ -7,6 +7,14 @@
   selection); `x2` at the end repeats it twice. What came after moves later with its markers,
   automation and loop; a clip running across the section's end is cut there. `again` is the
   same command, for an empty command line (where r zooms). Agents can run it too.
+- Sidechain: `5 ins a key 1` gives insert A on track 5 a key from track 1 (by number or name, a
+  bus too): the plugin hears that track on its sidechain input, as it is after its own inserts
+  and before its pan and fader, muted or not (a kick you don't hear can still duck the bass).
+  Switch the plugin to its external sidechain. `5 ins a key off` unkeys it, `5 ins a key` says
+  what it's keyed from, and `5 ins` lists it. A plugin with no sidechain input says so.
+- Inserts copy to other tracks with their settings: `2 ins copy 5` (all of track 2's inserts
+  onto track 5), `2 ins copy 5-7`, `2 ins b copy 5` (one), `2 ins b copy 5 c` (into slot C
+  there). Each goes into the same slot where that's free, else the first free one.
 - Clip gain: `clip gain -3` sets an audio clip's own level in dB (-96 to +24), before the
   track's inserts, sends and fader: the clips in the time selection, else the one under the
   cursor. `clip gain off` takes it away, `clip gain` says what it is. The clip shows it at its

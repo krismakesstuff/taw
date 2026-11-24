@@ -40,6 +40,33 @@ void mixInserts (Graph& g, juce::int64 pos, const HostTransport& transport, floa
         fx->process (transport, n, left, right);
 }
 
+void runInserts (const TrackPlay& tp, const HostTransport& transport, int n, float* left, float* right,
+                 const juce::AudioBuffer<float>& taps, float* tmpL, float* tmpR)
+{
+    for (size_t i = 0; i < tp.inserts.size(); ++i)
+    {
+        const float* keyL = nullptr;
+        const float* keyR = nullptr;
+
+        if (i < tp.keys.size() && tp.keys[i].source >= 0 && tp.keys[i].source * 2 + 1 < taps.getNumChannels())
+        {
+            keyL = taps.getReadPointer (tp.keys[i].source * 2);
+            keyR = taps.getReadPointer (tp.keys[i].source * 2 + 1);
+
+            if (auto* delay = tp.keys[i].delay.get())
+            {
+                juce::FloatVectorOperations::clear (tmpL, n);
+                juce::FloatVectorOperations::clear (tmpR, n);
+                delay->addDelayed (keyL, keyR, 1.0f, tmpL, tmpR, n);
+                keyL = tmpL;
+                keyR = tmpR;
+            }
+        }
+
+        tp.inserts[i]->process (transport, n, left, right, keyL, keyR);
+    }
+}
+
 AudioEngine::AudioEngine()
 {
     formatManager.registerBasicFormats();
@@ -378,9 +405,10 @@ void AudioEngine::startRunning (double rate, int bufferSize, int inputs)
 #endif
 
     const auto blockSize = juce::jmax (bufferSize * 2, 8192);
-    scratch.setSize (5, blockSize); // [0] (unused), [1] silence, [2] mix L, [3] mix R, [4] (unused)
+    scratch.setSize (5, blockSize); // [0] a delayed key L, [1] silence, [2] mix L, [3] mix R, [4] a delayed key R
     scratch.clear();
     trackScratch.setSize (maxTracks * 2, blockSize);
+    keyTaps.setSize (maxTracks * 2, blockSize);
     busScratch.setSize (Graph::maxBuses * 2, blockSize);
 
     for (int ch = 0; ch < Graph::maxBuses * 2; ++ch)
@@ -581,8 +609,15 @@ void AudioEngine::renderTrack (int t, const Block& b) noexcept
     }
 
     // Effects run stopped too, so reverb tails ring out and monitored inputs go through them.
-    for (const auto& fx : tp.inserts)
-        fx->process (b.transport, n, trackL, trackR);
+    // (A keyed track runs in order, one at a time, so the key's scratch is its own meanwhile.)
+    runInserts (tp, b.transport, n, trackL, trackR, keyTaps, scratch.getWritePointer (0), scratch.getWritePointer (4));
+
+    // What other tracks' inserts are keyed from: as it is here, before its pan and fader.
+    if (tp.keySource)
+    {
+        juce::FloatVectorOperations::copy (keyTaps.getWritePointer (t * 2), trackL, n);
+        juce::FloatVectorOperations::copy (keyTaps.getWritePointer (t * 2 + 1), trackR, n);
+    }
 
     const auto ms = juce::Time::highResolutionTicksToSeconds (juce::Time::getHighResolutionTicks() - from) * 1000.0;
 
@@ -752,7 +787,7 @@ void AudioEngine::process (const float* const* in, int numIn, float* const* out,
     int numParallel = 0;
 
     for (int t = 0; t < numTracks; ++t)
-        if (current->tracks[(size_t) t].busIndex < 0)
+        if (current->tracks[(size_t) t].busIndex < 0 && ! current->tracks[(size_t) t].keyed) // a keyed one waits for its key
             parallelTracks[(size_t) numParallel++] = t;
 
     if (parallel && pool != nullptr && pool->numWorkers() > 0 && numParallel > 1)
@@ -779,7 +814,7 @@ void AudioEngine::process (const float* const* in, int numIn, float* const* out,
         if (t < 0 || t >= numTracks)
             continue;
 
-        if (current->tracks[(size_t) t].busIndex >= 0)
+        if (current->tracks[(size_t) t].busIndex >= 0 || current->tracks[(size_t) t].keyed)
         {
             renderTrack (t, block);
             busMs += profileTrackMs[(size_t) t];

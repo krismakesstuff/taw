@@ -85,6 +85,49 @@ juce::String parseSelector (const juce::String& text, const TrackNumbering& numb
     return {};
 }
 
+} // namespace
+
+// Tracks named in an argument: by number as shown ("3", "5-7", "2.3"), else by name (the whole
+// name, or the one track whose name has it).
+std::vector<int> App::tracksNamed (const juce::String& textIn, juce::String& error) const
+{
+    const auto text = textIn.trim();
+    std::vector<int> out;
+
+    if (text.isEmpty() || session == nullptr)
+    {
+        error = "which track?";
+        return out;
+    }
+
+    if (text.containsOnly ("0123456789,.-*"))
+    {
+        error = parseSelector (text, numbering(), out);
+        return error.isEmpty() ? out : std::vector<int>();
+    }
+
+    std::vector<int> has;
+
+    for (int t = 0; t < session->numTracks(); ++t)
+    {
+        const auto name = session->track (t)[ids::name].toString();
+
+        if (name.equalsIgnoreCase (text))
+            return { t };
+
+        if (name.containsIgnoreCase (text))
+            has.push_back (t);
+    }
+
+    if (has.size() == 1)
+        return has;
+
+    error = has.empty() ? "no track named " + text.quoted() : juce::String ((int) has.size()) + " tracks match " + text.quoted() + L" \x00b7 use its number";
+    return out;
+}
+
+namespace
+{
 // Every verb, so a verb glued to its argument can be split off: "2i2", "2v-6", "bpm92".
 const char* const verbs[] = { "r", "rec", "play", "stop", "mark", "click", "c", "l", "loop", "b", "bounce", "bounces", "import", "imp", "undo", "redo", "dev", "panel",
                               "help", "q", "quit", "exit", "save", "cons", "consolidate", "sep", "separate", "split", "bpm", "grid", "height", "light", "dark", "grey", "gray", "project", "settings", "sig", "snap", "lat", "add", "new",

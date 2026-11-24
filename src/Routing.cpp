@@ -132,6 +132,18 @@ void App::applyRouting (Graph& g, bool offline)
             ++waiting[(size_t) to];
         }
 
+    // A keyed insert's track runs after the track it's keyed from (an order only: solo doesn't
+    // follow a key, it isn't the track's signal).
+    std::vector<std::vector<int>> keyEdges ((size_t) n);
+
+    for (int t = 0; t < n; ++t)
+        for (const auto& k : g.tracks[(size_t) t].keys)
+            if (k.source >= 0 && k.source < n && k.source != t)
+            {
+                keyEdges[(size_t) k.source].push_back (t);
+                ++waiting[(size_t) t];
+            }
+
     while ((int) g.order.size() < n)
     {
         int next = -1;
@@ -149,7 +161,24 @@ void App::applyRouting (Graph& g, bool offline)
 
         for (auto to : edges[(size_t) next])
             --waiting[(size_t) to];
+
+        for (auto to : keyEdges[(size_t) next])
+            --waiting[(size_t) to];
     }
+
+    // A key from a track that can't run first (itself, or a loop: it's fed by this one) is dropped.
+    for (int t = 0; t < n; ++t)
+        for (auto& k : g.tracks[(size_t) t].keys)
+        {
+            if (k.source >= n || (k.source >= 0 && position[(size_t) k.source] >= position[(size_t) t]))
+                k.source = -1;
+
+            if (k.source >= 0)
+            {
+                g.tracks[(size_t) t].keyed = true;
+                g.tracks[(size_t) k.source].keySource = true;
+            }
+        }
 
     auto busFor = [&] (int from, int busTrack)
     {
@@ -262,11 +291,8 @@ void App::compensateLatency (Graph& g, bool offline)
 
     std::vector<KeptDelay> kept;
 
-    auto delayFor = [&] (int t, int edge, int bus) -> std::shared_ptr<RouteDelay>
+    auto lineFor = [&] (int t, int edge, int length) -> std::shared_ptr<RouteDelay>
     {
-        const auto d = destOf (bus);
-        const auto length = (d >= 0 ? arrives[(size_t) d] : mix) - leaves[(size_t) t];
-
         if (length <= 0)
             return {};
 
@@ -287,6 +313,12 @@ void App::compensateLatency (Graph& g, bool offline)
         return line;
     };
 
+    auto delayFor = [&] (int t, int edge, int bus)
+    {
+        const auto d = destOf (bus);
+        return lineFor (t, edge, (d >= 0 ? arrives[(size_t) d] : mix) - leaves[(size_t) t]);
+    };
+
     for (int t = 0; t < n; ++t)
     {
         auto& tp = g.tracks[(size_t) t];
@@ -294,6 +326,20 @@ void App::compensateLatency (Graph& g, bool offline)
 
         for (auto& s : tp.sends)
             s.delay = delayFor (t, (int) (&s - tp.sends.data()), s.bus);
+
+        // A key that would come early (the track's own signal is later at that insert: what
+        // feeds it, its instrument, the inserts before) is held back to meet it. One that comes
+        // late (its track has the slower plugins) stays late: nothing here delays a track's own
+        // signal for its key.
+        auto before = arrives[(size_t) t] + (tp.plugin != nullptr ? tp.plugin->latency() : 0);
+
+        for (size_t i = 0; i < tp.inserts.size(); ++i)
+        {
+            if (i < tp.keys.size() && tp.keys[i].source >= 0)
+                tp.keys[i].delay = lineFor (t, 100 + (int) i, before - leaves[(size_t) tp.keys[i].source]);
+
+            before += tp.inserts[i]->latency();
+        }
     }
 
     if (! offline)

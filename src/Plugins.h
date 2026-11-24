@@ -39,6 +39,12 @@ public:
     void prepare (double sampleRate, int maxBlock);
     void setNonRealtime (bool);
 
+    // Sidechain: a second input (a compressor's key). Turning it on re-prepares the plugin, so
+    // only when it changes; safe while the audio thread runs, as prepare is.
+    bool hasSidechain() const;
+    bool sidechainOn() const;
+    bool setSidechain (bool on);
+
     juce::MemoryBlock getState() const;
     void setState (const juce::MemoryBlock&);
 
@@ -89,7 +95,8 @@ public:
     void render (const Sequence&, const HostTransport&, int n, const MidiMsg* live, int numLive, float* left, float* right);
 
     // An effect: left/right go through it in place. While it's being prepared they pass dry.
-    void process (const HostTransport&, int n, float* left, float* right);
+    // keyL/keyR: what its sidechain input hears (none: silence there).
+    void process (const HostTransport&, int n, float* left, float* right, const float* keyL = nullptr, const float* keyR = nullptr);
 
 private:
     juce::Optional<PositionInfo> getPosition() const override;
@@ -99,6 +106,8 @@ private:
 
     juce::SpinLock processLock; // prepare holds it; render skips a block rather than wait
     bool prepared = false;
+    double preparedRate = 0.0;
+    int preparedBlock = 0;
     juce::AudioBuffer<float> buffer;
     juce::MidiBuffer midi;
     HostTransport transport;

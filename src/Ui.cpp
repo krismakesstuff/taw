@@ -2912,6 +2912,8 @@ void Ui::drawHelp (App& app)
                 { L"its window; b>d swaps", L"2 ins b" },
                 { L"remove (or by name)", L"2 ins b x" },
                 { L"bypass / back on", L"2 ins b off" },
+                { L"sidechain: key from track 1", L"2 ins b key 1" },
+                { L"copy inserts to track 5", L"2 ins copy 5" },
                 { L"on the mix bus", L"mix ins lim" } } },
             { L"ROUTING", {
                 { L"routing column / hide", L"\\   io" },

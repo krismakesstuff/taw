@@ -225,6 +225,18 @@ struct TrackPlay
     // Effects, in slot order (bypassed ones left out): after the source, before sends and fader.
     std::vector<std::shared_ptr<PluginSlot>> inserts;
 
+    // Sidechain: an insert keyed from another track hears that track (after its inserts, before
+    // its pan and fader, muted or not) on its sidechain input. One per insert; source: the
+    // track's index, -1 none. Its delay holds the key back to meet this track's own signal there.
+    struct Key
+    {
+        int source = -1;
+        std::shared_ptr<RouteDelay> delay;
+    };
+    std::vector<Key> keys;
+    bool keyed = false;     // an insert here has a key: the track renders after its sources, in order
+    bool keySource = false; // an insert elsewhere listens to it: its signal is kept for the block
+
     std::shared_ptr<Recorder> recorder;
 
     // Routing. Buses are numbered in the graph (Graph::numBuses); -1 is the mix.
@@ -499,6 +511,11 @@ inline void applyMixGain (const Graph& g, juce::int64 pos, float* left, float* r
 // inserts, after the fader as on a Pro Tools master. Shared by live playback and bounces. In
 // AudioEngine.cpp.
 void mixInserts (Graph&, juce::int64 pos, const HostTransport&, float* left, float* right, int n);
+
+// A track's inserts, in place. taps: every key source's signal this block (left and right for
+// track t at 2t and 2t + 1); tmpL/tmpR: scratch for a key that's delayed. Live and bounced alike.
+void runInserts (const TrackPlay&, const HostTransport&, int n, float* left, float* right,
+                 const juce::AudioBuffer<float>& taps, float* tmpL, float* tmpR);
 
 // Adds a sample track's hits for [pos, pos + n) into its bus. Like clips, it depends only on
 // position (no voice state), so loops, seeks and offline bounces all sound the same.
@@ -786,6 +803,7 @@ private:
 
     juce::AudioBuffer<float> scratch; // see audioDeviceAboutToStart
     juce::AudioBuffer<float> trackScratch; // left and right for each track: they render in parallel, then mix in order
+    juce::AudioBuffer<float> keyTaps;      // the same, for tracks an insert is keyed from: before their pan and fader
 
     // A block's tracks render on several cores (RenderPool): each into its own buffers, then
     // they're mixed one after another, buses after what feeds them.

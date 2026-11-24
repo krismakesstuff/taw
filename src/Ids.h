@@ -61,6 +61,7 @@ TAW_ID (to)           // SEND: the busId it feeds
 TAW_ID (db)           // SEND: level in dB
 TAW_ID (pre)          // SEND: before the track's fader (default after)
 TAW_ID (bypass)       // INSERT: skipped (the plugin stays loaded)
+TAW_ID (key)          // INSERT: sidechain, the uid of the track its key input hears (absent = none)
 TAW_ID (plugin)       // instrument track or INSERT: the plugin's identifier (PluginDescription::createIdentifierString)
 TAW_ID (pluginName)   // ...and its name, to find it again if the identifier changes
 TAW_ID (pluginState)  // ...and the file its state is kept in, relative to the session folder

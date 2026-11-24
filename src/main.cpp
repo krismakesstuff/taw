@@ -1,4 +1,4 @@
-﻿#include "App.h"
+#include "App.h"
 #include "AlsImport.h"
 #include "Bounce.h"
 #include "Hum.h"
@@ -1411,6 +1411,194 @@ int main (int argc, char** argv)
         check ("...and no other clip", Session::clips (vox).size() > 1);
         app.execute ("undo");
         check ("...one undo step", gains().isEmpty());
+        return failures;
+    }
+
+    // taw --keytest <session>   sidechain and copying inserts, on an empty session (made with
+    // --new; no device, no installed plugins: a test plugin that ducks by its key input).
+    if (args[0] == "--keytest" && args.size() >= 2)
+    {
+        struct Ducker final : juce::AudioPluginInstance
+        {
+            Ducker() : juce::AudioPluginInstance (BusesProperties().withInput ("In", juce::AudioChannelSet::stereo(), true)
+                                                                   .withOutput ("Out", juce::AudioChannelSet::stereo(), true)
+                                                                   .withInput ("Sidechain", juce::AudioChannelSet::stereo(), false)) {}
+            const juce::String getName() const override { return "Ducker"; }
+            void prepareToPlay (double, int) override {}
+            void releaseResources() override {}
+            bool isBusesLayoutSupported (const BusesLayout&) const override { return true; }
+            void processBlock (juce::AudioBuffer<float>& b, juce::MidiBuffer&) override
+            {
+                if (getChannelCountOfBus (true, 1) <= 0)
+                    return;
+
+                const auto* key = b.getReadPointer (getChannelIndexInProcessBlockBuffer (true, 1, 0));
+
+                for (int i = 0; i < b.getNumSamples(); ++i)
+                    for (int ch = 0; ch < 2; ++ch)
+                        b.getWritePointer (ch)[i] *= 1.0f - 0.5f * std::abs (key[i]); // a key at 1: half
+            }
+            using juce::AudioPluginInstance::processBlock;
+            double getTailLengthSeconds() const override { return 0.0; }
+            bool acceptsMidi() const override { return false; }
+            bool producesMidi() const override { return false; }
+            juce::AudioProcessorEditor* createEditor() override { return nullptr; }
+            bool hasEditor() const override { return false; }
+            int getNumPrograms() override { return 1; }
+            int getCurrentProgram() override { return 0; }
+            void setCurrentProgram (int) override {}
+            const juce::String getProgramName (int) override { return {}; }
+            void changeProgramName (int, const juce::String&) override {}
+            void getStateInformation (juce::MemoryBlock& m) override { m.append ("duck", 4); }
+            void setStateInformation (const void*, int) override {}
+            void fillInPluginDescription (juce::PluginDescription& d) const override { d.name = "Ducker"; }
+        };
+
+        auto ducker = []
+        {
+            juce::PluginDescription d;
+            d.name = "Ducker";
+            auto slot = std::make_shared<taw::PluginSlot> (std::make_unique<Ducker>(), d);
+            slot->prepare (44100.0, 8192);
+            return slot;
+        };
+
+        int failures = 0;
+        auto check = [&] (const char* what, bool ok, const juce::String& got = {})
+        {
+            std::printf ("%s  %s%s\n", ok ? "ok    " : "FAILED", what, got.isEmpty() ? "" : (": " + got).toRawUTF8());
+            failures += ok ? 0 : 1;
+        };
+
+        // The engine: two pads of 1.0; the second's insert is keyed from the first.
+        {
+            const int block = 256;
+            auto ones = std::make_shared<juce::AudioBuffer<float>> (1, 40000);
+            juce::FloatVectorOperations::fill (ones->getWritePointer (0), 1.0f, 40000);
+            std::vector<float> l ((size_t) block), r ((size_t) block);
+            float* outs[] = { l.data(), r.data() };
+
+            auto played = [&] (bool keyed, bool sourceHeard, int delay)
+            {
+                // An engine each time: nothing of the last one's pads still ringing.
+                auto engineOwned = std::make_unique<taw::AudioEngine>();
+                auto& engine = *engineOwned;
+                engine.runWithoutDevice (44100.0, block, 0);
+                auto g = std::make_unique<taw::Graph>();
+
+                for (int note : { 36, 37 })
+                {
+                    taw::TrackPlay tp;
+                    tp.sample = ones;
+                    tp.sampleLength = 40000;
+                    tp.padNote = note;
+                    g->tracks.push_back (tp);
+                }
+
+                auto slot = ducker();
+                slot->setSidechain (true);
+                g->tracks[0].audible = sourceHeard;
+                g->tracks[0].keySource = keyed;
+                g->tracks[1].keyed = keyed;
+                g->tracks[1].inserts.push_back (slot);
+                g->tracks[1].keys.push_back ({ keyed ? 0 : -1, delay > 0 ? std::make_shared<taw::RouteDelay> (delay) : nullptr });
+                g->order = { 0, 1 };
+                engine.setGraph (std::move (g));
+                engine.renderWithoutDevice (outs, 2, block); // the graph goes live
+                engine.playTyped (taw::MidiMsg::noteOn (0, 36, 127));
+                engine.playTyped (taw::MidiMsg::noteOn (0, 37, 127));
+                engine.renderWithoutDevice (outs, 2, block);
+                const auto first = l[10];
+                engine.renderWithoutDevice (outs, 2, block);
+                const auto last = l[(size_t) block - 1];
+                engine.setGraph (std::make_unique<taw::Graph>());
+                return std::make_pair (first, last);
+            };
+
+            auto close = [] (float x, float y) { return std::abs (x - y) < 1e-4f; };
+            auto p = played (false, true, 0);
+            check ("no key: the insert leaves it alone (1 + 1)", close (p.second, 2.0f), juce::String (p.second, 3));
+            p = played (true, true, 0);
+            check ("keyed: the second track is ducked by the first (1 + 0.5)", close (p.second, 1.5f), juce::String (p.second, 3));
+            p = played (true, false, 0);
+            check ("the key's track muted: it still keys (0 + 0.5)", close (p.second, 0.5f), juce::String (p.second, 3));
+            p = played (true, false, 100);
+            check ("a delayed key arrives that much later (1, then 0.5)", close (p.first, 1.0f) && close (p.second, 0.5f),
+                   juce::String (p.first, 3) + " then " + juce::String (p.second, 3));
+        }
+
+        // The session: commands, the order tracks run in, copies.
+        const auto dir = juce::File::getCurrentWorkingDirectory().getChildFile (args[1]);
+        auto appOwned = std::make_unique<taw::App> (dir, juce::File(), juce::String(), juce::String());
+        auto& app = *appOwned;
+
+        if (app.session == nullptr)
+            return 1;
+
+        namespace ids = taw::ids;
+        using taw::Session;
+        auto& s = *app.session;
+
+        for (auto* line : { "add Bass", "add Kick", "add Pad", "bus Drums", "2 out drums", "1 send drums" })
+            app.execute (line);
+
+        auto insertOn = [&] (int track, const char* slot)
+        {
+            juce::ValueTree node (ids::INSERT);
+            node.setProperty (ids::slot, slot, nullptr).setProperty (ids::plugin, "test-ducker", nullptr).setProperty (ids::pluginName, "Ducker", nullptr);
+            s.track (track).appendChild (node, nullptr);
+            app.hostForTest (node, ducker());
+            return node;
+        };
+        auto comp = insertOn (0, "a");
+        auto run = [&] (const char* line)
+        {
+            const auto r = app.execute (line);
+            std::printf ("       %-22s %s\n", line, r.message.toRawUTF8());
+            return r.ok;
+        };
+        auto placeOf = [] (const taw::Graph& g, int t) { return (int) (std::find (g.order.begin(), g.order.end(), t) - g.order.begin()); };
+
+        check ("1 ins a key 2: keyed from the kick", run ("1 ins a key 2") && comp[ids::key].toString() == s.track (1)[ids::uid].toString());
+        {
+            const auto g = app.liveGraph();
+            check ("...the bass runs after the kick, with its key", g->tracks[0].keyed && g->tracks[1].keySource && g->tracks[0].keys.size() == 1
+                                                                        && g->tracks[0].keys[0].source == 1 && placeOf (*g, 1) < placeOf (*g, 0));
+        }
+        check ("by name: 1 ins a key pad", run ("1 ins a key pad") && comp[ids::key].toString() == s.track (2)[ids::uid].toString());
+        check ("1 ins a key says what it's keyed from", app.execute ("1 ins a key").message.contains ("Pad"));
+        check ("a key from a bus the track plays into: refused", ! run ("1 ins a key drums") && comp[ids::key].toString() == s.track (2)[ids::uid].toString());
+        check ("a key from itself: refused", ! run ("1 ins a key 1"));
+        check ("no such track: refused", ! run ("1 ins a key 9"));
+        check ("1 ins a key off", run ("1 ins a key off") && ! comp.hasProperty (ids::key));
+        {
+            const auto g = app.liveGraph();
+            check ("...nothing keyed", ! g->tracks[0].keyed && ! g->tracks[2].keySource && g->tracks[0].keys[0].source < 0);
+        }
+
+        // The pad keyed from the drum bus: the bus runs first, and what feeds it before that.
+        auto padComp = insertOn (2, "b");
+        check ("3 ins key drums (the only insert there)", run ("3 ins key drums"));
+        {
+            const auto g = app.liveGraph();
+            check ("...the pad runs after the bus", g->tracks[2].keyed && g->tracks[3].keySource && placeOf (*g, 3) < placeOf (*g, 2) && placeOf (*g, 1) < placeOf (*g, 3));
+        }
+
+        // Copies: the bass's insert onto the kick and the pad, settings and all.
+        app.execute ("1 ins a key 3");
+        check ("1 ins copy 2-3", run ("1 ins copy 2-3"));
+        const auto onKick = Session::insert (s.track (1), 0), onPad = Session::insert (s.track (2), 0);
+        check ("...on both, in the same slot", onKick.isValid() && onPad.isValid() && onKick[ids::pluginName].toString() == "Ducker");
+        check ("...each with a state file of its own, the settings in it",
+               onKick[ids::pluginState].toString().isNotEmpty() && onKick[ids::pluginState] != onPad[ids::pluginState]
+                   && dir.getChildFile (onKick[ids::pluginState].toString()).existsAsFile());
+        check ("...the key goes along, but not onto the track it comes from", onKick[ids::key].toString() == s.track (2)[ids::uid].toString() && ! onPad.hasProperty (ids::key));
+        check ("1 ins a copy 3 e: one insert, to a slot", run ("1 ins a copy 3 e") && Session::insert (s.track (2), 4).isValid());
+        check ("the slot taken: the next free one", run ("1 ins a copy 2") && Session::insert (s.track (1), 1).isValid());
+        check ("onto itself: refused", ! run ("1 ins copy 1"));
+        check ("no inserts to copy: refused", ! run ("4 ins copy 1"));
+        app.execute ("undo");
+        check ("undo takes a copy off", ! Session::insert (s.track (1), 1).isValid() && Session::insert (s.track (1), 0).isValid());
         return failures;
     }
 

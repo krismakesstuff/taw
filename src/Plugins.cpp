@@ -215,6 +215,43 @@ void PluginSlot::prepare (double sampleRate, int maxBlock)
     numSounding = 0;
     nextPos = -1;
     prepared = true;
+    preparedRate = sampleRate;
+    preparedBlock = maxBlock;
+}
+
+bool PluginSlot::hasSidechain() const { return plugin->getBusCount (true) >= 2; }
+bool PluginSlot::sidechainOn() const { return hasSidechain() && plugin->getBus (true, 1)->isEnabled(); }
+
+bool PluginSlot::setSidechain (bool on)
+{
+    if (! hasSidechain())
+        return false;
+
+    if (sidechainOn() == on)
+        return true;
+
+    bool ok = false;
+    const bool was = prepared;
+    {
+        const juce::SpinLock::ScopedLockType lock (processLock);
+
+        if (prepared)
+            plugin->releaseResources();
+
+        prepared = false;
+        auto* bus = plugin->getBus (true, 1);
+        ok = bus->enable (on);
+
+        // Some only take a key as wide as their main input, or a mono one.
+        if (! ok && on)
+            ok = bus->setCurrentLayout (plugin->getBus (true, 0)->getCurrentLayout()) || bus->setCurrentLayout (juce::AudioChannelSet::mono())
+                 || bus->setCurrentLayout (juce::AudioChannelSet::stereo());
+    }
+
+    if (was)
+        prepare (preparedRate, preparedBlock);
+
+    return ok;
 }
 
 void PluginSlot::setNonRealtime (bool offline)
@@ -537,7 +574,7 @@ void PluginSlot::render (const Sequence& seq, const HostTransport& t, int n, con
     }
 }
 
-void PluginSlot::process (const HostTransport& t, int n, float* left, float* right)
+void PluginSlot::process (const HostTransport& t, int n, float* left, float* right, const float* keyL, const float* keyR)
 {
     const juce::SpinLock::ScopedTryLockType lock (processLock);
 
@@ -549,7 +586,9 @@ void PluginSlot::process (const HostTransport& t, int n, float* left, float* rig
 
     juce::AudioBuffer<float> block (buffer.getArrayOfWritePointers(), buffer.getNumChannels(), n);
     block.clear();
-    const auto ins = plugin->getTotalNumInputChannels(), outs = plugin->getTotalNumOutputChannels();
+    // Its main input (a sidechain's channels come after it, and aren't the track's right side).
+    const auto ins = plugin->getBusCount (true) > 0 ? plugin->getChannelCountOfBus (true, 0) : plugin->getTotalNumInputChannels();
+    const auto outs = plugin->getTotalNumOutputChannels();
 
     if (ins >= 2)
     {
@@ -561,6 +600,27 @@ void PluginSlot::process (const HostTransport& t, int n, float* left, float* rig
         block.copyFrom (0, 0, left, n, 0.5f);
         block.addFrom (0, 0, right, n, 0.5f);
     }
+
+    // The key, on its sidechain input (left silent without one).
+    if (keyL != nullptr && keyR != nullptr && plugin->getBusCount (true) >= 2)
+        if (const auto width = plugin->getChannelCountOfBus (true, 1); width > 0)
+        {
+            const auto first = plugin->getChannelIndexInProcessBlockBuffer (true, 1, 0);
+
+            if (first >= 0 && first + juce::jmin (2, width) <= block.getNumChannels())
+            {
+                if (width >= 2)
+                {
+                    block.copyFrom (first, 0, keyL, n);
+                    block.copyFrom (first + 1, 0, keyR, n);
+                }
+                else
+                {
+                    block.copyFrom (first, 0, keyL, n, 0.5f);
+                    block.addFrom (first, 0, keyR, n, 0.5f);
+                }
+            }
+        }
 
     plugin->processBlock (block, midi);
 

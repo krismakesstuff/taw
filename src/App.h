@@ -151,6 +151,8 @@ public:
     void pumpBackgroundWork();
     void buildPlayback() { rebuildGraph(); } // headless: the live graph now (its plugins queue to load)
     std::unique_ptr<Graph> offlineGraph() { return buildGraph (true); } // tests: what would play, to look at
+    std::unique_ptr<Graph> liveGraph() { return buildGraph (false); }   // ...with the session's own plugins
+    void hostForTest (const juce::ValueTree& node, std::shared_ptr<PluginSlot> slot) { hosted.push_back ({ node, std::move (slot), {}, {} }); }
     void pressKey (const Key& k) { handleKey (k); } // as if typed (taw --exec ":key o")
     juce::String screenText (int w, int h) { return ui.snapshot (*this, w, h); }
 
@@ -320,6 +322,11 @@ public:
     // Inserts (Inserts.cpp): five effect slots per track, A to E, after the source (and the
     // instrument), before the sends and the fader.
     Result editInserts (const std::vector<int>& tracks, const juce::StringArray& args); // "2 fx b valhalla", "2 fx b x"
+    std::vector<int> tracksNamed (const juce::String& text, juce::String& error) const; // "3", "5-7", "kick"
+    // Sidechain: "5 ins a key 1" (insert A on track 5 hears track 1 on its key input), "key off".
+    Result keyInsert (int track, int slot, const juce::String& from);
+    // "2 ins copy 5-7" (all of track 2's inserts, settings and all), "2 ins b copy 5 [c]".
+    Result copyInserts (int from, int slot, const std::vector<int>& to, int toSlot);
     Result loadEffect (int track, int slot, const juce::PluginDescription&);
     Result removeInsert (int track, int slot);
     Result toggleInsertEditor (int track, int slot);

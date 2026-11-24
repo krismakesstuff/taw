@@ -559,6 +559,8 @@ TRACK { …, out? }                    # the busId it plays into; absent = the m
 | `2 ins b` | open or close insert B's window (empty: the picker for B) |
 | `2 ins b x` / `2 ins l3 x` / `2 ins x` | remove insert B / the one whose name matches / the only one (`del` and `remove` work as `x` does); with several and none named, it says which are there |
 | `2 ins b off` / `on` (by name or the only one too) / `2 ins b>d` | bypass, back on, swap B and D |
+| `2 ins b key 1` / `key kick` / `key off` / `key` | sidechain: insert B's key input hears track 1 (any track or bus, by number or name); off; what it's keyed from. The INSERT keeps the source's uid (`key`); the graph taps that track after its inserts, before pan and fader (muted or not), runs the keyed track after it (in order, not in the parallel pass), and delays a key that would come early. A key from a track this one plays into is refused |
+| `2 ins copy 5` / `2 ins copy 5-7` / `2 ins b copy 5 [c]` | copy all of track 2's inserts (or B) onto other tracks, with their settings (a state file each), bypass and key; same slot where free, else the first free one; a named slot is replaced |
 | `bus Verb` / `add bus Verb` | new bus track (no input, no clips, nothing to arm) |
 | `2 send verb` | a send to Verb: the slot already going there, else the first free one; a name no bus has makes the bus |
 | `2 send b verb` / `2 send b 6` | slot B to Verb / to bus track 6 |

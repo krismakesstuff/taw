@@ -185,7 +185,11 @@ void App::applyRouting (Graph& g, bool offline)
     bool anySolo = false;
 
     for (int t = 0; t < n; ++t)
-        anySolo = anySolo || (soloed[(size_t) t] = (bool) session->track (t)[ids::solo]);
+    {
+        // Each track asked, not only up to the first soloed one (an || here stops looking).
+        soloed[(size_t) t] = (bool) session->track (t)[ids::solo];
+        anySolo = anySolo || soloed[(size_t) t];
+    }
 
     if (! anySolo)
         return;

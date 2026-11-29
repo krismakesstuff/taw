@@ -135,7 +135,7 @@ App::~App()
 
     safety::setEmergencySave (nullptr, nullptr);
 
-    if (keycast.wasShown())
+    if (keycast.wasShown() || cam.wasShown())
         saveSettings(); // where its window was, for next time
 }
 
@@ -671,6 +671,7 @@ int App::run()
 
         syncVideo();
         syncKeycast();
+        syncCam();
 
         if (mode == Mode::Hub)
             refreshHub (false); // the sessions coming and going, their late blocks
@@ -3388,6 +3389,16 @@ void App::loadSettings()
         keycast.restoreWindowState (kc["window"].toString());
         keycastShown = (bool) kc["shown"];
     }
+
+    if (const auto c = json["cam"]; c.isObject())
+    {
+        camDevice = c["device"].toString();
+        camMirror = (bool) c.getProperty ("mirror", true);
+        camFill = (bool) c.getProperty ("fill", true);
+        cam.setMirror (camMirror);
+        cam.setFill (camFill);
+        cam.restoreWindowState (c["window"].toString());
+    }
 }
 
 void App::saveSettings() const
@@ -3425,6 +3436,13 @@ void App::saveSettings() const
     kc->setProperty ("fade", style.fade);
     kc->setProperty ("window", keycast.windowState());
     o->setProperty ("keycast", juce::var (kc));
+
+    auto* c = new juce::DynamicObject();
+    c->setProperty ("device", camDevice);
+    c->setProperty ("mirror", camMirror);
+    c->setProperty ("fill", camFill);
+    c->setProperty ("window", cam.windowState());
+    o->setProperty ("cam", juce::var (c));
     const juce::var mine (o);
 
     // Other taws share the file: write only what this one changed since it last read or wrote
@@ -3534,6 +3552,100 @@ Result App::keycastCommand (const juce::String& rest)
     keycastClosed = false;
     saveSettings();
     return Result::good (said);
+}
+
+// Cam: its close button lets the camera go; a new picture is drawn once a frame.
+void App::syncCam()
+{
+    if (cam.takeCloseRequest())
+    {
+        cam.hide();
+        saveSettings(); // where its window was
+    }
+
+    cam.tick();
+
+    // It's only a view: the keyboard stays with taw.
+    if (cam.hasKeyboard())
+        console.focusTerminal();
+}
+
+// cam               show / hide the camera's window
+// cam list          the cameras attached
+// cam 2, cam logi   that camera (its number in the list, or part of its name)
+// cam mirror        left and right swapped, or not
+// cam fill | fit    the picture fills the window (cropped), or all of it shows
+Result App::camCommand (const juce::String& rest)
+{
+    if (! interactive)
+        return Result::fail ("cam needs taw's screen");
+
+    const auto first = rest.toLowerCase();
+    const auto names = Cam::devices();
+
+    auto show = [this] (const juce::String& said) -> Result
+    {
+        if (const auto error = cam.show (camDevice); error.isNotEmpty())
+            return Result::fail (error);
+
+        saveSettings();
+        return Result::good (said.isNotEmpty() ? said : "cam: " + cam.device() + L" \x00b7 drag its corner to size it \x00b7 cam list, mirror, fill|fit");
+    };
+
+    if (first.isEmpty() || first == "on" || first == "off")
+    {
+        if (first == "off" || (first.isEmpty() && cam.isVisible()))
+        {
+            cam.hide();
+            saveSettings();
+            return Result::good (L"cam hidden, the camera is off \x00b7 cam shows it");
+        }
+
+        return show ({});
+    }
+
+    if (first == "list")
+    {
+        if (names.isEmpty())
+            return Result::fail ("no camera found");
+
+        juce::StringArray lines;
+
+        for (int i = 0; i < names.size(); ++i)
+            lines.add (juce::String (i + 1) + " " + names[i] + (names[i] == cam.device() ? " (on)" : ""));
+
+        return Result::good ("cameras: " + lines.joinIntoString (juce::String (L" \x00b7 ")));
+    }
+
+    if (first == "mirror")
+    {
+        camMirror = ! camMirror;
+        cam.setMirror (camMirror);
+        return show (camMirror ? "cam mirrored" : "cam not mirrored");
+    }
+
+    if (first == "fill" || first == "fit")
+    {
+        camFill = first == "fill";
+        cam.setFill (camFill);
+        return show (camFill ? "cam fills its window (cropped to it)" : "cam shows the whole picture");
+    }
+
+    // A camera: its number in the list, or part of its name.
+    int index = -1;
+
+    if (rest.containsOnly ("0123456789"))
+        index = rest.getIntValue() - 1;
+    else
+        for (int i = 0; i < names.size() && index < 0; ++i)
+            if (names[i].containsIgnoreCase (rest))
+                index = i;
+
+    if (! juce::isPositiveAndBelow (index, names.size()))
+        return Result::fail ("no camera " + rest + L" \x00b7 cam list shows them \x00b7 cam mirror, fill, fit, off");
+
+    camDevice = names[index];
+    return show ({});
 }
 
 // The markers row: the arrows (and tab) go marker to marker, selecting the one they land on and

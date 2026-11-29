@@ -25,6 +25,11 @@
 - Tracks put into a kit (`1-3 kit drums`) stayed where they were, away from the kit they showed
   as pads of: they move under it now, after the pads it has, and the message gives their numbers
   as they end up.
+- `cam` shows a camera, live, in a window of its own, for screen recordings (taw records nothing
+  of it): on top, sized by dragging, and it never takes the keyboard. `cam list` names the
+  cameras, `cam 2` or `cam logi` picks one, `cam mirror` flips it, `cam fill` / `cam fit` crops
+  the picture to the window or shows all of it; `cam` again (or its close button) turns the
+  camera off. An experiment for now.
 
 - Clips drag with the mouse on the timeline: along their track by the grid's step, selected as
   they go, their automation with them. In the MIDI editor, the clip's strip in the ruler drags

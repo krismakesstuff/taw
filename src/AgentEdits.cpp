@@ -114,7 +114,7 @@ juce::ValueTree clipOf (const juce::ValueTree& node)
 const juce::StringArray& usersOnly()
 {
     static const juce::StringArray verbs { "save", "close", "q", "quit", "exit", "play", "stop", "rec", "undo", "redo", "dev", "panel",
-                                           "b", "bounce", "bv", "bounces", "hub", "scan", "midi", "crashtest", "keycast", "video",
+                                           "b", "bounce", "bv", "bounces", "hub", "scan", "midi", "crashtest", "keycast", "cam", "video",
                                            "help", "?", "project", "settings", "stats", "browse", "index", "io", "fill", "light",
                                            "dark", "grey", "gray", "ed", "map", "unmap", "aw", "auto", "copy", "cut", "paste", "sel",
                                            "agents" };

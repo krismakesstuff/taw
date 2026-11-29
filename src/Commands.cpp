@@ -135,7 +135,7 @@ const char* const verbs[] = { "r", "rec", "play", "stop", "mark", "click", "c", 
                               "sample", "audio", "remove", "rm", "pat", "sel", "copy", "cut", "paste", "dup", "repeat", "again", "del", "close",
                               "inst", "ed", "edit", "scan", "midi", "stats", "phone", "fill",
                               "bus", "out", ">", "send", "io", "count", "fx", "ins",
-                              "pan", "mono", "stereo", "lowlat", "browse", "index", "library", "video", "keycast", "bv", "lane", "pt", "map", "unmap", "aw", "auto", "hub", "pl", "clip", "xfade", "declick", "kit", "note", "choke", "pad" };
+                              "pan", "mono", "stereo", "lowlat", "browse", "index", "library", "video", "keycast", "cam", "bv", "lane", "pt", "map", "unmap", "aw", "auto", "hub", "pl", "clip", "xfade", "declick", "kit", "note", "choke", "pad" };
 
 // Splits "i2" into verb "i" + argument "2". The longest known verb wins ("mon" over "m").
 // Letters directly after a verb only count as an argument for names, click modes and bounce
@@ -800,7 +800,7 @@ Result App::setLoop (const juce::String& argIn)
 Result App::executeAppLevel (const juce::String& line)
 {
     const auto trimmed = line.trim();
-    const auto needsSession = Result::fail (trimmed + L" needs a session open \x00b7 here: help, phone, index, library, scan, agents, hub, keycast, dark|light|grey, dev, q");
+    const auto needsSession = Result::fail (trimmed + L" needs a session open \x00b7 here: help, phone, index, library, scan, agents, hub, keycast, cam, dark|light|grey, dev, q");
     Parsed p;
 
     // A track number ("3 v -6") fails to parse with no tracks: that's a session's command too.
@@ -816,6 +816,7 @@ Result App::executeAppLevel (const juce::String& line)
     if (v == "agents")             return agentsCommand (p.args[0]);
     if (v == "hub")                return hubCommand (p.rest.trim());
     if (v == "keycast")            return keycastCommand (p.rest.trim());
+    if (v == "cam")                return camCommand (p.rest.trim());
     if (v == "phone")              return p.rest.trim().isEmpty() ? startPhoneSession() : Result::fail (L"phone starts a new session with the phone link on");
     if (v == "q" || v == "quit" || v == "exit") { quit(); return Result::good(); }
 
@@ -955,6 +956,7 @@ Result App::execute (const juce::String& line)
     if (v == "bounces")            return revealBounces (p.args[0].toLowerCase());
     if (v == "video")              return videoCommand (p.args, p.rest.trim());
     if (v == "keycast")            return keycastCommand (p.rest.trim());
+    if (v == "cam")                return camCommand (p.rest.trim());
     if (v == "import" || v == "imp")
         return startImport (splitPaths (p.rest), p.hasSelector && ! p.tracks.empty() ? p.tracks.front() : -1);
     if (v == "undo")               return undoEdit();

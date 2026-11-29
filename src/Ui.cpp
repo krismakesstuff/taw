@@ -2955,7 +2955,8 @@ void Ui::drawHelp (App& app)
                 { L"themes (also: grey)", L"dark  light" },
                 { L"load: dsp, cpu, tracks", L"stats" },
         { L"recordings from a phone", L"phone" },
-                { L"keys window (recording)", L"keycast" } } },
+                { L"keys window (recording)", L"keycast" },
+                { L"camera window (recording)", L"cam" } } },
 #if TAW_HUB
             { L"HUB", {
                 { L"hub: routes, sessions", L"hub" },
@@ -3022,6 +3023,7 @@ void Ui::drawHelp (App& app)
                 { L"scan plugins (again)", L":scan (retry)" },
                 { L"agents (MCP) on / off", L":agents on" },
                 { L"show keys pressed", L":keycast" },
+                { L"show a camera", L":cam" },
                 { L"theme: dark light grey", L":light" },
                 { L"this help", L":help  :?" } } } },
           L"Everything else needs a session: open or create one, then ? shows the rest." },
@@ -4254,7 +4256,7 @@ void Ui::drawTemplatePicker (App& app)
         canvas.put (x, h - 2, L' ', -1, colour::text);
 
         if (app.screenCommand.isEmpty())
-            canvas.text (x + 2, h - 2, L"help \x00b7 phone \x00b7 index <folder> \x00b7 library \x00b7 scan \x00b7 agents on|off \x00b7 hub \x00b7 keycast \x00b7 dark|light|grey \x00b7 dev \x00b7 q",
+            canvas.text (x + 2, h - 2, L"help \x00b7 phone \x00b7 index <folder> \x00b7 library \x00b7 scan \x00b7 agents on|off \x00b7 hub \x00b7 keycast \x00b7 cam \x00b7 dark|light|grey \x00b7 dev \x00b7 q",
                          colour::faint, -1, false, w - x - 3);
 
         canvas.text (1, h - 1, L"enter runs it \x00b7 esc closes \x00b7 a folder can be dropped after index", colour::dim, -1, false, w - 2);

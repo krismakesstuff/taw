@@ -61,6 +61,7 @@ target_sources(taw PRIVATE
     src/Bounce.cpp
     src/Browser.cpp
     src/BrowserWindow.cpp
+    src/Cam.cpp
     src/Import.cpp
     src/Library.cpp
     src/LiveKeys.cpp
@@ -99,6 +100,7 @@ target_compile_definitions(taw PRIVATE
     JUCE_USE_CURL=0
     JUCE_MODAL_LOOPS_PERMITTED=1
     JUCE_USE_MP3AUDIOFORMAT=1
+    JUCE_USE_CAMERA=1 # the cam window (Cam.h)
     JUCE_DISPLAY_SPLASH_SCREEN=0
     JUCE_PLUGINHOST_VST3=1 # instrument tracks host VST3 plugins (in process for now)
     TAW_VERSION="${PROJECT_VERSION}")
@@ -241,6 +243,7 @@ target_link_libraries(taw PRIVATE
     juce::juce_data_structures
     juce::juce_dsp
     juce::juce_events
+    juce::juce_video
     juce::juce_recommended_config_flags
     juce::juce_recommended_warning_flags)
 

@@ -13,6 +13,7 @@
 #include "Phone.h"
 #include "Plugins.h"
 #include "Console.h"
+#include "Cam.h"
 #include "KeyCast.h"
 #include "Session.h"
 #include "SystemStats.h"
@@ -1178,6 +1179,15 @@ public:
     bool keycastClosed = false; // its close button hid it (until "keycast"); not saved, like the video's
     Result keycastCommand (const juce::String& rest);
     void syncKeycast();
+
+    // Cam (Cam.h): a window showing a camera, live, for screen recordings. "cam" shows or hides
+    // it; which camera, its look and its place are kept in settings.json. Never shown by itself:
+    // the camera is only on after "cam".
+    Cam cam;
+    juce::String camDevice;                // settings.json: the camera chosen (empty: the first)
+    bool camMirror = true, camFill = true; // settings.json
+    Result camCommand (const juce::String& rest);
+    void syncCam();
 
 private:
     // What the decoder thread's clock reads (it can't touch the session): set each frame.

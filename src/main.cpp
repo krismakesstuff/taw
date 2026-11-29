@@ -3984,6 +3984,38 @@ int main (int argc, char** argv)
         return failures;
     }
 
+    // taw --camtest   open the first camera (or the one named), wait for a picture and say its
+    // size. Turns the camera on for a moment; nothing is kept.
+    if (args[0] == "--camtest")
+    {
+        const auto names = taw::Cam::devices();
+        std::cout << names.size() << " camera(s): " << names.joinIntoString (", ") << std::endl;
+
+        if (names.isEmpty())
+            return 0;
+
+        taw::Cam cam;
+
+        if (const auto error = cam.show (args.size() > 1 ? args[1] : juce::String()); error.isNotEmpty())
+        {
+            std::cout << "FAIL  " << error << std::endl;
+            return 1;
+        }
+
+        for (int i = 0; i < 100 && ! cam.hasPicture(); ++i)
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (50);
+
+        const auto size = cam.pictureSize();
+        std::cout << (cam.hasPicture() ? "ok    " : "FAIL  no picture from ") << cam.device() << " " << size.getWidth() << "x" << size.getHeight() << std::endl;
+        cam.tick();
+        const auto before = cam.pictures();
+        juce::MessageManager::getInstance()->runDispatchLoopUntil (2000);
+        std::cout << "      " << (cam.pictures() - before) / 2 << " pictures a second" << std::endl;
+        const bool ok = cam.hasPicture();
+        cam.hide();
+        return ok ? 0 : 1;
+    }
+
     // taw --keycasttest   check what the keycast window shows for keys: names, typing as
     // words, repeats counted, fading, and the colours its command takes.
     if (args[0] == "--keycasttest")

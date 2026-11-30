@@ -297,11 +297,38 @@ Result App::clipCommand (const juce::StringArray& args)
         {
             const auto range = timeSelection();
 
+            // Where clips lie over one another, the ones on top: a clip counts when some of it
+            // shows in the selection, not when the clips over it (muted or not) cover all of it
+            // there. So selecting a clip and muting it never reaches the one underneath.
             for (auto t : defaultTargets())
                 if (Session::isAudioTrack (session->track (t)))
-                    for (const auto& c : Session::clips (clipHolder (t)))
-                        if (const auto s = (juce::int64) c[ids::start]; s < range.getEnd() && s + (juce::int64) c[ids::length] > range.getStart())
-                            found.push_back (c);
+                {
+                    const auto all = Session::clips (clipHolder (t));
+
+                    for (size_t i = 0; i < all.size(); ++i)
+                    {
+                        const auto s = std::max ((juce::int64) all[i][ids::start], range.getStart());
+                        const auto e = std::min ((juce::int64) all[i][ids::start] + (juce::int64) all[i][ids::length], range.getEnd());
+
+                        if (e <= s)
+                            continue;
+
+                        std::vector<std::pair<juce::int64, juce::int64>> over;
+
+                        for (size_t j = i + 1; j < all.size(); ++j) // later clips play on top
+                            over.push_back ({ (juce::int64) all[j][ids::start], (juce::int64) all[j][ids::start] + (juce::int64) all[j][ids::length] });
+
+                        std::sort (over.begin(), over.end());
+                        auto shownFrom = s; // the first sample of it nothing covers, so far
+
+                        for (const auto& [os, oe] : over)
+                            if (os <= shownFrom && oe > shownFrom)
+                                shownFrom = oe;
+
+                        if (shownFrom < e)
+                            found.push_back (all[i]);
+                    }
+                }
 
             if (found.empty())
                 return Result::fail ("no audio clips in the selection");

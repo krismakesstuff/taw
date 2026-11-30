@@ -3581,7 +3581,7 @@ Result App::keycastCommand (const juce::String& rest)
 }
 
 // credits: who made what's in the session as it stands, written to credits.txt in its folder.
-Result App::creditsCommand()
+Result App::creditsCommand (bool reveal)
 {
     if (session == nullptr)
         return Result::fail ("no session");

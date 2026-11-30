@@ -1192,7 +1192,7 @@ public:
     // Credits (Credits.h): who made what, kept on the session's own nodes. "credits" writes
     // credits.txt; every bounce gets one beside it.
     Credits credits;
-    Result creditsCommand();
+    Result creditsCommand (bool reveal = true); // reveal: the file, picked out in the session's folder
     void syncCam();
 
 private:

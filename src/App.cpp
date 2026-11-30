@@ -402,9 +402,11 @@ void App::startClosing (bool thenQuit, bool save, bool bounceAsked)
     closing = std::make_unique<Closing>();
     closing->thenQuit = thenQuit;
     closing->save = save;
-    closing->total = hosted.size() + 1; // and the session file
+    closing->total = hosted.size() + 2; // and the session file, and letting its audio go
+    closing->began = juce::Time::getMillisecondCounterHiRes();
     helpVisible = settingsVisible = pluginPickerVisible = busPickerVisible = sendFaderVisible = trackMenuVisible = false;
     ioCell = -1;
+    showClosing (save ? "saving your changes" : "stopping"); // the box up before anything that takes a while
 
     if (save)
     {
@@ -444,14 +446,31 @@ void App::startClosing (bool thenQuit, bool save, bool bounceAsked)
     }
 }
 
+void App::showClosing (const juce::String& doing)
+{
+    closing->doing = doing;
+
+    if (console.isOpen())
+        ui.render (*this);
+}
+
 void App::stepClosing()
 {
+    // The plugins are unloaded here one at a time, each counted on the bar: so not until the
+    // silent graph plays and the session's own is freed, or they'd all go at once with it, the
+    // screen stuck meanwhile. (A device that isn't answering: on with it after a second.)
+    if (! engine.graphIsLive() && juce::Time::getMillisecondCounterHiRes() - closing->began < 1000.0)
+        return;
+
+    collectFinishedTakes(); // frees the graph that played
+
     const auto until = juce::Time::getMillisecondCounterHiRes() + 40.0;
 
     while (! hosted.empty() && juce::Time::getMillisecondCounterHiRes() < until)
     {
         auto& in = hosted.back();
         closing->current = in.node[ids::pluginName].toString();
+        showClosing ({}); // named before it's saved and unloaded: a big one takes a moment
 
         if (const auto path = in.node[ids::pluginState].toString(); closing->save && in.slot != nullptr && path.isNotEmpty())
         {
@@ -472,6 +491,7 @@ void App::stepClosing()
         return;
 
     const bool thenQuit = closing->thenQuit;
+    showClosing (closing->save ? "writing the session" : "dropping the changes");
 
     if (closing->save && ! session->save())
     {
@@ -485,6 +505,10 @@ void App::stepClosing()
     }
 
     const auto saved = closing->save;
+
+    // The last frame until the session's audio is let go and the session screen is up.
+    ++closing->done;
+    showClosing ("letting its audio go");
 
     // Off it goes in the background; the session screen comes up meanwhile.
     if (closing->bounceGraph != nullptr)

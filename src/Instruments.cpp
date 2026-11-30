@@ -148,6 +148,12 @@ bool App::pluginPending (const juce::ValueTree& node) const
     return std::find (pluginQueue.begin(), pluginQueue.end(), node) != pluginQueue.end();
 }
 
+bool App::trackLoading (const juce::ValueTree& track) const
+{
+    return std::any_of (pluginQueue.begin(), pluginQueue.end(), [&] (const juce::ValueTree& node)
+                        { return node == track || (node.hasType (ids::INSERT) && node.getParent() == track); });
+}
+
 bool App::editorOpen (const juce::ValueTree& node) const
 {
     for (const auto& in : hosted)

@@ -35,7 +35,10 @@
   a line for every burst of edits, mixing too.
 - Opening a session: while its plugins load, the loading box shows how far through them all it
   is ("plugin 7 of 23", with a bar) and stays up from the first to the last, where it came and
-  went for each one.
+  went for each one. A track whose instrument or insert isn't in yet is greyed out until it is.
+- Closing a session: its box comes up at once and counts the whole close: each plugin named
+  before it's saved and unloaded (they went all at once, the screen stuck), then writing the
+  session and letting its audio go.
 - A track's playlists (shift+P) drew as empty lanes when their takes weren't on the main playlist
   too, after reopening the session: only the audio that plays was loaded. Showing the lanes
   loads theirs now.

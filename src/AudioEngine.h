@@ -647,6 +647,9 @@ public:
     // Frees retired graphs and returns takes whose files are now complete.
     std::vector<FinishedTake> poll();
 
+    // The last graph given to setGraph is the one playing (the one before is retired, freed by poll).
+    bool graphIsLive() const { return liveSerial.load() == postedSerial; }
+
     // any thread ----------------------------------------------------------------
     bool isRolling() const noexcept { return rolling.load(); }
     juce::int64 countInRemaining() const noexcept { return rolling.load() ? countInLeft.load() : 0; } // samples

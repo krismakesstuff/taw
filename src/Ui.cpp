@@ -2177,6 +2177,20 @@ void Ui::drawTimeline (App& app)
         for (int r = 0; r < rowsPerTrack; ++r)
             drawMeter (meterX + 6, y + r, 5, m.level, colour::meterBg);
 
+        // Its plugins (its instrument, an insert) aren't in yet: the whole row greyed, so what
+        // can't play yet reads at a glance, with the loading box's count.
+        if (app.trackLoading (t))
+            for (int r = 0; r < rowsPerTrack; ++r)
+                for (int x = 0; x < w; ++x)
+                {
+                    auto& cell = canvas.at (x, y + r);
+                    cell.fg = colour::faint;
+                    cell.bold = false;
+
+                    if (cell.bg != colour::focusBg)
+                        cell.bg = -1;
+                }
+
         // Playlists (shift+P), under the track as tall as it: each one's clips, and on the left
         // its number (pl <n>), its name, and S lit while it's soloed in the main's place.
         const auto playlists = playlistsOf (i);
@@ -3843,8 +3857,9 @@ void Ui::drawClosing (App& app)
 {
     const auto& job = *app.closing;
     const auto title = juce::String (job.save ? "SAVING AND " : "") + (job.thenQuit ? "QUITTING" : "CLOSING");
-    const auto doing = job.current.isNotEmpty() ? (job.save ? "saving " : "closing ") + job.current
-                                                : juce::String (job.save ? "saving the session" : "closing the session");
+    const auto doing = job.doing.isNotEmpty()     ? job.doing
+                       : job.current.isNotEmpty() ? (job.save ? "saving and unloading " : "unloading ") + job.current
+                                                  : juce::String (job.save ? "saving the session" : "closing the session");
     drawProgress (app, title, doing, job.done, job.total);
 }
 

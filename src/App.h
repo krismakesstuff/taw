@@ -384,7 +384,9 @@ public:
         bool thenQuit = false;
         bool save = false; // the session and plugin states to disk; otherwise the changes are dropped
         size_t done = 0, total = 0;
-        juce::String current; // the plugin being saved
+        juce::String current; // the plugin being saved and unloaded
+        juce::String doing;   // set: what it's doing that isn't a plugin (shown in current's place)
+        double began = 0.0;   // ms
         std::unique_ptr<Graph> bounceGraph; // last-saved.mp3: the closed session's own plugins play it
         juce::int64 bounceEnd = 0;
         juce::File bounceFile;
@@ -392,6 +394,7 @@ public:
     std::unique_ptr<Closing> closing;
     void startClosing (bool thenQuit, bool save, bool bounceAsked = true); // bounceAsked: last-saved, when it saves
     void stepClosing();
+    void showClosing (const juce::String& doing); // on screen now, before something that takes a while
     Result finishClosing (std::optional<bool> saved = {}); // saved: a close that asked (true: it saved)
 
     // Saving is something you do: edits wait in the session's unsaved\ folder (Session::workFolder)
@@ -1073,6 +1076,7 @@ public:
     std::vector<juce::ValueTree> pluginQueue; // plugins still to load after opening (one a frame)
     int pluginsDone = 0, pluginsTotal = 0;    // ...how far through this run of them (0 of 0: none running), for the loading box's bar
     bool pluginPending (const juce::ValueTree& node) const;
+    bool trackLoading (const juce::ValueTree& track) const; // its instrument or an insert of its is still to load
     bool editorOpen (const juce::ValueTree& node) const; // its plugin window is showing (an instrument track or an INSERT)
     bool loadNextPlugin(); // the most wanted one; false when none are waiting
 

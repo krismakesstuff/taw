@@ -97,7 +97,11 @@ std::shared_ptr<PluginSlot> App::createPlugin (const juce::ValueTree& node, doub
         }
     }
 
-    loadingPlugin.clear();
+    // One of several loading in a row: its box stays up until the next one's (no flicker of
+    // the session between them); loadNextPlugin takes it down after the last.
+    if (pluginsTotal <= 1)
+        loadingPlugin.clear();
+
     return slot;
 }
 
@@ -166,7 +170,18 @@ bool App::loadNextPlugin()
                        pluginQueue.end());
 
     if (pluginQueue.empty() || session == nullptr)
+    {
+        if (pluginsTotal > 0) // the last of them went some other way
+        {
+            pluginsDone = pluginsTotal = 0;
+            doneWaiting();
+        }
+
         return false;
+    }
+
+    // This run of them: what's done and what's still queued (more can join while it runs).
+    pluginsTotal = pluginsDone + (int) pluginQueue.size();
 
     auto rank = [] (const juce::ValueTree& node)
     {
@@ -183,6 +198,14 @@ bool App::loadNextPlugin()
     {
         timing::Scope t ("plugin loaded: " + node[ids::pluginName].toString());
         hostedEntry (node);
+    }
+
+    ++pluginsDone;
+
+    if (pluginQueue.empty())
+    {
+        pluginsDone = pluginsTotal = 0;
+        doneWaiting(); // the box stayed up between them
     }
 
     if (pluginQueue.empty() && console.isOpen())

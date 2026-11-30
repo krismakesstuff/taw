@@ -1071,6 +1071,7 @@ private:
 
 public:
     std::vector<juce::ValueTree> pluginQueue; // plugins still to load after opening (one a frame)
+    int pluginsDone = 0, pluginsTotal = 0;    // ...how far through this run of them (0 of 0: none running), for the loading box's bar
     bool pluginPending (const juce::ValueTree& node) const;
     bool editorOpen (const juce::ValueTree& node) const; // its plugin window is showing (an instrument track or an INSERT)
     bool loadNextPlugin(); // the most wanted one; false when none are waiting

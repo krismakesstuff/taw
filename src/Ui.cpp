@@ -3805,13 +3805,29 @@ void Ui::drawPluginLoading (App& app)
     const int w = canvas.width();
     const int boxW = std::min (w - 4, 64), x0 = (w - boxW) / 2, y0 = 3, bg = colour::headerBg;
 
-    for (int y = 0; y < 5; ++y)
+    // One of a session's plugins (they load one after another once it's open): how far through
+    // them all, under what this one is.
+    const bool ofMany = app.pluginsTotal > 1 && app.loadingTitle.isEmpty();
+
+    for (int y = 0; y < (ofMany ? 7 : 5); ++y)
         canvas.fill (x0, y0 + y, boxW, L' ', -1, bg);
 
     const auto title = app.loadingTitle.isNotEmpty() ? app.loadingTitle : juce::String ("LOADING");
     canvas.text (x0 + 2, y0 + 1, title, colour::text, bg, true);
     canvas.text (x0 + 3 + title.length(), y0 + 1, app.loadingPlugin, colour::accent, bg, true, boxW - title.length() - 5);
     canvas.text (x0 + 2, y0 + 3, app.loadingWhy, colour::dim, bg, false, boxW - 4);
+
+    if (ofMany)
+    {
+        const auto count = "plugin " + juce::String (juce::jmin (app.pluginsDone + 1, app.pluginsTotal)) + " of " + juce::String (app.pluginsTotal);
+        const int barW = boxW - 6 - count.length();
+        const int filled = (int) ((double) barW * (double) app.pluginsDone / (double) app.pluginsTotal);
+
+        for (int i = 0; i < barW; ++i)
+            canvas.put (x0 + 2 + i, y0 + 5, i < filled ? L'\x2588' : L'\x2591', i < filled ? colour::accent : colour::faint, bg);
+
+        canvas.text (x0 + 3 + barW, y0 + 5, count, colour::dim, bg);
+    }
 }
 
 void Ui::drawOpening (App& app)

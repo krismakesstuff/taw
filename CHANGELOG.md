@@ -33,6 +33,9 @@
   track by track, and the requests; every bounce gets one beside it (`name.credits.txt`), the song as it stood. Undo takes a credit back with
   the edit. What was there before shows as unknown. `history.log` in the session's folder keeps
   a line for every burst of edits, mixing too.
+- Opening a session: while its plugins load, the loading box shows how far through them all it
+  is ("plugin 7 of 23", with a bar) and stays up from the first to the last, where it came and
+  went for each one.
 - A track's playlists (shift+P) drew as empty lanes when their takes weren't on the main playlist
   too, after reopening the session: only the audio that plays was loaded. Showing the lanes
   loads theirs now.

@@ -1942,6 +1942,13 @@ std::unique_ptr<Graph> App::buildGraph (bool offline)
         // Declick: an edge without a fade gets a short one, unless another clip butts against it
         // there (a cut in one take carries straight on; a crossfade is ctrl+f's).
         const auto clipList = Session::clips (source);
+
+        // Only what plays is loaded, so a track showing its playlists has theirs loaded here
+        // too: the lanes draw what's loaded (shift+P and a session opened with them open both
+        // come through here).
+        if ((bool) t[ids::playlists])
+            loadPlaylistAudio (t);
+
         const auto declick = (juce::int64) std::llround ((double) session->tree().getProperty (ids::declickMs, 2.0) * 0.001 * sampleRate());
         std::set<juce::int64> starts, ends;
 

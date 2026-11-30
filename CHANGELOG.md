@@ -25,6 +25,9 @@
 - Tracks put into a kit (`1-3 kit drums`) stayed where they were, away from the kit they showed
   as pads of: they move under it now, after the pads it has, and the message gives their numbers
   as they end up.
+- A track's playlists (shift+P) drew as empty lanes when their takes weren't on the main playlist
+  too, after reopening the session: only the audio that plays was loaded. Showing the lanes
+  loads theirs now.
 - `cam` shows a camera, live, in a window of its own, for screen recordings (taw records nothing
   of it): on top, sized by dragging, and it never takes the keyboard. `cam list` names the
   cameras, `cam 2` or `cam logi` picks one, `cam mirror` flips it, `cam fill` / `cam fit` crops

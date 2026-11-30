@@ -1047,6 +1047,28 @@ int main (int argc, char** argv)
         app.execute ("pl new");
         check ("pl new: an empty main named .02", Session::clips (audio).empty() && Session::mainPlaylistName (audio).endsWith (".02")
                                                      && Session::playlists (audio).size() == 2);
+
+        // Only what plays is loaded, and the playlists' lanes draw what's loaded: showing them
+        // loads theirs (a take that's only on a playlist drew as an empty lane).
+        {
+            const auto file = dir.getChildFile ("audio").getChildFile ("lane.wav");
+            file.getParentDirectory().createDirectory();
+            {
+                std::unique_ptr<juce::OutputStream> stream = std::make_unique<juce::FileOutputStream> (file);
+                auto writer = juce::WavAudioFormat().createWriterFor (stream, juce::AudioFormatWriterOptions{}.withSampleRate (44100.0).withNumChannels (1).withBitsPerSample (24));
+                juce::AudioBuffer<float> b (1, 2205);
+                b.clear();
+                writer->writeFromAudioSampleBuffer (b, 0, b.getNumSamples());
+            }
+
+            Session::playlists (audio)[0].appendChild (Session::makeClip ("audio/lane.wav", 0, 0, 2205), nullptr);
+            app.buildPlayback();
+            check ("a playlist's audio stays unloaded while its lanes are closed", app.clips.count ("audio/lane.wav") == 0);
+            audio.setProperty (ids::playlists, true, nullptr);
+            app.buildPlayback();
+            check ("...and is loaded once they're shown", app.clips.count ("audio/lane.wav") == 1);
+        }
+
         return failures;
     }
 

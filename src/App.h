@@ -1249,6 +1249,7 @@ public:
     Result newPlaylist (bool copy);                            // ctrl+p / ctrl+alt+p, "pl new" / "pl copy"
     Result playlistCommand (const juce::StringArray& args);    // "pl": list; "pl 2" / "pl Vox.02": the main; "pl del"
     Result togglePlaylistLanes();                              // shift+P
+    void loadPlaylistAudio (const juce::ValueTree& track);     // the files its playlists' lanes draw
     Result soloPlaylistLane();                                 // shift+S on a playlist lane
     Result promoteToMain();                                    // alt+shift+up on a playlist lane
     Result cyclePlaylist (int direction);                      // ctrl+alt+up/down: the previous / next playlist is the main

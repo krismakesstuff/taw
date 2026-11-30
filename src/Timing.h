@@ -12,6 +12,9 @@ juce::File logFile();
 // Appends "  1234 ms  +56 ms  what" and resets the step clock.
 void mark (const juce::String& what);
 
+// A line that isn't a step (from any thread): the step clock carries on.
+void note (const juce::String& what);
+
 // Times a scope: logs it when it took at least minMs.
 struct Scope
 {

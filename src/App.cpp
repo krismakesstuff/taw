@@ -611,8 +611,11 @@ int App::run()
     bool openingShown = false; // the first frame of the session once an open finishes
 
     // Closing the window (or Ctrl+Break) quits like q does: recording stops and takes are kept.
+    safety::startHangWatch(); // a frame that never ends leaves a line in timing.log and a dump of where
+
     while (! quitRequested && ! safety::closeRequested())
     {
+        safety::doing ("the keys");
         const auto keys = console.poll();
         int chars = 0;
 
@@ -648,12 +651,15 @@ int App::run()
 
         liveKeys.poll (juce::Time::getMillisecondCounterHiRes());
 
+        safety::doing ("takes, recorded MIDI, controllers");
         collectFinishedTakes();
         drainLiveOverviews();
         drainRecordedMidi();
         pollLoopPasses(); // loop recording: a finished pass's MIDI and hits to a playlist
         pollControls(); // controllers mapped to automation
+        safety::doing ("plugin windows and their messages");
         { timing::Scope t ("slow: plugin messages", 150.0); pollPlugins(); }
+        safety::doing ("bounces, agents, imports, the phone, the library");
         pollBounce();
         pollBackgroundBounces();
         pollAgents(); // before pollImport: an agent's import finishes inside its guard
@@ -667,6 +673,8 @@ int App::run()
         pollImport();
         pollPhone(); // after pollImport: what the phone sent goes in when no import is under way
         { timing::Scope t ("slow: library", 150.0); pollIndexing(); }
+
+        safety::doing ("opening or closing a session, or between two plugins loading");
 
         if (opening != nullptr)
         {
@@ -695,10 +703,13 @@ int App::run()
             if (trackAnchor >= session->numTracks())
                 trackAnchor = -1;
 
+            safety::doing ("rebuilding the playback graph and writing the unsaved changes");
             timing::Scope t ("slow: rebuild and save", 150.0);
             rebuildGraph();
             persist();
         }
+
+        safety::doing ("video, keycast, cam, the hub, meters");
 
         syncVideo();
         syncKeycast();
@@ -719,6 +730,7 @@ int App::run()
         last = now;
 
         {
+            safety::doing ("drawing the screen");
             timing::Scope t ("slow: drawing", 150.0);
             ui.render (*this);
         }
@@ -731,6 +743,7 @@ int App::run()
 
         // Pumps JUCE's message queue (device notifications, driver panels) between frames.
         {
+            safety::doing ("the message pump (what plugins and the audio driver post to this thread)" + (loadedLast.isNotEmpty() ? ", after loading " + loadedLast : juce::String()));
             const auto before = juce::Time::getMillisecondCounterHiRes();
             timing::Scope t ("slow: device messages", 150.0);
             juce::MessageManager::getInstance()->runDispatchLoopUntil (15);
@@ -745,6 +758,7 @@ int App::run()
         }
     }
 
+    safety::stopHangWatch();
     return 0;
 }
 

@@ -2,6 +2,7 @@
 // track is armed, and the notes recorded on it.
 
 #include "App.h"
+#include "Safety.h"
 
 namespace taw
 {
@@ -82,10 +83,13 @@ std::shared_ptr<PluginSlot> App::createPlugin (const juce::ValueTree& node, doub
         ui.render (*this);
 
     const auto channels = node.hasType (ids::INSERT) && ! trackIsStereo (node.getParent()) ? 1 : 2;
+    safety::doing ("loading the plugin " + desc->name + " " + loadingWhy.upToFirstOccurrenceOf (")", true, false));
     auto slot = plugins.create (*desc, rate, block, problem, channels);
+    loadedLast = desc->name;
 
     if (slot != nullptr)
     {
+        safety::doing ("giving " + desc->name + " its saved settings");
         const auto stateFile = node[ids::pluginState].toString();
 
         if (stateFile.isNotEmpty())
@@ -217,7 +221,9 @@ bool App::loadNextPlugin()
     if (pluginQueue.empty() && console.isOpen())
         say (Result::good ("plugins loaded"));
 
+    safety::doing ("rebuilding the playback graph after loading " + loadedLast);
     rebuildGraph(); // the track plays now
+    safety::doing ("after loading " + loadedLast);
     return true;
 }
 

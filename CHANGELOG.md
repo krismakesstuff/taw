@@ -52,6 +52,10 @@
   the cursor, where they are (again, with all of them muted: they play again; `clip mute on` /
   `off`, `clip unmute`). In the audio editor, `m`. A muted clip is drawn faint and says so; it
   doesn't bounce or consolidate, and the clip under it plays through.
+- A freeze leaves a trace: when taw's main loop hasn't moved for 15 s, timing.log (in the
+  config folder) gets a line saying what it was in the middle of (which plugin it was loading
+  or had just loaded), and on Windows a dump of every thread goes in `crashes`
+  (`hang-<time>.dmp`). The log of the run before is kept as `timing-previous.log`.
 - `cam` shows a camera, live, in a window of its own, for screen recordings (taw records nothing
   of it): on top, sized by dragging, and it never takes the keyboard. `cam list` names the
   cameras, `cam 2` or `cam logi` picks one, `cam mirror` flips it, `cam fill` / `cam fit` crops

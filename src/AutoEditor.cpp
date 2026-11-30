@@ -980,6 +980,17 @@ private:
                 viewStart = at - width * 0.1;
         }
 
+        // The cursor moved from the keys to somewhere out of view: the view goes with it.
+        if (! app.engine.isRolling() && drag == Drag::none && app.cursor != lastCursor && lastCursor >= 0)
+        {
+            const auto at = (double) app.cursor / spb(), width = (double) (getWidth() - axisW) * bpp;
+
+            if (at < viewStart)
+                viewStart = std::max (-width * 0.5, at - width * 0.1);
+            else if (at > viewStart + width)
+                viewStart = at - width * 0.9;
+        }
+
         if (dirty || app.engine.isRolling() || app.cursor != lastCursor || app.timeAnchor != lastAnchor || app.timeHead != lastHead)
         {
             if (std::exchange (dirty, false))

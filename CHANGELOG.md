@@ -48,7 +48,7 @@
   points drag (shift: a tenth as far in value, ctrl: value only, alt: off the grid), several
   select with a drag over empty space and move together, the arrows nudge them, and the value
   box takes a typed value (`-6`, `40%`). The lane box picks another of the track's lanes.
-- Clips mute: `clip mute` silences the audio clips in the time selection, else the one under
+- Clips mute: `alt+m` (or `clip mute`) silences the audio clips in the time selection, else the one under
   the cursor, where they are (again, with all of them muted: they play again; `clip mute on` /
   `off`, `clip unmute`). In the audio editor, `m`. A muted clip is drawn faint and says so; it
   doesn't bounce or consolidate, and the clip under it plays through.

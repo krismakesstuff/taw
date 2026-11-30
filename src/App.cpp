@@ -4606,6 +4606,14 @@ void App::handleMainKey (const Key& k)
         return;
     }
 
+    // Alt+M mutes the clips in the selection, else the one under the cursor (again: they play).
+    // (Pro Tools' ctrl+M is Enter in a terminal.)
+    if (k.code == Key::Char && k.alt && ! k.ctrl && (k.ch == 'm' || k.ch == 'M') && session != nullptr)
+    {
+        say (execute ("clip mute"));
+        return;
+    }
+
     // Alt+shift+3 consolidates the selection into one clip per track, as in Pro Tools.
     if (k.code == Key::Char && k.alt && ! k.ctrl && k.ch == '#')
     {

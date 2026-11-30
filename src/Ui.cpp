@@ -2884,7 +2884,7 @@ void Ui::drawHelp (App& app)
                 { L"crossfade nearest here", L"xfade 20ms" },
                 { L"in 10ms, out 1/4, off", L"clip fade" },
                 { L"clip gain, dB (pre-fader)", L"clip gain -3" },
-                { L"mute a clip (or the selection's)", L"clip mute" } } },
+                { L"mute a clip (or the selection's)", L"alt+m  clip mute" } } },
             { L"MIDI", {
                 { L"piano roll", L"f" },
                 { L"MIDI / audio editor", L"shift+E" },

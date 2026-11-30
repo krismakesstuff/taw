@@ -241,7 +241,10 @@ and the toolbar say which):
   from the join for a crossfade that far either side of it (`App::setCrossfade`: both clips
   reach into their files' audio, the one on top fades), back to it for none.
 - **The level in the name bar: clip gain.** Drag up or down, a tenth of a dB a pixel (shift:
-  finer); double-click: 0 dB.
+  finer); double-click: 0 dB. The box needs room (the number alone from 60 pixels of clip, none
+  under that: a line under the name says the clip has gain), so on any clip shift+drag up or
+  down on the grab half does the same, and ctrl+shift+up / down moves the gain of the clips in
+  the selection (or at the cursor) half a dB (`clip gain by 0.5`).
 - `m` mutes the clips in the selection (or the one at the cursor).
 - **Height:** starts scaled to the track's loudest peak (a quiet take isn't a flat line); alt+wheel
   changes it. Ctrl+wheel (or `r` `t` / `+` `-`, around the cursor) zooms; the wheel scrolls.

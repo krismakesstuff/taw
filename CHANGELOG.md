@@ -52,7 +52,9 @@
   selects, its lower half (and name bar) moves the clip (alt: a copy; a click selects it), its
   edges trim, its top corners drag fades in and out (double-click a fade's handle: the next
   curve), the foot of a join between two clips drags a crossfade, and the level in the name bar
-  drags the clip's gain (double-click: 0 dB). Fades and crossfades are drawn on the clips. Off
+  drags the clip's gain (double-click: 0 dB). On a clip of any width, shift+drag up or down on
+  its lower half changes its gain, and ctrl+shift+up / down moves it half a dB (`clip gain by
+  0.5`); a clip too narrow for the number shows a line under its name when it has gain. Fades and crossfades are drawn on the clips. Off
   the grid is ctrl now (alt copies), as in the MIDI editor.
 - Clips mute: `alt+m` (or `clip mute`) silences the audio clips in the time selection, else the one under
   the cursor, where they are (again, with all of them muted: they play again; `clip mute on` /

@@ -367,6 +367,29 @@ Result App::clipCommand (const juce::StringArray& args)
             return Result::good ("clip gain " + levels.joinIntoString (", ") + " on " + what + L" \x00b7 clip gain -3 sets it");
         }
 
+        // clip gain by -0.5: each clip's gain that much up or down from where it is.
+        if (word == "by")
+        {
+            if (args[2].isEmpty() || ! args[2].containsOnly ("+-.0123456789"))
+                return Result::fail (L"clip gain by 0.5 (dB, up) \x00b7 clip gain by -0.5");
+
+            juce::StringArray levels;
+
+            for (auto& c : found)
+            {
+                const auto db = juce::jlimit (-96.0, 24.0, std::round (((double) c.getProperty (ids::clipDb, 0.0) + args[2].getDoubleValue()) * 10.0) / 10.0);
+
+                if (db == 0.0)
+                    c.removeProperty (ids::clipDb, um());
+                else
+                    c.setProperty (ids::clipDb, db, um());
+
+                levels.addIfNotAlreadyThere (formatDb (db) + " dB");
+            }
+
+            return Result::good ("clip gain " + levels.joinIntoString (", ") + " on " + what);
+        }
+
         const bool off = word == "off" || word == "x";
 
         if (! off && ! word.containsOnly ("+-.0123456789"))

@@ -179,9 +179,22 @@ private:
     // The level in a clip's name bar (its gain, dragged), when the clip is wide enough to show it.
     juce::Rectangle<float> gainBadge (const Shown& c) const
     {
-        const auto x0 = std::max (0.0f, xOf ((double) c.start)), x1 = xOf ((double) c.end());
-        return x1 - x0 >= 150.0f ? juce::Rectangle<float> (x0 + (float) cornerGrab + 4.0f, (float) laneTop() + 2.0f, 50.0f, (float) nameH - 4.0f)
-                                 : juce::Rectangle<float>();
+        // Wide: beside the fade's corner, with its unit. Narrower: just the number, in the middle
+        // of the bar (the corners are the fades'). Under 60 pixels there's no room: shift+drag
+        // on the clip and ctrl+shift+up / down change the gain at any width.
+        const auto x0 = std::max (0.0f, xOf ((double) c.start)), x1 = std::min ((float) getWidth(), xOf ((double) c.end()));
+        const auto w = x1 - x0, y = (float) laneTop() + 2.0f, h = (float) nameH - 4.0f;
+
+        if (w >= 150.0f)
+            return { x0 + (float) cornerGrab + 4.0f, y, 50.0f, h };
+
+        if (w >= 60.0f)
+        {
+            const auto bw = std::min (38.0f, w - 2.0f * (float) cornerGrab - 4.0f);
+            return { x0 + (w - bw) * 0.5f, y, bw, h };
+        }
+
+        return {};
     }
 
     // Pairs of clips that meet: the left one ends inside the right one, or right against it.
@@ -435,7 +448,14 @@ private:
                 g.setColour (db != 0.0 ? c.accent : c.dim);
                 g.drawRect (badge, 1.0f);
                 g.setColour (db != 0.0 ? c.text : c.dim);
-                g.drawText (formatDb (db) + " dB", badge, juce::Justification::centred, false);
+                g.drawText (formatDb (db) + (badge.getWidth() >= 50.0f ? " dB" : ""), badge, juce::Justification::centred, false);
+            }
+            else if (db != 0.0)
+            {
+                // No room for the number: a line under the name bar says the clip has gain (the
+                // toolbar says how much, over it).
+                g.setColour (c.accent);
+                g.fillRect (body.getX(), body.getY() + (float) nameH - 2.0f, body.getWidth(), 2.0f);
             }
 
             g.setColour (focus ? c.bg : c.text);
@@ -655,7 +675,8 @@ private:
                 break;
             case Zone::grab:
                 shape = juce::MouseCursor::DraggingHandCursor;
-                hover << L" \x00b7 drag: move the clip (alt: a copy \x00b7 ctrl: off the grid) \x00b7 click: select it";
+                hover << L" \x00b7 drag: move the clip (alt: a copy \x00b7 ctrl: off the grid) \x00b7 click: select it \x00b7 shift+drag up / down: its gain ("
+                      << formatDb ((double) hit.clip.getProperty (ids::clipDb, 0.0)) << " dB)";
                 break;
             case Zone::trimStart:
             case Zone::trimEnd:
@@ -750,8 +771,9 @@ private:
             case Zone::fadeOut:   drag = Drag::fadeOut; break;
             case Zone::gain:      drag = Drag::gain; break;
             case Zone::grab:
-                drag = Drag::move;
-                copying = e.mods.isAltDown();
+                // Shift: the clip's gain, up and down (the way to it on a clip too narrow for its level's box).
+                drag = e.mods.isShiftDown() ? Drag::gain : Drag::move;
+                copying = drag == Drag::move && e.mods.isAltDown();
                 break;
             case Zone::cross:
                 drag = Drag::cross;
@@ -1026,6 +1048,9 @@ private:
             zoomAround (around, 1.0 / 1.5);
         else if ((ch == '-' && ! ctrlOrCmd (mods)) || (ch == 'r' && plain))
             zoomAround (around, 1.5);
+        else if (ctrlOrCmd (mods) && mods.isShiftDown() && (kp.getKeyCode() == juce::KeyPress::upKey || kp.getKeyCode() == juce::KeyPress::downKey))
+            // As in Pro Tools: the gain of the clips in the selection (or the one at the cursor) half a dB up or down.
+            app.say (app.execute (kp.getKeyCode() == juce::KeyPress::upKey ? "clip gain by 0.5" : "clip gain by -0.5"));
         else if (ch == 'm' && plain)
             app.say (app.execute ("clip mute")); // the clips in the selection, else the one at the cursor: muted, or back
         else if (kp.getKeyCode() == juce::KeyPress::escapeKey)

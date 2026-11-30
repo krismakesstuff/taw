@@ -29,8 +29,8 @@
   hit, controller move and automation point says whether a person made it or an agent did (on a
   person's request), and who changed it since. Agents' tools take `request` (the person's words)
   and `choices` (what the agent decided itself), kept with what they wrote. `credits` writes
-  credits.txt in the session's folder: totals, track by track, and the requests; every bounce
-  gets one beside it (`name.credits.txt`), the song as it stood. Undo takes a credit back with
+  credits.txt in the session's folder, and opens the folder with the file picked out: totals,
+  track by track, and the requests; every bounce gets one beside it (`name.credits.txt`), the song as it stood. Undo takes a credit back with
   the edit. What was there before shows as unknown. `history.log` in the session's folder keeps
   a line for every burst of edits, mixing too.
 - A track's playlists (shift+P) drew as empty lanes when their takes weren't on the main playlist

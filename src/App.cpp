@@ -3592,6 +3592,10 @@ Result App::creditsCommand (bool reveal)
     if (! file.replaceWithText (Credits::report (session->tree(), session->name())))
         return Result::fail ("couldn't write " + file.getFullPathName());
 
+    // The session's folder in the file explorer, credits.txt picked out in it.
+    if (reveal && interactive)
+        file.revealToUser();
+
     return Result::good (Credits::summary (session->tree()) + L" \x00b7 " + file.getFullPathName());
 }
 

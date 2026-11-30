@@ -3033,7 +3033,7 @@ int main (int argc, char** argv)
             app->credits.flush (Credits::human());
             check (hitAt (3.75)[ids::by].toString() == "mcptest", "a copy of the agent's hit is still the agent's");
 
-            const auto written = app->execute ("credits");
+            const auto written = app->creditsCommand (false); // no file explorer in a test
             const auto text = cs.folder().getChildFile ("credits.txt").loadFileAsString();
             check (written.ok && text.contains ("asked: put a hit on the and of two") && text.contains ("chose: a quiet one, 0.5") && text.contains ("mcptest (r1)"),
                    "credits: " + written.message.substring (0, 70));

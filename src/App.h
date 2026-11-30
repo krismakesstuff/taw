@@ -4,6 +4,7 @@
 #include "AudioEngine.h"
 #include "Bounce.h"
 #include "AudioEditor.h"
+#include "AutoEditor.h"
 #include "BrowserWindow.h"
 #include "Hum.h"
 #include "Import.h"
@@ -1140,6 +1141,8 @@ public:
     // session never runs inside an editor.
     std::unique_ptr<MidiEditor> midiEditor;
     std::unique_ptr<AudioEditor> audioEditor;
+    std::unique_ptr<AutoEditor> autoEditor; // an automation lane's (shift+E on a lane)
+    Result openAutoEditor (int track, const juce::String& param); // track -1: the mix
     std::vector<Key> deferredKeys;
     Result openMidiEditor (const juce::ValueTree& clip);
     Result openAudioEditor (const juce::ValueTree& clip);

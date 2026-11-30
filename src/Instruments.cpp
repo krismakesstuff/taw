@@ -307,6 +307,9 @@ void App::pollPlugins()
     if (audioEditor != nullptr)
         audioEditor->poll();
 
+    if (autoEditor != nullptr)
+        autoEditor->poll();
+
     if (browserWindow != nullptr)
         browserWindow->poll();
 

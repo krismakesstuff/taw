@@ -170,6 +170,7 @@ void App::releaseSession (bool decided)
 
         midiEditor.reset();
         audioEditor.reset();
+        autoEditor.reset();
 
         for (auto& in : hosted)
             if (in.slot != nullptr)
@@ -4011,6 +4012,12 @@ void App::handleMouse (const Key& k)
         focusTrack (track);
         focusedLane = lane;
         moveTo (juce::jmax<juce::int64> (0, map.positionAt (k.x)), k.shift);
+
+        // A double-click: the lane in the automation editor (a playlist's lane has none).
+        if (k.doubleClick)
+            if (const auto param = focusedLaneParam(); param.isNotEmpty())
+                say (openAutoEditor (track, param));
+
         return;
     }
 
@@ -4157,6 +4164,9 @@ Result App::openMidiEditor (const juce::ValueTree& clip)
     if (audioEditor != nullptr)
         audioEditor->close(); // one editor at a time
 
+    if (autoEditor != nullptr)
+        autoEditor->close();
+
     midiEditor->open (clip);
     return Result::good (L"MIDI editor \x00b7 esc hands the keys back \x00b7 shift+E closes it");
 }
@@ -4175,12 +4185,41 @@ Result App::openAudioEditor (const juce::ValueTree& clip)
     if (midiEditor != nullptr)
         midiEditor->close();
 
+    if (autoEditor != nullptr)
+        autoEditor->close();
+
     audioEditor->open (clip);
     return Result::good (L"audio editor \x00b7 drag to select (taw's keys act on it) \x00b7 esc hands the keys back \x00b7 shift+E closes it");
 }
 
+Result App::openAutoEditor (int track, const juce::String& param)
+{
+    if (! console.isOpen())
+        return Result::fail ("the automation editor needs the screen");
+
+    const auto owner = automationOwner (track);
+
+    if (! owner.isValid() || AutomationTarget::parse (param).kind == AutomationTarget::Kind::none)
+        return Result::fail ("that isn't an automation lane");
+
+    if (autoEditor == nullptr)
+        autoEditor = std::make_unique<AutoEditor> (*this);
+
+    if (midiEditor != nullptr)
+        midiEditor->close(); // one editor at a time
+
+    if (audioEditor != nullptr)
+        audioEditor->close();
+
+    autoEditor->open (owner, param);
+    return Result::good (automationName (owner, param) + L" in the automation editor \x00b7 double-click makes a point \x00b7 esc hands the keys back \x00b7 shift+E closes it");
+}
+
 void* App::editorWindow() const
 {
+    if (autoEditor != nullptr && autoEditor->isOpen())
+        return autoEditor->nativeHandle();
+
     if (midiEditor != nullptr && midiEditor->isOpen())
         return midiEditor->nativeHandle();
 
@@ -4202,6 +4241,17 @@ Result App::toggleEditor()
         audioEditor->close();
         return Result::good ("audio editor closed");
     }
+
+    if (autoEditor != nullptr && autoEditor->isOpen())
+    {
+        autoEditor->close();
+        return Result::good ("automation editor closed");
+    }
+
+    // On an automation lane (a track's, or the mix's): that lane's editor.
+    if (session != nullptr && ! onTopLane())
+        if (const auto param = focusedLaneParam(); param.isNotEmpty())
+            return openAutoEditor (ioTrack(), param);
 
     if (session == nullptr || focused >= session->numTracks())
         return Result::fail (L"shift+E opens the focused track in an editor \x2014 focus a track (\x2191\x2193)");

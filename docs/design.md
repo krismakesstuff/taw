@@ -193,6 +193,30 @@ else the nearest one. Shift+E again, or the close button, closes it; one is open
 cursor is in). Both sit over the terminal like the plugin windows, keep the keyboard while
 they're in front (Esc hands it back) and pass on the keys they don't use.
 
+On an automation lane (a track's, or the mix's), shift+E, `edit` or a double-click on the lane
+opens that lane in the automation editor instead.
+
+### The automation editor
+
+One lane's curve against the parameter's own scale (dB, pan, the plugin's values down the
+side), zoomable in time (ctrl+wheel, `+` `-`) and in value (alt+wheel; shift+wheel moves up and
+down; `f` fits the points), so a move can be placed finely. The track's clips show along the
+ruler's foot. The lane box picks another of the track's lanes.
+
+- Double-click: a point there, on the snap grid; on a point, takes it away. A lane's first
+  point starts the curve at the parameter's setting, at the session's start.
+- Drag a point: in time to the grid (alt: off it), in value freely; shift moves the value a
+  tenth as far, ctrl moves the value only. Points keep their order: one stops at its neighbour.
+- Drag over empty space: selects the points inside (shift adds); the selected ones move
+  together. Ctrl+A selects them all, Esc lets them go (then hands the keyboard back).
+- Arrows nudge the selected points: up / down a small step in value (0.1 dB, 1% of pan, 0.2% of
+  a plugin's range; shift: ten times that), left / right a grid step.
+- The value box shows the selected points' value; Enter goes to it, and a typed value (`-6`,
+  `l30`, `40%`, as `pt` takes them) sets them.
+- Delete takes the selected points away. The ruler moves taw's cursor (drag: the time selection).
+
+One undo step per gesture, in taw's undo; everything else (space, ctrl+z, ctrl+s) is taw's.
+
 ### The audio editor
 
 The focused audio track's clips, zoomable from the whole take down to single samples (a line

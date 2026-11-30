@@ -42,6 +42,12 @@
 - A track's playlists (shift+P) drew as empty lanes when their takes weren't on the main playlist
   too, after reopening the session: only the audio that plays was loaded. Showing the lanes
   loads theirs now.
+- The automation editor: an automation lane in a window of its own, for fine moves. Shift+E on
+  a lane (or `edit`, or a double-click on the lane) opens it: the curve against the parameter's
+  own scale, zoomable in time and in value. Double-click makes a point (on one: takes it away);
+  points drag (shift: a tenth as far in value, ctrl: value only, alt: off the grid), several
+  select with a drag over empty space and move together, the arrows nudge them, and the value
+  box takes a typed value (`-6`, `40%`). The lane box picks another of the track's lanes.
 - `cam` shows a camera, live, in a window of its own, for screen recordings (taw records nothing
   of it): on top, sized by dragging, and it never takes the keyboard. `cam list` names the
   cameras, `cam 2` or `cam logi` picks one, `cam mirror` flips it, `cam fill` / `cam fit` crops

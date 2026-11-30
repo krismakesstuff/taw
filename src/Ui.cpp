@@ -2885,7 +2885,8 @@ void Ui::drawHelp (App& app)
                 { L"clip gain, dB (pre-fader)", L"clip gain -3" } } },
             { L"MIDI", {
                 { L"piano roll", L"f" },
-                { L"MIDI / audio editor", L"shift+E" } } } },
+                { L"MIDI / audio editor", L"shift+E" },
+                { L"on a lane: its automation editor", L"shift+E" } } } },
           L"Automation goes with the clips: copy, cut, paste and duplicate carry it." },
 
         { L"SAMPLES",

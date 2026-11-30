@@ -25,6 +25,14 @@
 - Tracks put into a kit (`1-3 kit drums`) stayed where they were, away from the kit they showed
   as pads of: they move under it now, after the pads it has, and the message gives their numbers
   as they end up.
+- Credits: the session keeps who made what, on the things themselves: every track, clip, note,
+  hit, controller move and automation point says whether a person made it or an agent did (on a
+  person's request), and who changed it since. Agents' tools take `request` (the person's words)
+  and `choices` (what the agent decided itself), kept with what they wrote. `credits` writes
+  credits.txt in the session's folder: totals, track by track, and the requests; every bounce
+  gets one beside it (`name.credits.txt`), the song as it stood. Undo takes a credit back with
+  the edit. What was there before shows as unknown. `history.log` in the session's folder keeps
+  a line for every burst of edits, mixing too.
 - A track's playlists (shift+P) drew as empty lanes when their takes weren't on the main playlist
   too, after reopening the session: only the audio that plays was loaded. Showing the lanes
   loads theirs now.

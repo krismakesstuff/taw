@@ -56,6 +56,7 @@ target_sources(taw PRIVATE
     src/App.cpp
     src/Session.cpp
     src/Commands.cpp
+    src/Credits.cpp
     src/AudioEditor.cpp
     src/AudioEngine.cpp
     src/Bounce.cpp

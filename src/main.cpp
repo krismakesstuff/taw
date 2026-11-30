@@ -2973,6 +2973,84 @@ int main (int argc, char** argv)
             }
         }
 
+        // Credits (Credits.h): who made what, kept on the notes and hits themselves.
+        if (app->session != nullptr)
+        {
+            using taw::Credits;
+            using taw::Session;
+            namespace ids = taw::ids;
+            auto& cs = *app->session;
+            const auto hat = cs.track (cs.trackById ("t2"));
+            const auto requests = [&]
+            {
+                int n = 0;
+
+                for (const auto& c : cs.tree())
+                    n += c.hasType (ids::REQUEST) ? 1 : 0;
+
+                return n;
+            };
+            const auto hitAt = [&] (double beat)
+            {
+                for (const auto& h : Session::placedHits (hat))
+                    if (std::abs (h.beat - beat) < 1e-6)
+                        return h.node;
+
+                return juce::ValueTree();
+            };
+
+            const auto asked = juce::String (R"("request":"put a hit on the and of two","choices":"a quiet one, 0.5")");
+            const auto first = tool ("write_hits", R"({"track":"t2","clip":0,"hits":[{"beat":1.5,"vel":0.5}],)" + asked + "}");
+            auto made = hitAt (1.5);
+            check (! first.error && made[ids::by].toString() == "mcptest" && made[ids::req].toString() == "r1", "an agent's hit is its own, on request r1");
+
+            const auto request = cs.tree().getChildWithName (ids::REQUEST);
+            check (requests() == 1 && request[ids::said].toString() == "put a hit on the and of two" && request[ids::chose].toString() == "a quiet one, 0.5"
+                       && request[ids::by].toString() == "mcptest",
+                   "...the request kept: what was asked, what the agent chose");
+
+            const auto again = tool ("write_hits", R"({"track":"t2","clip":0,"hits":[{"beat":2.5,"vel":0.5}],)" + asked + "}");
+            check (! again.error && requests() == 1 && hitAt (2.5)[ids::req].toString() == "r1", "the same request on another call: one request");
+
+            // A person changes the agent's hit: both hands. Undo: the agent's alone again.
+            app->beginEdit ("velocity");
+            made.setProperty (ids::vel, 0.9f, app->um());
+            app->credits.flush (Credits::human());
+            check (made[ids::ed].toString() == "human" && made[ids::by].toString() == "mcptest", "a person changes it: changed by human");
+            check (Credits::summary (cs.tree()).contains ("both hands") && Credits::report (cs.tree(), "song").contains ("changed by human"), "...and the report says both hands");
+            check (app->undoEdit().ok && ! made.hasProperty (ids::ed) && juce::approximatelyEqual ((float) made[ids::vel], 0.5f), "undo: the change and its credit both go");
+
+            // A person's own hit is theirs, with no request.
+            app->beginEdit ("hit");
+            Session::hitClips (hat)[0].appendChild (Session::makeHit (3.25, 0.7f), app->um());
+            app->credits.flush (Credits::human());
+            const auto mine = hitAt (3.25);
+            check (mine[ids::by].toString() == "human" && ! mine.hasProperty (ids::req), "a person's hit is human, no request");
+
+            // A copy keeps its credit (the paste is the person's, the hit is still the agent's).
+            app->beginEdit ("copy");
+            Session::hitClips (hat)[0].appendChild (made.createCopy().setProperty (ids::beat, 3.75, nullptr), app->um());
+            app->credits.flush (Credits::human());
+            check (hitAt (3.75)[ids::by].toString() == "mcptest", "a copy of the agent's hit is still the agent's");
+
+            const auto written = app->execute ("credits");
+            const auto text = cs.folder().getChildFile ("credits.txt").loadFileAsString();
+            check (written.ok && text.contains ("asked: put a hit on the and of two") && text.contains ("chose: a quiet one, 0.5") && text.contains ("mcptest (r1)"),
+                   "credits: " + written.message.substring (0, 70));
+
+            app->credits.tick();
+            app->credits.note (Credits::human(), "test");
+            const auto history = cs.folder().getChildFile ("history.log").loadFileAsString();
+            check (history.contains ("mcptest") && history.contains ("+1 hits") && history.contains ("r1 put a hit"), "history.log has the agent's edit and its request");
+
+            // Undoing the agent's edits takes the request with them.
+            app->undoEdit();
+            app->undoEdit();
+            app->undoEdit();
+            app->undoEdit();
+            check (requests() == 0 && ! hitAt (1.5).isValid(), "undo back past the agent's edits: the hits and the request are gone");
+        }
+
         app.reset();
         std::printf ("%s\n", failures == 0 ? "all ok" : "FAILURES");
         return failures;

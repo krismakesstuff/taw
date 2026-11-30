@@ -2956,7 +2956,8 @@ void Ui::drawHelp (App& app)
                 { L"load: dsp, cpu, tracks", L"stats" },
         { L"recordings from a phone", L"phone" },
                 { L"keys window (recording)", L"keycast" },
-                { L"camera window (recording)", L"cam" } } },
+                { L"camera window (recording)", L"cam" },
+                { L"who made what (a file)", L"credits" } } },
 #if TAW_HUB
             { L"HUB", {
                 { L"hub: routes, sessions", L"hub" },

@@ -14,6 +14,7 @@
 #include "Plugins.h"
 #include "Console.h"
 #include "Cam.h"
+#include "Credits.h"
 #include "KeyCast.h"
 #include "Session.h"
 #include "SystemStats.h"
@@ -1187,6 +1188,11 @@ public:
     juce::String camDevice;                // settings.json: the camera chosen (empty: the first)
     bool camMirror = true, camFill = true; // settings.json
     Result camCommand (const juce::String& rest);
+
+    // Credits (Credits.h): who made what, kept on the session's own nodes. "credits" writes
+    // credits.txt; every bounce gets one beside it.
+    Credits credits;
+    Result creditsCommand();
     void syncCam();
 
 private:

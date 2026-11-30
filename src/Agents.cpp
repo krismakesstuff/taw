@@ -391,7 +391,32 @@ juce::var toolList()
         return true;
     }();
 
-    juce::ignoreUnused (withSession);
+    // Credits (Credits.h): every tool that edits says what it's for.
+    static const bool withCredits = []
+    {
+        for (const auto& t : *tools.getArray())
+        {
+            const auto name = t["name"].toString();
+
+            if (! juce::StringArray { "run_command", "add_track", "remove_track", "write_notes", "write_hits", "remove_clip", "add_marker",
+                                      "set_tempo", "write_automation" }.contains (name))
+                continue;
+
+            if (auto* props = t["inputSchema"]["properties"].getDynamicObject())
+            {
+                props->setProperty ("request", object ({ { "type", "string" },
+                                                         { "description", "For the session's credits: what the user asked for that this edit answers, in their own words (quote them, "
+                                                                          "shortened if long). Give it on every edit; the same text across the calls that answer one request." } }));
+                props->setProperty ("choices", object ({ { "type", "string" },
+                                                         { "description", "For the session's credits: what you decided yourself in this edit that the user didn't specify, in a sentence or "
+                                                                          "two (the chords and voicings, the rhythm, which sound, the shape of a curve). Left out when you only did exactly what was said." } }));
+            }
+        }
+
+        return true;
+    }();
+
+    juce::ignoreUnused (withSession, withCredits);
     return tools;
 }
 
@@ -601,7 +626,9 @@ juce::String Bridge::handle (const juce::String& line)
                                   "in the last few seconds, while taw plays or records, and, while the user is at the keys, on the track their "
                                   "cursor is on and inside their time selection (once they've left the keys for a while those are open to you: "
                                   "a selected track is often the one they want worked on). Read again, pick other tracks, or try again in a "
-                                  "moment. Each edit is one undo step the user can take back; you never save (the user saves). Positions are "
+                                  "moment. Each edit is one undo step the user can take back; you never save (the user saves). The session keeps "
+                                  "credits (who made what, for the artist to publish): on every edit give request, the user's own words that asked "
+                                  "for it, and choices, what you decided yourself that they didn't say, so both are credited truthfully. Positions are "
                                   "beats from the session start; tracks go by the ids get_session gives (\"t3\"), which never change. "
                                   "write_automation draws volume, pan, mute, sends and plugin parameters (get_parameters finds them). A tempo "
                                   "change on a session with audio, or switching sessions, waits for the user (needs-user): don't press them, "

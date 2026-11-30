@@ -599,7 +599,11 @@ Result App::consolidate (const std::vector<int>& tracks)
             {
                 for (const auto& h : Session::placedHits (holder))
                     if (hitInRange (h.beat, from, to))
-                        clip.appendChild (Session::makeHit (h.beat - from, h.vel), nullptr);
+                    {
+                        auto hit = Session::makeHit (h.beat - from, h.vel);
+                        Credits::carry (h.node, hit);
+                        clip.appendChild (hit, nullptr);
+                    }
             }
             else
             {

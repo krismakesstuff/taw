@@ -195,6 +195,7 @@ void App::releaseSession (bool decided)
         if (keep)
             persist();
 
+        credits.watch ({}, {}, nullptr);
         session.reset();
         unsaved = savedThisVisit = false;
     }
@@ -203,7 +204,11 @@ void App::releaseSession (bool decided)
 void App::persist()
 {
     if (session != nullptr)
+    {
+        if (! agentEditing)
+            credits.flush (Credits::human()); // anything not credited yet is the person's
         interactive ? session->saveWork() : session->save();
+    }
 }
 
 juce::File App::pluginStateFile (const juce::String& path, bool forWriting) const
@@ -657,6 +662,7 @@ int App::run()
 
         if (treeDirty && session != nullptr && opening == nullptr && closing == nullptr)
         {
+            credits.flush (Credits::human()); // what a person just did is theirs (an agent's call credited its own)
             treeDirty = false;
 
             // Undo can remove tracks out from under the focus or a selection.
@@ -672,6 +678,7 @@ int App::run()
         syncVideo();
         syncKeycast();
         syncCam();
+        credits.tick();
 
         if (mode == Mode::Hub)
             refreshHub (false); // the sessions coming and going, their late blocks
@@ -893,6 +900,7 @@ Result App::createSession (const Template& t)
 void App::attachSession (std::unique_ptr<Session> s)
 {
     session = std::move (s);
+    credits.watch (session->tree(), session->folder(), session->undo()); // before we listen: marking what's old isn't a change
     session->tree().addListener (this);
 
     // A background copy isn't open as far as the user, the crash report or the hub know.
@@ -1606,6 +1614,7 @@ Result App::undoEdit()
         return Result::fail ("nothing to undo");
 
     lastEditKey.clear(); // never merge into an undone step
+    credits.note (Credits::human(), "undo: " + what);
     return Result::good ("undid " + (what.isNotEmpty() ? what : juce::String ("last edit")) + L" \x00b7 ctrl+y redoes");
 }
 
@@ -1624,6 +1633,7 @@ Result App::redoEdit()
         return Result::fail ("nothing to redo");
 
     lastEditKey.clear();
+    credits.note (Credits::human(), "redo: " + what);
     return Result::good ("redid " + (what.isNotEmpty() ? what : juce::String ("last edit")));
 }
 
@@ -2558,6 +2568,15 @@ void App::pollBounce()
             say (Result::good ("bounced " + summary));
 
         lastBounce = bounce->file();
+
+        // Who made what's in it, beside it: the song as it stood when this was bounced.
+        if (session != nullptr)
+        {
+            credits.flush (Credits::human());
+            lastBounce.getSiblingFile (lastBounce.getFileNameWithoutExtension() + ".credits.txt")
+                .replaceWithText (Credits::report (session->tree(), session->name()));
+            credits.note (Credits::human(), "bounced " + lastBounce.getFileName());
+        }
 
         if (session != nullptr)
             rememberBounce (lastBounce, session->name(), session->folder());
@@ -3559,6 +3578,21 @@ Result App::keycastCommand (const juce::String& rest)
     keycastClosed = false;
     saveSettings();
     return Result::good (said);
+}
+
+// credits: who made what's in the session as it stands, written to credits.txt in its folder.
+Result App::creditsCommand()
+{
+    if (session == nullptr)
+        return Result::fail ("no session");
+
+    credits.flush (Credits::human());
+    const auto file = session->folder().getChildFile ("credits.txt");
+
+    if (! file.replaceWithText (Credits::report (session->tree(), session->name())))
+        return Result::fail ("couldn't write " + file.getFullPathName());
+
+    return Result::good (Credits::summary (session->tree()) + L" \x00b7 " + file.getFullPathName());
 }
 
 // Cam: its close button lets the camera go; a new picture is drawn once a frame.

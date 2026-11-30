@@ -111,5 +111,18 @@ TAW_ID (folded) // kit: its members are hidden under it
 TAW_ID (note)   // kit member (sample TRACK): the MIDI note that plays it, 0-127 (36, C1, is pad 1)
 TAW_ID (choke)  // kit member: its choke group, 1-16 (absent or 0 = none): a hit cuts the others in the group
 
+TAW_ID (REQUEST)     // on the SESSION: what a person asked an agent for (Credits.h)
+TAW_ID (rid)         // REQUEST: its id ("r3"), what req and edReq point at
+TAW_ID (at)          // REQUEST: when, "2026-11-28 20:41:07"
+TAW_ID (said)        // REQUEST: the person's words
+TAW_ID (chose)       // REQUEST: what the agent decided itself
+TAW_ID (by)          // TRACK, clips, NOTE, HIT, CC, POINT: who made it ("human", an agent's name, "?" from before credits); REQUEST: the agent
+TAW_ID (req)         // ...the REQUEST it was made on (an agent's)
+TAW_ID (ed)          // NOTE, HIT, CC, POINT: who changed it since, when that's not who made it
+TAW_ID (edReq)       // ...and the REQUEST that was on
+TAW_ID (snd)         // TRACK: who chose its sample or plugin, when that's not who added it
+TAW_ID (sndReq)      // ...and the REQUEST that was on
+TAW_ID (creditsFrom) // SESSION: the day credits were first kept in it; what's older is "?"
+
 #undef TAW_ID
 } // namespace taw::ids

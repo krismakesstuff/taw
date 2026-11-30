@@ -87,7 +87,24 @@ int main (int argc, char** argv)
 #if JUCE_WINDOWS
         SetErrorMode (SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);
 #endif
-        return taw::agents::runBridge (args);
+        // The bridge waits on stdin, on a thread of its own, and this thread answers window
+        // messages meanwhile. JUCE gave this process a hidden message window, and other JUCE
+        // programs (plugins in taw, too) send every such window a message and wait up to 8 s for
+        // each one that doesn't answer: a bridge that only read stdin froze taw's screen for
+        // 8 s per open bridge, every time a plugin did that.
+        std::atomic<bool> done { false };
+        int result = 0;
+        std::thread bridge ([&]
+                            {
+                                result = taw::agents::runBridge (args);
+                                done = true;
+                            });
+
+        while (! done.load())
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (50);
+
+        bridge.join();
+        return result;
     }
 
     taw::safety::installCrashHandler();

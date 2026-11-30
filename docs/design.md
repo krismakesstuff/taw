@@ -223,12 +223,26 @@ The focused audio track's clips, zoomable from the whole take down to single sam
 through them, then dots). The time selection, cursor and playhead are taw's, so the editor is
 for placing them precisely and taw's keys do the editing.
 
-- **Drag across the waveform:** taw's time selection on this track, snapped to the editor's
-  grid (bar to 1/32, or off: to the sample; alt: free) and, with "zero crossings" on, to the
-  nearest zero crossing. Then Delete, ctrl+x / c / v, ctrl+d, `l`, `b` act on exactly that.
-  A click puts the cursor there; the ruler too. Double-click a clip: select all of it.
-- **A clip's edges:** drag to trim (it's a window into its file: never past the file, nothing
-  lost). **Its name bar:** drag to move it.
+The mouse does what the place it's over calls for, as Pro Tools' Smart Tool (the cursor's shape
+and the toolbar say which):
+
+- **A clip's upper half (and empty lane): select.** Drag for taw's time selection on this
+  track, snapped to the editor's grid (bar to 1/32, or off: to the sample; ctrl: free) and, with
+  "zero crossings" on, to the nearest zero crossing. Then Delete, ctrl+x / c / v, ctrl+d, `l`,
+  `b` act on exactly that. A click puts the cursor there; the ruler too.
+- **Its lower half (and its name bar): grab.** Drag to move the clip (its automation follows);
+  alt+drag leaves it and moves a copy; a click selects the whole clip, as a double-click does
+  anywhere on it.
+- **Its edges: trim** (it's a window into its file: never past the file, nothing lost).
+- **Its top corners: fades.** Drag in from a corner for a fade in or out; the handle sits where
+  the fade ends, and dragging it back to the edge takes the fade away. Double-click the handle:
+  the next curve. Fades are drawn: the curve, and what it takes away shaded.
+- **The foot of a join** (two clips meeting or overlapping; a triangle marks it): drag away
+  from the join for a crossfade that far either side of it (`App::setCrossfade`: both clips
+  reach into their files' audio, the one on top fades), back to it for none.
+- **The level in the name bar: clip gain.** Drag up or down, a tenth of a dB a pixel (shift:
+  finer); double-click: 0 dB.
+- `m` mutes the clips in the selection (or the one at the cursor).
 - **Height:** starts scaled to the track's loudest peak (a quiet take isn't a flat line); alt+wheel
   changes it. Ctrl+wheel (or `r` `t` / `+` `-`, around the cursor) zooms; the wheel scrolls.
 

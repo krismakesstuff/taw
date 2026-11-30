@@ -48,6 +48,12 @@
   points drag (shift: a tenth as far in value, ctrl: value only, alt: off the grid), several
   select with a drag over empty space and move together, the arrows nudge them, and the value
   box takes a typed value (`-6`, `40%`). The lane box picks another of the track's lanes.
+- The audio editor's mouse works by where it is, as Pro Tools' Smart Tool: a clip's upper half
+  selects, its lower half (and name bar) moves the clip (alt: a copy; a click selects it), its
+  edges trim, its top corners drag fades in and out (double-click a fade's handle: the next
+  curve), the foot of a join between two clips drags a crossfade, and the level in the name bar
+  drags the clip's gain (double-click: 0 dB). Fades and crossfades are drawn on the clips. Off
+  the grid is ctrl now (alt copies), as in the MIDI editor.
 - Clips mute: `alt+m` (or `clip mute`) silences the audio clips in the time selection, else the one under
   the cursor, where they are (again, with all of them muted: they play again; `clip mute on` /
   `off`, `clip unmute`). In the audio editor, `m`. A muted clip is drawn faint and says so; it

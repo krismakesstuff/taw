@@ -842,6 +842,7 @@ public:
     struct FadePlan;
     Result fadeSelection (const std::vector<int>& tracks);
     Result clipCommand (const juce::StringArray& args);
+    void setCrossfade (juce::ValueTree left, juce::ValueTree right, juce::int64 meet, juce::int64 length); // the audio editor's handle
     Result crossfadeCommand (const juce::StringArray& args);
     Result setDeclick (const juce::String& arg);
     Result planFades (juce::ValueTree holder, juce::Range<juce::int64> range, FadePlan& plan);

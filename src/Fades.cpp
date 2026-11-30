@@ -444,6 +444,40 @@ Result App::crossfadeCommand (const juce::StringArray& args)
     return applyFades (plan, args[1].isNotEmpty() ? std::optional<FadeShape> (fadeShapeFromName (args[1])) : std::nullopt);
 }
 
+// The audio editor's crossfade handle: the two clips (left ends inside or against right) cross
+// over length samples centred on meet, as far as their files' audio lets them reach; 0 and they
+// butt at meet. The one on top takes the fade, with the shape it had. The caller begins the edit.
+void App::setCrossfade (juce::ValueTree left, juce::ValueTree right, juce::int64 meet, juce::int64 length)
+{
+    if (! left.isValid() || ! right.isValid() || left.getParent() != right.getParent())
+        return;
+
+    const auto sL = (juce::int64) left[ids::start], sR = (juce::int64) right[ids::start];
+    const auto eR = sR + (juce::int64) right[ids::length];
+    const auto* leftData = clipFor (left);
+    const auto leftReach = leftData == nullptr ? sL + (juce::int64) left[ids::length]
+                                               : sL + (juce::int64) leftData->audio->getNumSamples() - (juce::int64) left[ids::offset];
+    const auto rightReach = std::max<juce::int64> (0, sR - (juce::int64) right[ids::offset]);
+    meet = juce::jlimit (sL + 1, eR - 1, meet);
+    const auto half = std::max<juce::int64> (0, length / 2);
+    const auto from = juce::jlimit (std::max (sL + 1, rightReach), meet, meet - half);
+    const auto to = juce::jlimit (meet, std::min (eR - 1, leftReach), meet + half);
+
+    left.setProperty (ids::length, to - sL, um());
+    right.setProperty (ids::offset, (juce::int64) right[ids::offset] + (from - sR), um()).setProperty (ids::start, from, um()).setProperty (ids::length, eR - from, um());
+
+    // Only the top clip fades; a fade on the one under would dip it twice.
+    const auto holder = left.getParent();
+    const bool rightOnTop = holder.indexOf (right) > holder.indexOf (left);
+    auto top = rightOnTop ? right : left, under = rightOnTop ? left : right;
+    under.removeProperty (rightOnTop ? ids::fadeOut : ids::fadeIn, um());
+
+    if (to > from)
+        top.setProperty (rightOnTop ? ids::fadeIn : ids::fadeOut, to - from, um());
+    else
+        top.removeProperty (rightOnTop ? ids::fadeIn : ids::fadeOut, um());
+}
+
 // declick 2 (ms) / declick off: the fade on every audio clip edge that has none.
 Result App::setDeclick (const juce::String& arg)
 {

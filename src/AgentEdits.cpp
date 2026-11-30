@@ -710,7 +710,7 @@ struct AgentTools
         else if (! Session::isBusTrack (track))
         {
             for (const auto& c : Session::clips (track))
-                clips.add (object ({ { "index", index++ }, { "beat", tidy ((double) (juce::int64) c[ids::start] / spb()) }, { "length_beats", tidy ((double) (juce::int64) c[ids::length] / spb()) }, { "seconds", tidy ((double) (juce::int64) c[ids::start] / rate) }, { "length_seconds", tidy ((double) (juce::int64) c[ids::length] / rate) }, { "file", c[ids::file] } }));
+                clips.add (object ({ { "index", index++ }, { "beat", tidy ((double) (juce::int64) c[ids::start] / spb()) }, { "length_beats", tidy ((double) (juce::int64) c[ids::length] / spb()) }, { "seconds", tidy ((double) (juce::int64) c[ids::start] / rate) }, { "length_seconds", tidy ((double) (juce::int64) c[ids::length] / rate) }, { "file", c[ids::file] }, { "muted", (bool) c[ids::clipMute] } }));
         }
 
         o->setProperty ("clips", clips);

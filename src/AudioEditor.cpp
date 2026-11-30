@@ -250,7 +250,7 @@ private:
         g.setColour (c.dim);
         const auto height = ampZoom > 1.01 ? L"height \x00d7" + juce::String (ampZoom, ampZoom < 10.0 ? 1 : 0) + L" \x00b7 " : juce::String();
         g.drawText (height + (hover.isNotEmpty() ? hover
-                                                 : juce::String (L"drag: select (taw's keys act on it) \x00b7 edges: trim \x00b7 name bar: move (alt: off the grid) \x00b7 double-click: the clip \x00b7 ctrl+wheel: zoom \x00b7 alt+wheel: height")),
+                                                 : juce::String (L"drag: select (taw's keys act on it) \x00b7 edges: trim \x00b7 name bar: move (alt: off the grid) \x00b7 double-click: the clip \x00b7 m: mute it \x00b7 ctrl+wheel: zoom \x00b7 alt+wheel: height")),
                     zeroButton.getRight() + 12, 0, getWidth() - zeroButton.getRight() - 18, toolbarH, juce::Justification::centredLeft, true);
 
         const auto lane = laneArea();
@@ -334,14 +334,15 @@ private:
                 continue;
 
             const bool focus = clip.node == focusClip;
+            const bool muted = clip.node[ids::clipMute]; // it doesn't play: drawn dim
             const juce::Rectangle<float> body (x0, (float) lane.getY(), x1 - x0, (float) lane.getHeight());
-            g.setColour (c.clip);
+            g.setColour (muted ? c.bg.interpolatedWith (c.clip, 0.4f) : c.clip);
             g.fillRect (body);
             drawGrid (body.withTrimmedTop ((float) nameH));
             g.setColour (focus ? c.accent.withAlpha (0.55f) : c.faint);
             g.fillRect (body.withHeight ((float) nameH));
             g.setColour (focus ? c.bg : c.text);
-            g.drawText (clip.node[ids::file].toString().replaceCharacter ('\\', '/').fromLastOccurrenceOf ("/", false, false),
+            g.drawText ((muted ? "muted: " : "") + clip.node[ids::file].toString().replaceCharacter ('\\', '/').fromLastOccurrenceOf ("/", false, false),
                         body.withHeight ((float) nameH).reduced (5.0f, 0.0f), juce::Justification::centredLeft, true);
             g.setColour (focus ? c.accent : c.dim);
             g.drawRect (body, 1.0f);
@@ -395,7 +396,7 @@ private:
             g.fillRect (band.getX(), mid, band.getWidth(), 1.0f); // the zero line
 
             const auto xa = std::max (0.0f, band.getX()), xb = std::min ((float) getWidth(), band.getRight());
-            g.setColour (c.wave);
+            g.setColour ((bool) clip.node[ids::clipMute] ? c.faint.brighter (0.2f) : c.wave);
 
             if (spp <= 1.0)
             {
@@ -688,6 +689,8 @@ private:
             zoomAround (around, 1.0 / 1.5);
         else if ((ch == '-' && ! ctrlOrCmd (mods)) || (ch == 'r' && plain))
             zoomAround (around, 1.5);
+        else if (ch == 'm' && plain)
+            app.say (app.execute ("clip mute")); // the clips in the selection, else the one at the cursor: muted, or back
         else if (kp.getKeyCode() == juce::KeyPress::escapeKey)
             app.console.focusTerminal(); // the keyboard back to taw
         else

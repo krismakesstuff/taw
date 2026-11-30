@@ -1989,15 +1989,18 @@ std::unique_ptr<Graph> App::buildGraph (bool offline)
 
         for (const auto& c : clipList)
         {
+            if ((bool) c[ids::clipMute])
+                continue; // it doesn't play: an edge against it is an edge into silence
+
             starts.insert ((juce::int64) c[ids::start]);
             ends.insert ((juce::int64) c[ids::start] + (juce::int64) c[ids::length]);
         }
 
         for (const auto& c : clipList)
         {
-            const auto* data = clipFor (c);
+            const auto* data = clipFor (c); // loaded even when muted: it's still drawn
 
-            if (data == nullptr)
+            if (data == nullptr || (bool) c[ids::clipMute])
                 continue;
 
             // Clamp to the file, in case session.json was edited by hand.

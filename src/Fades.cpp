@@ -280,12 +280,16 @@ Result App::fadeSelection (const std::vector<int>& tracks)
 // clip fade alone: as ctrl+f.
 Result App::clipCommand (const juce::StringArray& args)
 {
-    static const auto usage = L"clip gain -3 \x00b7 clip fade in 10ms \x00b7 clip fade out 1/4 \x00b7 clip fade off (shapes: eqp lin s exp)";
+    static const auto usage = L"clip gain -3 \x00b7 clip mute \x00b7 clip fade in 10ms \x00b7 clip fade out 1/4 \x00b7 clip fade off (shapes: eqp lin s exp)";
 
     // clip gain -3 / clip gain off / clip gain: the audio clips in the time selection on the
     // chosen tracks, else the clip under the cursor. On the clip's own audio, so before the
     // track's inserts, sends and fader.
-    if (args[0].equalsIgnoreCase ("gain"))
+    // clip mute / clip unmute: the same clips, silent where they are (clip mute again, with all of
+    // them muted, brings them back; clip mute on / off says which).
+    const bool muting = args[0].equalsIgnoreCase ("mute") || args[0].equalsIgnoreCase ("unmute");
+
+    if (args[0].equalsIgnoreCase ("gain") || muting)
     {
         std::vector<juce::ValueTree> found;
 
@@ -309,6 +313,22 @@ Result App::clipCommand (const juce::StringArray& args)
 
         const auto what = found.size() == 1 ? L"the clip at " + formatBars ((juce::int64) found.front()[ids::start]) : juce::String ((int) found.size()) + " clips";
         const auto word = args[1].toLowerCase();
+
+        if (muting)
+        {
+            const bool all = std::all_of (found.begin(), found.end(), [] (const juce::ValueTree& c) { return (bool) c[ids::clipMute]; });
+            const bool mute = args[0].equalsIgnoreCase ("unmute") || word == "off" || word == "x" ? false : word == "on" ? true : ! all;
+
+            for (auto& c : found)
+            {
+                if (mute)
+                    c.setProperty (ids::clipMute, true, um());
+                else
+                    c.removeProperty (ids::clipMute, um());
+            }
+
+            return Result::good ((mute ? "muted " : "unmuted ") + what + (mute ? L" \x00b7 clip mute again brings it back" : L""));
+        }
 
         if (word.isEmpty())
         {

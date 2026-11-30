@@ -1823,6 +1823,7 @@ void Ui::drawTimeline (App& app)
                 juce::int64 start, offset, length;
                 juce::int64 fadeIn, fadeOut; // as set (the declick isn't drawn)
                 double db;                   // clip gain: the waveform is drawn with it
+                bool muted;                  // it doesn't play: drawn faint
             };
 
             std::vector<LaneClip> laneClips;
@@ -1848,7 +1849,7 @@ void Ui::drawTimeline (App& app)
                 for (const auto& c : Session::clips (source))
                     if (auto it = app.clips.find (c[ids::file].toString()); it != app.clips.end())
                         laneClips.push_back ({ &it->second, (juce::int64) c[ids::start], (juce::int64) c[ids::offset], (juce::int64) c[ids::length],
-                                               (juce::int64) c[ids::fadeIn], (juce::int64) c[ids::fadeOut], (double) c.getProperty (ids::clipDb, 0.0) });
+                                               (juce::int64) c[ids::fadeIn], (juce::int64) c[ids::fadeOut], (double) c.getProperty (ids::clipDb, 0.0), (bool) c[ids::clipMute] });
             }
 
             const LiveTake* liveTake = nullptr;
@@ -1931,7 +1932,7 @@ void Ui::drawTimeline (App& app)
                                 wave->hi = std::min (1.0f, wave->hi * g);
                             }
 
-                            fg = colour::wave;
+                            fg = lc.muted ? colour::faint : colour::wave;
                             cellBg = k % 2 == 0 ? colour::clipBg : colour::clipAltBg;
                             inClip = true;
 
@@ -2037,10 +2038,10 @@ void Ui::drawTimeline (App& app)
                 {
                     const auto& lc = laneClips[k];
 
-                    if (lc.db == 0.0)
+                    if (lc.db == 0.0 && ! lc.muted)
                         continue;
 
-                    const auto label = formatDb (lc.db);
+                    const auto label = lc.muted ? juce::String ("muted") : formatDb (lc.db);
                     const int from = (int) std::ceil (((double) lc.start - origin) / spc) + 1;
                     const auto room = (double) (lc.start + lc.length);
                     const bool covered = std::any_of (laneClips.begin() + (std::ptrdiff_t) k + 1, laneClips.end(), [&] (const LaneClip& o)
@@ -2052,7 +2053,7 @@ void Ui::drawTimeline (App& app)
                     for (int j = 0; j < label.length(); ++j)
                     {
                         auto& cell = canvas.at (laneX + from + j, rowY);
-                        canvas.put (laneX + from + j, rowY, (wchar_t) label[j], colour::accent, cell.bg, true);
+                        canvas.put (laneX + from + j, rowY, (wchar_t) label[j], lc.muted ? colour::dim : colour::accent, cell.bg, true);
                         canvas.at (laneX + from + j, rowY).over = true;
                     }
                 }
@@ -2882,7 +2883,8 @@ void Ui::drawHelp (App& app)
                 { L"fade / crossfade sel.", L"ctrl f" },
                 { L"crossfade nearest here", L"xfade 20ms" },
                 { L"in 10ms, out 1/4, off", L"clip fade" },
-                { L"clip gain, dB (pre-fader)", L"clip gain -3" } } },
+                { L"clip gain, dB (pre-fader)", L"clip gain -3" },
+                { L"mute a clip (or the selection's)", L"clip mute" } } },
             { L"MIDI", {
                 { L"piano roll", L"f" },
                 { L"MIDI / audio editor", L"shift+E" },

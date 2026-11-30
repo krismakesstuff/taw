@@ -642,7 +642,7 @@ Result App::consolidate (const std::vector<int>& tracks)
         int channels = 1;
 
         for (const auto& c : Session::clips (holder))
-            if (const auto s = (juce::int64) c[ids::start], e = s + (juce::int64) c[ids::length]; s < b && e > a)
+            if (const auto s = (juce::int64) c[ids::start], e = s + (juce::int64) c[ids::length]; s < b && e > a && ! (bool) c[ids::clipMute]) // a muted clip doesn't play
                 if (const auto* data = clipFor (c))
                 {
                     pieces.push_back ({ data, s, (juce::int64) c[ids::offset], e - s,

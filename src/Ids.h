@@ -104,6 +104,7 @@ TAW_ID (fadeOut)      // CLIP: fade out to its end, the same
 TAW_ID (fadeInShape)  // ...its curve: "eqp" (equal power, default) | "lin" | "s" | "exp"
 TAW_ID (fadeOutShape)
 TAW_ID (clipDb)       // CLIP: its own gain, dB, before the track's inserts and fader (absent = 0)
+TAW_ID (clipMute)     // CLIP: it doesn't play (absent = it does); it stays where it is, drawn dim
 TAW_ID (declickMs)   // SESSION: the fade every audio clip edge gets when it has none (absent = 2, 0 = off)
 
 TAW_ID (kit)    // bus TRACK: a kit, its members the sample tracks playing into it (out = its busId)

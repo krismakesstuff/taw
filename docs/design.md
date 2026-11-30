@@ -740,7 +740,9 @@ S-curve (`s`), exponential (`exp`). Typed (not `fade`: `f` is a hotkey): `clip f
 `Ctrl+F`), `clip fade in 10ms [shape]`, `clip fade out 1/4`, `clip fade off` on the clip under
 the cursor (`clip gain -3` / `clip gain off`: the clip's own level, `clipDb`, applied in
 `renderClips` before everything on the track; the clips in the time selection, else the one
-under the cursor); `xfade 20ms [shape]` where two clips meet nearest the cursor (left selected, so
+under the cursor; `clip mute` on the same clips: `clipMute`, a clip that stays where it is and
+is left out of the graph, so what's under it plays and it doesn't bounce or consolidate; `m` in
+the audio editor); `xfade 20ms [shape]` where two clips meet nearest the cursor (left selected, so
 `Ctrl+F` changes its curve); `declick 2` / `declick off`. Lengths: `ms`, `s`, note values
 (`1/4` a beat), a bare number in ms.
 

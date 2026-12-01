@@ -228,16 +228,69 @@ private:
         return {};
     }
 
-    // Pairs of clips that meet: the left one ends inside the right one, or right against it.
+    // What shows of the track: each stretch of time and the clip on top there (later clips lie
+    // over earlier ones). A clip under others shows only where nothing covers it, and one that's
+    // covered all along doesn't show at all: the mouse never reaches it, as in Pro Tools.
+    struct Seg
+    {
+        juce::int64 from, to;
+        size_t clip; // into all
+    };
+
+    std::vector<Seg> shownSegments (const std::vector<Shown>& all) const
+    {
+        std::vector<juce::int64> edges;
+
+        for (const auto& c : all)
+        {
+            edges.push_back (c.start);
+            edges.push_back (c.end());
+        }
+
+        std::sort (edges.begin(), edges.end());
+        edges.erase (std::unique (edges.begin(), edges.end()), edges.end());
+        std::vector<Seg> out;
+
+        for (size_t i = 0; i + 1 < edges.size(); ++i)
+            for (auto k = all.size(); k-- > 0;) // the last one covering it is on top
+                if (all[k].start <= edges[i] && all[k].end() >= edges[i + 1])
+                {
+                    if (! out.empty() && out.back().clip == k && out.back().to == edges[i])
+                        out.back().to = edges[i + 1];
+                    else
+                        out.push_back ({ edges[i], edges[i + 1], k });
+
+                    break;
+                }
+
+        return out;
+    }
+
+    // The joins that show: where one clip's showing part ends and another's begins. Two clips
+    // overlapping end over start (or butting) cross-fade there (cross). A clip lying on a longer
+    // one starts and ends over it: there the join is that clip's own fade in or out.
     std::vector<Hit> meetings() const
     {
         std::vector<Hit> out;
         const auto all = clips();
+        const auto segs = shownSegments (all);
 
-        for (const auto& l : all)
-            for (const auto& r : all)
-                if (l.start < r.start && r.start <= l.end() && l.end() < r.end() && ! (bool) l.node[ids::clipMute] && ! (bool) r.node[ids::clipMute])
-                    out.push_back ({ Zone::cross, l.node, r.node, (r.start + l.end()) / 2 });
+        for (size_t i = 0; i + 1 < segs.size(); ++i)
+        {
+            const auto& l = all[segs[i].clip];
+            const auto& r = all[segs[i + 1].clip];
+            const auto at = segs[i].to;
+
+            if (at != segs[i + 1].from || segs[i].clip == segs[i + 1].clip || (bool) l.node[ids::clipMute] || (bool) r.node[ids::clipMute])
+                continue;
+
+            if (l.start < r.start && r.start <= l.end() && l.end() < r.end())
+                out.push_back ({ Zone::cross, l.node, r.node, (r.start + l.end()) / 2 });
+            else if (segs[i + 1].clip > segs[i].clip && r.start == at)
+                out.push_back ({ Zone::fadeIn, r.node, {}, at }); // r lies on l: it fades in over it
+            else if (segs[i].clip > segs[i + 1].clip && l.end() == at)
+                out.push_back ({ Zone::fadeOut, l.node, {}, at }); // l lies on r: it fades out over it
+        }
 
         return out;
     }
@@ -584,7 +637,10 @@ private:
             const auto x = xOf ((double) m.meet), y = (float) laneBottom() - 16.0f;
             juce::Path mark;
             mark.addTriangle (x - 7.0f, y + 10.0f, x, y, x + 7.0f, y + 10.0f);
-            const bool crossed = (juce::int64) m.clip[ids::start] + (juce::int64) m.clip[ids::length] > (juce::int64) m.right[ids::start];
+            // Lit when there's a fade across the join (clips merely lying over one another aren't crossfaded).
+            const bool crossed = m.zone == Zone::cross ? (juce::int64) m.clip[ids::start] + (juce::int64) m.clip[ids::length] > (juce::int64) m.right[ids::start]
+                                                             && ((juce::int64) m.right[ids::fadeIn] > 0 || (juce::int64) m.clip[ids::fadeOut] > 0)
+                                                       :(juce::int64) m.clip[m.zone == Zone::fadeIn ? ids::fadeIn : ids::fadeOut] > 0;
             g.setColour (crossed ? c.accent : c.dim);
             g.fillPath (mark);
         }
@@ -756,13 +812,21 @@ private:
         std::optional<std::pair<Shown, bool>> best;
         float bestD = (float) edgeGrab + 0.5f;
 
-        for (const auto& c : clips())
+        // Only edges that show: a clip's start or end with nothing lying over it there.
+        const auto all = clips();
+
+        for (const auto& s : shownSegments (all))
+        {
+            const auto& c = all[s.clip];
+
             for (const bool end : { false, true })
-                if (const auto d = std::abs (x - xOf ((double) (end ? c.end() : c.start))); d < bestD)
-                {
-                    bestD = d;
-                    best = std::make_pair (c, end);
-                }
+                if ((end ? s.to == c.end() : s.from == c.start))
+                    if (const auto d = std::abs (x - xOf ((double) (end ? c.end() : c.start))); d < bestD)
+                    {
+                        bestD = d;
+                        best = std::make_pair (c, end);
+                    }
+        }
 
         return best;
     }

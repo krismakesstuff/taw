@@ -10,7 +10,7 @@ namespace taw
 {
 namespace
 {
-constexpr int toolbarH = 32, rulerH = 30, nameH = 18, edgeGrab = 5, cornerGrab = 14;
+constexpr int toolbarH = 32, rulerH = 30, nameH = 18, edgeGrab = 5, cornerGrab = 14, scrollH = 14;
 
 struct SnapChoice
 {
@@ -105,7 +105,7 @@ private:
     juce::int64 lastCursor = -1, lastAnchor = -2, lastHead = -2;
     juce::String hover;
 
-    enum class Drag { none, ruler, select, move, trimStart, trimEnd, fadeIn, fadeOut, cross, gain };
+    enum class Drag { none, ruler, select, move, trimStart, trimEnd, fadeIn, fadeOut, cross, gain, scroll };
     Drag drag = Drag::none;
     juce::ValueTree dragged, crossRight; // cross: dragged is the left clip
     juce::int64 origStart = 0, origOffset = 0, origLength = 0, crossMeet = 0;
@@ -121,7 +121,38 @@ private:
 
     //==============================================================================
     int laneTop() const { return toolbarH + rulerH; }
-    juce::Rectangle<int> laneArea() const { return { 0, laneTop(), getWidth(), getHeight() - laneTop() }; }
+    int laneBottom() const { return getHeight() - scrollH; }
+    juce::Rectangle<int> laneArea() const { return { 0, laneTop(), getWidth(), laneBottom() - laneTop() }; }
+    juce::Rectangle<int> scrollArea() const { return { 0, laneBottom(), getWidth(), scrollH }; }
+
+    // What the scroll bar stands for: from the session's start to a little past the track's
+    // last clip, and as far as the view reaches either way.
+    struct Stretch
+    {
+        double from = 0.0, length = 1.0;
+    };
+
+    Stretch scrollStretch() const
+    {
+        double last = 0.0;
+
+        for (const auto& c : clips())
+            last = std::max (last, (double) c.end());
+
+        const auto from = std::min (0.0, viewStart), to = std::max (last + getWidth() * spp * 0.1, viewStart + getWidth() * spp);
+        return { from, std::max (1.0, to - from) };
+    }
+
+    juce::Rectangle<float> scrollThumb (const Stretch& s) const
+    {
+        const auto area = scrollArea().toFloat().reduced (0.0f, 3.0f);
+        const auto w = std::max (24.0f, (float) (getWidth() * spp / s.length) * area.getWidth());
+        const auto x = area.getX() + (float) ((viewStart - s.from) / s.length) * area.getWidth();
+        return { std::min (x, area.getRight() - w), area.getY(), w, area.getHeight() };
+    }
+
+    Stretch scrolling {};   // the bar's stretch while its thumb is dragged (it mustn't change under the mouse)
+    float thumbGrab = 0.0f; // where on the thumb it was grabbed, from its left
     float xOf (double pos) const { return (float) ((pos - viewStart) / spp); }
     double posAt (float x) const { return viewStart + x * spp; }
     double spb() const { return app.session->samplesPerBeat(); }
@@ -213,12 +244,12 @@ private:
 
     Hit zoneAt (juce::Point<float> at) const
     {
-        if (at.y < (float) laneTop())
+        if (at.y < (float) laneTop() || at.y >= (float) laneBottom())
             return {};
 
         const auto pos = posAt (at.x);
         const auto bodyTop = (float) (laneTop() + nameH);
-        const bool topBand = at.y < bodyTop + 14.0f, bottomBand = at.y >= (float) getHeight() - 30.0f;
+        const bool topBand = at.y < bodyTop + 14.0f, bottomBand = at.y >= (float) laneBottom() - 30.0f;
 
         if (bottomBand)
             for (const auto& m : meetings())
@@ -252,7 +283,7 @@ private:
             return { edge->second ? Zone::trimEnd : Zone::trimStart, edge->first.node, {}, 0 };
 
         if (c)
-            return { at.y < bodyTop || at.y >= (bodyTop + (float) getHeight()) * 0.5f ? Zone::grab : Zone::select, c->node, {}, 0 };
+            return { at.y < bodyTop || at.y >= (bodyTop + (float) laneBottom()) * 0.5f ? Zone::grab : Zone::select, c->node, {}, 0 };
 
         return { Zone::select, {}, {}, 0 };
     }
@@ -419,6 +450,12 @@ private:
         }
 
         // The clips, in order (later ones on top), each a name bar over its waveform.
+        // The scroll bar: the view's thumb, brighter while it's dragged.
+        g.setColour (c.panel);
+        g.fillRect (scrollArea());
+        g.setColour (drag == Drag::scroll ? c.text : c.dim);
+        g.fillRoundedRectangle (scrollThumb (drag == Drag::scroll ? scrolling : scrollStretch()), 3.0f);
+
         juce::Graphics::ScopedSaveState clipLane (g);
         g.reduceClipRegion (lane);
 
@@ -544,7 +581,7 @@ private:
         // Where two clips meet: the crossfade's handle, at the foot.
         for (const auto& m : meetings())
         {
-            const auto x = xOf ((double) m.meet), y = (float) getHeight() - 16.0f;
+            const auto x = xOf ((double) m.meet), y = (float) laneBottom() - 16.0f;
             juce::Path mark;
             mark.addTriangle (x - 7.0f, y + 10.0f, x, y, x + 7.0f, y + 10.0f);
             const bool crossed = (juce::int64) m.clip[ids::start] + (juce::int64) m.clip[ids::length] > (juce::int64) m.right[ids::start];
@@ -564,7 +601,7 @@ private:
         auto line = [&] (juce::int64 pos, juce::Colour colour, float w)
         {
             g.setColour (colour);
-            g.fillRect (xOf ((double) pos), (float) toolbarH, w, (float) (getHeight() - toolbarH));
+            g.fillRect (xOf ((double) pos), (float) toolbarH, w, (float) (laneBottom() - toolbarH));
         };
 
         if (! app.engine.isRolling() || app.cursor != app.heardPlayhead())
@@ -758,6 +795,17 @@ private:
         if (e.y < laneTop())
             return;
 
+        // The scroll bar: the thumb drags; a press beside it brings the view there first.
+        if (scrollArea().contains (e.getPosition()))
+        {
+            scrolling = scrollStretch();
+            const auto thumb = scrollThumb (scrolling);
+            thumbGrab = thumb.contains (e.position.x, thumb.getCentreY()) ? e.position.x - thumb.getX() : thumb.getWidth() * 0.5f;
+            drag = Drag::scroll;
+            mouseDrag (e);
+            return;
+        }
+
         // By where it's pressed (zoneAt). An edit begins when the mouse first moves (a press alone
         // on the grabber's half selects the clip).
         const auto hit = zoneAt (e.position);
@@ -812,6 +860,15 @@ private:
             const auto it = app.clips.find (dragged[ids::file].toString());
             return it != app.clips.end() ? (juce::int64) it->second.audio->getNumSamples() : origOffset + origLength;
         };
+
+        if (drag == Drag::scroll)
+        {
+            const auto area = scrollArea().toFloat();
+            viewStart = scrolling.from + (double) ((e.position.x - thumbGrab - area.getX()) / area.getWidth()) * scrolling.length;
+            viewStart = std::max (-getWidth() * spp * 0.5, viewStart);
+            repaint();
+            return;
+        }
 
         // The edit starts with the first real movement: one undo step for the whole drag.
         if (drag != Drag::ruler && drag != Drag::select && drag != Drag::none)
@@ -925,6 +982,7 @@ private:
                 break;
             }
 
+            case Drag::scroll:
             case Drag::none:
                 break;
         }
@@ -973,7 +1031,7 @@ private:
     // Double-click a clip: select all of it. On a fade's handle: its next curve; on the gain: 0 dB.
     void mouseDoubleClick (const juce::MouseEvent& e) override
     {
-        if (app.session == nullptr || e.y < laneTop())
+        if (app.session == nullptr || e.y < laneTop() || e.y >= laneBottom())
             return;
 
         drag = Drag::none; // the second press began one

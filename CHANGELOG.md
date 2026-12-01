@@ -56,6 +56,8 @@
   its lower half changes its gain, and ctrl+shift+up / down moves it half a dB (`clip gain by
   0.5`); a clip too narrow for the number shows a line under its name when it has gain. Fades and crossfades are drawn on the clips. Off
   the grid is ctrl now (alt copies), as in the MIDI editor.
+- The audio editor has a scroll bar for time along the bottom, as the MIDI editor has; its view
+  (and the automation editor's) follows the cursor when the keys move it out of sight.
 - Clips mute: `alt+m` (or `clip mute`) silences the audio clips in the time selection, else the one under
   the cursor, where they are (again, with all of them muted: they play again; `clip mute on` /
   `off`, `clip unmute`). In the audio editor, `m`. A muted clip is drawn faint and says so; it

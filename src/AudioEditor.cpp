@@ -1066,6 +1066,16 @@ private:
                 app.setCursor (app.timeAnchor);
         }
 
+        // Put down over other clips (moved, copied, trimmed out), it cuts what it covers out of
+        // them; a fade made shorter leaves less of them under it. (The same undo step.)
+        if (moved && dragged.getParent().isValid() && app.session != nullptr)
+        {
+            if (drag == Drag::move || drag == Drag::trimStart || drag == Drag::trimEnd)
+                app.layOver (dragged);
+            else if (drag == Drag::fadeIn || drag == Drag::fadeOut)
+                app.carveUnder (dragged);
+        }
+
         // A moved clip takes its automation with it (in the same undo step); a copy leaves it.
         if (drag == Drag::move && moved && ! copying && dragged.isValid() && (juce::int64) dragged[ids::start] != origStart && app.session != nullptr)
         {

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Buffer size: `buffer 128` sets the audio device's buffer (the nearest size its driver
+  offers), `buffer` alone says what it is and lists the sizes. Also a row in `project`, where
+  left and right step through them. It's kept with the device, for every session, and is
+  separate from low latency mode (which only sits plugins out). A driver that keeps its own
+  size says so: change it in `panel`.
+
 - `repeat` plays a section again right after itself, on every track: `repeat 9 25` (bars 9 to
   25), `repeat chorus` (from the marker chorus to the next marker) or `repeat` alone (the time
   selection); `x2` at the end repeats it twice. What came after moves later with its markers,
@@ -56,6 +62,11 @@
   its lower half changes its gain, and ctrl+shift+up / down moves it half a dB (`clip gain by
   0.5`); a clip too narrow for the number shows a line under its name when it has gain. Fades and crossfades are drawn on the clips. Off
   the grid is ctrl now (alt copies), as in the MIDI editor.
+- Audio clips no longer lie hidden under one another: a clip put down over others (a take
+  recorded there, a clip moved, copied, trimmed out or dropped in) cuts what it covers out of
+  them, leaving the parts that show as clips of their own, as in Pro Tools. Nothing is lost
+  (they trim back out), and under the clip's fades they stay, for the crossfade. `clip tidy`
+  does it for a session made before this.
 - In the audio editor a clip under other clips is out of the mouse's way: only joins and edges
   that show have handles (a take covered all along has none), and a join's triangle is lit only
   when there's a fade across it. A clip lying on a longer one fades in and out over it from the
@@ -65,7 +76,8 @@
 - Clips mute: `alt+m` (or `clip mute`) silences the audio clips in the time selection, else the one under
   the cursor, where they are (again, with all of them muted: they play again; `clip mute on` /
   `off`, `clip unmute`). In the audio editor, `m`. A muted clip is drawn faint and says so; it
-  doesn't bounce or consolidate, and the clip under it plays through.
+  is silence where it sits, in playback, bounces and consolidate, and still covers the clips
+  under it (muting the top take doesn't bring up the take beneath).
 - A freeze leaves a trace: when taw's main loop hasn't moved for 15 s, timing.log (in the
   config folder) gets a line saying what it was in the middle of (which plugin it was loading
   or had just loaded), and on Windows a dump of every thread goes in `crashes`

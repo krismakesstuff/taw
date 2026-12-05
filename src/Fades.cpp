@@ -285,6 +285,14 @@ Result App::clipCommand (const juce::StringArray& args)
     // clip gain -3 / clip gain off / clip gain: the audio clips in the time selection on the
     // chosen tracks, else the clip under the cursor. On the clip's own audio, so before the
     // track's inserts, sends and fader.
+    // clip tidy: clips lying hidden under other clips, cut down to what shows (every audio track).
+    if (args[0].equalsIgnoreCase ("tidy"))
+    {
+        const auto n = tidyOverlaps();
+        return Result::good (n == 0 ? juce::String ("no audio clip lies under another")
+                                    : juce::String (n) + (n == 1 ? " clip" : " clips") + L" cut down to what shows (trimmed, split or removed where another lay over them) \x00b7 ctrl+z puts them back");
+    }
+
     // clip mute / clip unmute: the same clips, silent where they are (clip mute again, with all of
     // them muted, brings them back; clip mute on / off says which).
     const bool muting = args[0].equalsIgnoreCase ("mute") || args[0].equalsIgnoreCase ("unmute");

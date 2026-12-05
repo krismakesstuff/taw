@@ -112,7 +112,59 @@ int App::clearRange (int trackIndex, juce::Range<juce::int64> range)
     return clearClips (session->track (trackIndex), clipHolder (trackIndex), range);
 }
 
-int App::clearClips (const juce::ValueTree& kindOf, juce::ValueTree track, juce::Range<juce::int64> range)
+// A clip just put down (recorded, moved, trimmed out, copied, dropped in) goes on top, and what
+// it covers of the clips under it goes, as when a range is cleared: they're trimmed, split in
+// two around it or removed. So what shows on the lane is all there is, as in Pro Tools; nothing
+// is lost (clips are windows into their files, and trim back out). Under the clip's fades the
+// others stay: there the fade is a crossfade with them.
+int App::layOver (juce::ValueTree clip)
+{
+    auto holder = clip.getParent();
+
+    if (session == nullptr || ! clip.hasType (ids::CLIP) || ! holder.isValid())
+        return 0;
+
+    holder.moveChild (holder.indexOf (clip), holder.getNumChildren() - 1, um()); // later clips play on top
+    return carveUnder (clip);
+}
+
+// What the clip covers of the clips before it in the order (the ones under it), cleared.
+int App::carveUnder (const juce::ValueTree& clip)
+{
+    const auto holder = clip.getParent();
+    const auto s = (juce::int64) clip[ids::start], e = s + (juce::int64) clip[ids::length];
+    const auto a = s + (juce::int64) clip[ids::fadeIn], b = e - (juce::int64) clip[ids::fadeOut];
+    return b > a ? clearClips (Session::trackOf (holder), holder, { a, b }, clip) : 0;
+}
+
+// clip tidy: every audio track (and its playlists) as layOver would have left it, for sessions
+// made before clips cut what they cover. Returns how many clips were trimmed, split or removed.
+int App::tidyOverlaps()
+{
+    int changed = 0;
+
+    for (int t = 0; session != nullptr && t < session->numTracks(); ++t)
+    {
+        const auto track = session->track (t);
+
+        if (! Session::isAudioTrack (track))
+            continue;
+
+        std::vector<juce::ValueTree> holders { track };
+
+        for (const auto& p : Session::playlists (track))
+            holders.push_back (p);
+
+        for (const auto& holder : holders)
+            for (const auto& clip : Session::clips (holder)) // as they were, from the bottom up: each cuts what's under it
+                if (clip.getParent() == holder)
+                    changed += carveUnder (clip);
+    }
+
+    return changed;
+}
+
+int App::clearClips (const juce::ValueTree& kindOf, juce::ValueTree track, juce::Range<juce::int64> range, const juce::ValueTree& under)
 {
     int changed = 0;
 
@@ -161,6 +213,10 @@ int App::clearClips (const juce::ValueTree& kindOf, juce::ValueTree track, juce:
         const auto a = range.getStart(), b = range.getEnd();
 
         if (! overlaps (s, e, range))
+            continue;
+
+        // Only the clips under this one (before it in the order), and never itself.
+        if (under.isValid() && track.indexOf (clip) >= track.indexOf (under))
             continue;
 
         ++changed;
@@ -641,16 +697,21 @@ Result App::consolidate (const std::vector<int>& tracks)
         std::vector<Piece> pieces;
         int channels = 1;
 
+        bool anySounding = false;
+
         for (const auto& c : Session::clips (holder))
-            if (const auto s = (juce::int64) c[ids::start], e = s + (juce::int64) c[ids::length]; s < b && e > a && ! (bool) c[ids::clipMute]) // a muted clip doesn't play
+            if (const auto s = (juce::int64) c[ids::start], e = s + (juce::int64) c[ids::length]; s < b && e > a)
                 if (const auto* data = clipFor (c))
                 {
+                    // A muted clip is silence over what's under it, as it plays.
+                    const bool muted = c[ids::clipMute];
                     pieces.push_back ({ data, s, (juce::int64) c[ids::offset], e - s,
-                                        juce::Decibels::decibelsToGain ((float) (double) c.getProperty (ids::clipDb, 0.0), -96.0f) }); // clip gain goes into the file
+                                        muted ? 0.0f : juce::Decibels::decibelsToGain ((float) (double) c.getProperty (ids::clipDb, 0.0), -96.0f) }); // clip gain goes into the file
                     channels = std::max (channels, data->audio->getNumChannels());
+                    anySounding = anySounding || ! muted;
                 }
 
-        if (pieces.empty())
+        if (! anySounding)
         {
             skipped.add (label + " (no audio there)");
             continue;

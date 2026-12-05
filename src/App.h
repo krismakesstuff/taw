@@ -842,6 +842,11 @@ public:
     struct FadePlan;
     Result fadeSelection (const std::vector<int>& tracks);
     Result clipCommand (const juce::StringArray& args);
+    // Audio clips don't lie hidden under one another: a clip put down cuts what it covers out of
+    // the ones beneath (Editing.cpp). The caller's edit; returns how many clips it changed.
+    int layOver (juce::ValueTree clip);        // on top, then carveUnder
+    int carveUnder (const juce::ValueTree& clip);
+    int tidyOverlaps();                        // "clip tidy": the whole session's audio clips
     void setCrossfade (juce::ValueTree left, juce::ValueTree right, juce::int64 meet, juce::int64 length); // the audio editor's handle
     Result crossfadeCommand (const juce::StringArray& args);
     Result setDeclick (const juce::String& arg);
@@ -865,6 +870,9 @@ public:
     void openDevicePicker();
     bool devicePickerFromSessions = false; // alt+d on the session screen: esc goes back there, even with no device
     Result showControlPanel();
+    Result setBufferSize (const juce::String& arg); // "buffer 128": the device's buffer, for every session
+    juce::Array<int> bufferSizes(); // what the driver offers
+    juce::String bufferText() const; // "256 samples (5.8 ms)"
     // Quitting closes the session first (asking about unsaved changes): on screen, in steps
     // under the closing box.
     void quit()
@@ -1117,7 +1125,7 @@ private:
     Clipboard gather (const std::vector<int>& tracks, juce::Range<juce::int64>) const;
     Clipboard::Lane gatherLane (const juce::ValueTree& track, const juce::ValueTree& holder, juce::Range<juce::int64>) const;
     int clearRange (int track, juce::Range<juce::int64>); // returns how many clips/hits it touched
-    int clearClips (const juce::ValueTree& track, juce::ValueTree holder, juce::Range<juce::int64>);
+    int clearClips (const juce::ValueTree& track, juce::ValueTree holder, juce::Range<juce::int64>, const juce::ValueTree& under = {}); // under: only the clips beneath that one
     void pasteLane (const juce::ValueTree& track, juce::ValueTree holder, const Clipboard::Lane&, juce::int64 at, double beats);
     int clearTracks (const std::vector<int>& tracks, juce::Range<juce::int64>); // ...and their automation there
     Result pasteAt (const Clipboard&, const std::vector<int>& destTracks, juce::int64 at);

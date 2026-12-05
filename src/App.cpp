@@ -1172,6 +1172,101 @@ Result App::showControlPanel()
     return Result::good ("driver panel closed");
 }
 
+juce::Array<int> App::bufferSizes()
+{
+    auto* device = engine.devices().getCurrentAudioDevice();
+    return device != nullptr ? device->getAvailableBufferSizes() : juce::Array<int>();
+}
+
+juce::String App::bufferText() const
+{
+    auto* device = engine.devices().getCurrentAudioDevice(); // its getters aren't const
+
+    if (device == nullptr)
+        return "no audio device";
+
+    const int samples = device->getCurrentBufferSizeSamples();
+    return juce::String (samples) + " samples (" + juce::String (samples * 1000.0 / juce::jmax (1.0, device->getCurrentSampleRate()), 1) + " ms)"
+           + (device->getAvailableBufferSizes().size() <= 1 ? "  (fixed by " + device->getName() + ")" : juce::String());
+}
+
+// buffer (what it is, and what the driver offers) | buffer 128
+Result App::setBufferSize (const juce::String& argIn)
+{
+    auto& dm = engine.devices();
+    auto* device = dm.getCurrentAudioDevice();
+
+    if (device == nullptr)
+        return Result::fail (L"no audio device \x2014 type dev");
+
+    const auto ms = [] (int samples, double rate) { return juce::String (samples * 1000.0 / juce::jmax (1.0, rate), 1) + " ms"; };
+    const auto sizes = device->getAvailableBufferSizes();
+    const auto arg = argIn.trim();
+
+    if (arg.isEmpty())
+    {
+        juce::StringArray offered;
+
+        for (const auto size : sizes)
+            offered.add (juce::String (size));
+
+        const int now = device->getCurrentBufferSizeSamples();
+        return Result::good ("buffer " + juce::String (now) + " samples (" + ms (now, device->getCurrentSampleRate()) + L") \x00b7 "
+                             + device->getName() + " offers " + offered.joinIntoString (" ") + L" \x00b7 buffer 128 sets it");
+    }
+
+    if (! arg.containsOnly ("0123456789"))
+        return Result::fail ("buffer [128]");
+
+    // A driver with one size sets it itself: a virtual device (Voicemeeter) follows the hardware
+    // behind it, and some interfaces only change it from their own panel.
+    if (sizes.size() <= 1 && arg.getIntValue() != device->getCurrentBufferSizeSamples())
+        return Result::fail (device->getName() + " only offers " + juce::String (device->getCurrentBufferSizeSamples())
+                             + L" samples \x00b7 its buffer is set outside taw: " + (device->hasControlPanel() ? "panel, or the app that owns it" : "in the app that owns it"));
+
+    if (recording || engine.isRolling())
+        return Result::fail ("stop playback before changing the buffer size");
+
+    // The nearest size the driver offers: 100 becomes 96 or 128, whichever it has.
+    int wanted = arg.getIntValue();
+
+    if (! sizes.isEmpty())
+    {
+        int nearest = sizes[0];
+
+        for (const auto size : sizes)
+            if (std::abs (size - wanted) < std::abs (nearest - wanted))
+                nearest = size;
+
+        wanted = nearest;
+    }
+
+    const int before = device->getCurrentBufferSizeSamples();
+
+    if (wanted == before)
+        return Result::good ("buffer is " + juce::String (before) + " samples (" + ms (before, device->getCurrentSampleRate()) + ")");
+
+    auto setup = dm.getAudioDeviceSetup();
+    setup.bufferSize = wanted;
+    const auto error = dm.setAudioDeviceSetup (setup, true);
+    device = dm.getCurrentAudioDevice();
+
+    if (error.isNotEmpty() || device == nullptr)
+        return Result::fail ("couldn't set the buffer to " + juce::String (wanted) + (error.isNotEmpty() ? ": " + error : juce::String()));
+
+    // Remembered with the device, for every session.
+    if (auto xml = dm.createStateXml())
+        xml->writeTo (deviceStateFile());
+
+    const int now = device->getCurrentBufferSizeSamples();
+
+    // Some ASIO drivers keep the size set in their own panel whatever the host asks for.
+    if (now != wanted)
+        return Result::fail (device->getName() + " stayed at " + juce::String (now) + L" samples \x00b7 its driver sets the buffer itself: panel");
+
+    return Result::good ("buffer " + juce::String (now) + " samples (" + ms (now, device->getCurrentSampleRate()) + ")");
+}
+
 //==============================================================================
 // Transport and recording
 
@@ -1619,7 +1714,9 @@ juce::String App::placeTake (int trackIndex, const juce::File& file, juce::int64
     // A take recorded from the very start can land before zero once compensated: start the
     // clip at zero and skip into the file instead.
     const auto offset = start < 0 ? -start : (juce::int64) 0;
-    session->track (trackIndex).appendChild (Session::makeClip (rel, start + offset, offset, length - offset), um());
+    auto clip = Session::makeClip (rel, start + offset, offset, length - offset);
+    session->track (trackIndex).appendChild (clip, um());
+    layOver (clip); // the take replaces what it was recorded over
     return {};
 }
 
@@ -2014,8 +2111,12 @@ std::unique_ptr<Graph> App::buildGraph (bool offline)
         {
             const auto* data = clipFor (c); // loaded even when muted: it's still drawn
 
-            if (data == nullptr || (bool) c[ids::clipMute])
+            if (data == nullptr)
                 continue;
+
+            // A muted clip plays as silence, and still covers what's under it: muting the top
+            // take mustn't bring up the take beneath.
+            const bool muted = c[ids::clipMute];
 
             // Clamp to the file, in case session.json was edited by hand.
             const auto fileLength = (juce::int64) data->audio->getNumSamples();
@@ -2030,7 +2131,7 @@ std::unique_ptr<Graph> App::buildGraph (bool offline)
                 play.fadeOut = std::max ((juce::int64) c[ids::fadeOut], starts.count (start + length) > 0 ? 0 : declick);
                 play.fadeInShape = fadeShapeFromName (c[ids::fadeInShape]);
                 play.fadeOutShape = fadeShapeFromName (c[ids::fadeOutShape]);
-                play.gain = juce::Decibels::decibelsToGain ((float) (double) c.getProperty (ids::clipDb, 0.0), -96.0f);
+                play.gain = muted ? 0.0f : juce::Decibels::decibelsToGain ((float) (double) c.getProperty (ids::clipDb, 0.0), -96.0f);
                 tp.clips.push_back (std::move (play));
                 tp.stereo = tp.stereo || data->audio->getNumChannels() > 1;
             }
@@ -2383,7 +2484,9 @@ void App::pollImport()
         }
         else
         {
-            track.appendChild (Session::makeClip (file, importAt, 0, item.length), um());
+            auto clip = Session::makeClip (file, importAt, 0, item.length);
+            track.appendChild (clip, um());
+            layOver (clip);
         }
 
         const auto index = session->tree().indexOf (track); // tracks come first in the tree
@@ -4165,6 +4268,10 @@ void App::finishClipDrag()
 
     if (const auto track = d.clip.getParent(); track.hasType (ids::TRACK))
         moveAutomation (track, d.from / spb, d.length / spb, to / spb);
+
+    // An audio clip dropped over others cuts what it covers out of them.
+    if (d.clip.hasType (ids::CLIP))
+        layOver (d.clip);
 }
 
 Result App::openMidiEditor (const juce::ValueTree& clip)

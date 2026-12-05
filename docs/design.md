@@ -337,6 +337,7 @@ records the selected tracks, else whatever is armed.
 | `dark` / `light` / `grey` | colour theme, for every session (saved in `settings.json`) |
 | `dev` | choose audio device; ←→ on a row picks its input (CoreAudio: another device, or none) |
 | `panel` | open the ASIO driver control panel |
+| `buffer` / `buffer 128` | the device's buffer size and the sizes its driver offers / set it (the nearest offered size; kept with the device for every session; also in `project`). Nothing to do with `lowlat`, which is about plugin latency |
 | `save` (or `Ctrl+S`), `close` (or `Ctrl+W`), `exit` (or `Ctrl+Q`) | save; go back to the sessions; quit (`q` alone is a view key). With unsaved changes, closing and quitting ask: `s` save (and bounce last-saved), `o` save only, `d` don't save, `esc` stay |
 
 ### Rolling keys
@@ -758,7 +759,7 @@ S-curve (`s`), exponential (`exp`). Typed (not `fade`: `f` is a hotkey): `clip f
 the cursor (`clip gain -3` / `clip gain off`: the clip's own level, `clipDb`, applied in
 `renderClips` before everything on the track; the clips in the time selection, else the one
 under the cursor; `clip mute` (alt+M) on the same clips: `clipMute`, a clip that stays where it is and
-is left out of the graph, so what's under it plays and it doesn't bounce or consolidate; `m` in
+goes into the graph at zero gain, so it's silence that still covers what's under it, in bounces and consolidate too; `m` in
 the audio editor); `xfade 20ms [shape]` where two clips meet nearest the cursor (left selected, so
 `Ctrl+F` changes its curve); `declick 2` / `declick off`. Lengths: `ms`, `s`, note values
 (`1/4` a beat), a bare number in ms.

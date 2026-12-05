@@ -2969,6 +2969,7 @@ void Ui::drawHelp (App& app)
                 { L"let agents edit (MCP)", L"agents on/off" } } } },
           { { L"SETUP", {
                 { L"audio device / driver", L"dev  panel" },
+                { L"buffer size (alone: sizes)", L"buffer 128" },
                 { L"themes (also: grey)", L"dark  light" },
                 { L"load: dsp, cpu, tracks", L"stats" },
         { L"recordings from a phone", L"phone" },

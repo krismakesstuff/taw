@@ -129,7 +129,7 @@ std::vector<int> App::tracksNamed (const juce::String& textIn, juce::String& err
 namespace
 {
 // Every verb, so a verb glued to its argument can be split off: "2i2", "2v-6", "bpm92".
-const char* const verbs[] = { "r", "rec", "play", "stop", "mark", "click", "c", "l", "loop", "b", "bounce", "bounces", "import", "imp", "undo", "redo", "dev", "panel",
+const char* const verbs[] = { "r", "rec", "play", "stop", "mark", "click", "c", "l", "loop", "b", "bounce", "bounces", "import", "imp", "undo", "redo", "dev", "panel", "buffer", "buf",
                               "help", "q", "quit", "exit", "save", "cons", "consolidate", "sep", "separate", "split", "bpm", "grid", "height", "light", "dark", "grey", "gray", "project", "settings", "sig", "snap", "lat", "add", "new",
                               "a", "arm", "m", "mute", "s", "solo", "mon", "x", "i", "in", "v", "vol", "n", "name",
                               "sample", "audio", "remove", "rm", "pat", "sel", "copy", "cut", "paste", "dup", "repeat", "again", "del", "close",
@@ -430,6 +430,7 @@ std::vector<App::Setting> App::projectSettings() const
         { "Low latency mode", onOff (lowLatency) + (lowLatency ? juce::String (L" \x00b7 plugins over the limit bypassed") : juce::String()), {} },
         { "Low latency limit", s[ids::lowLatencyMax].toString() + " samples (" + juce::String ((double) s[ids::lowLatencyMax] * 1000.0 / sampleRate(), 1) + " ms)",
           "lowlat " },
+        { "Buffer size (all sessions)", bufferText(), "buffer " },
         { "Track height", juce::String (height) + (height == 1 ? " row" : " rows"), "height " },
         { "Bounce format", s[ids::bounceFormat].toString(), {} },
         { "Bounce folder", s[ids::bounceFolder].toString() + L"  (b wav <folder> changes it)", {}, false },
@@ -479,6 +480,27 @@ Result App::stepSetting (int index, int direction)
     if (name == "Latency compensation") return execute ("lat");
     if (name == "Low latency mode") return execute ("lowlat");
     if (name == "Low latency limit") return execute ("lowlat " + juce::String (juce::jlimit (0, 8192, (int) s[ids::lowLatencyMax] + direction * 64)));
+    if (name.startsWith ("Buffer size"))
+    {
+        // The next size the driver offers, up or down; it stops at the ends.
+        const auto sizes = bufferSizes();
+        auto* device = engine.devices().getCurrentAudioDevice();
+
+        if (device == nullptr || sizes.isEmpty())
+            return Result::fail (L"no audio device \x2014 type dev");
+
+        if (sizes.size() == 1)
+            return execute ("buffer " + juce::String (sizes[0] + direction)); // says why it can't
+
+        int at = 0;
+
+        for (int i = 0; i < sizes.size(); ++i)
+            if (std::abs (sizes[i] - device->getCurrentBufferSizeSamples()) < std::abs (sizes[at] - device->getCurrentBufferSizeSamples()))
+                at = i;
+
+        return execute ("buffer " + juce::String (sizes[juce::jlimit (0, sizes.size() - 1, at + direction)]));
+    }
+
     if (name == "Track height")   return execute ("height " + juce::String (juce::jlimit (1, 4, session->trackHeight() + direction)));
     if (name.startsWith ("Theme")) return execute (cycle ({ "dark", "light", "grey" }, theme));
 
@@ -966,6 +988,7 @@ Result App::execute (const juce::String& line)
         return Result::fail ("stop playback before changing the audio device");
     if (v == "dev")                { openDevicePicker(); return Result::good(); }
     if (v == "panel")              return showControlPanel();
+    if (v == "buffer" || v == "buf") return setBufferSize (p.args[0]);
     if (v == "help" || v == "?")   { helpVisible = ! helpVisible; settingsVisible = false; return Result::good(); }
     if (v == "project" || v == "settings")
     {

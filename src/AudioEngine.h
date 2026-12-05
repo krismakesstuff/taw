@@ -619,6 +619,7 @@ public:
     ~AudioEngine() override;
 
     juce::AudioDeviceManager& devices() { return deviceManager; }
+    const juce::AudioDeviceManager& devices() const { return deviceManager; }
     juce::AudioFormatManager& formats() { return formatManager; }
 
     // message thread ------------------------------------------------------------

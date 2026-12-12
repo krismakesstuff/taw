@@ -596,10 +596,14 @@ void App::setBrowserAxisTo (bool y, int axis)
 
 // The window's keys. Tab goes round the tabs, the map, the list and (on a kit) the pads; arrows
 // move inside each; typing filters; enter loads; esc clears the filter, then hands the keys back
-// to taw. Ctrl and alt+letter keys, and shift+space, are taw's (false).
+// to taw. Ctrl and alt+letter keys, and shift+space, are taw's (false), except the paste keys:
+// they put the clipboard's text on the filter.
 bool App::handleBrowserKey (const Key& k)
 {
-    if ((k.code == Key::Char && (k.ctrl || k.alt)) || (k.code == Key::Char && k.ch == ' ' && k.shift))
+    bool textOnly = false;
+    const bool pasting = isPasteKey (k, textOnly);
+
+    if (! pasting && ((k.code == Key::Char && (k.ctrl || k.alt)) || (k.code == Key::Char && k.ch == ' ' && k.shift)))
         return false;
 
     loadLibrary();
@@ -618,6 +622,20 @@ bool App::handleBrowserKey (const Key& k)
         message = juce::String ((int) shown.size()) + " shown";
         messageIsError = false;
     };
+
+    if (pasting)
+    {
+        const auto text = cleanPaste (readClipboard != nullptr ? readClipboard() : juce::String());
+
+        if (text.trim().isNotEmpty() && text.trim() != pasteMarker)
+        {
+            browserFilter += text;
+            browserLike = -1;
+            keepSelection();
+        }
+
+        return true;
+    }
 
     // The nearest sample on the map in an arrow's direction (within 60 degrees of it).
     // ctrl: a fifth of the map that way, to the sample nearest that spot (still that way).

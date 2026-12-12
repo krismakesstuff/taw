@@ -24,6 +24,16 @@ void automatePlugins (TrackPlay& tp, juce::int64 pos)
     }
 }
 
+// The mix bus muted: silence out, after its inserts have run (a reverb or limiter keeps its state).
+static void clearIfMuted (const Graph& g, float* left, float* right, int n)
+{
+    if (! g.mixMuted)
+        return;
+
+    juce::FloatVectorOperations::clear (left, n);
+    juce::FloatVectorOperations::clear (right, n);
+}
+
 void mixInserts (Graph& g, juce::int64 pos, const HostTransport& transport, float* left, float* right, int n)
 {
     // What reaches the mix at pos left the timeline the tracks' delay compensation earlier; the
@@ -32,12 +42,17 @@ void mixInserts (Graph& g, juce::int64 pos, const HostTransport& transport, floa
     applyMixGain (g, at, left, right, n);
 
     if (g.mixBus.inserts.empty())
+    {
+        clearIfMuted (g, left, right, n);
         return;
+    }
 
     automatePlugins (g.mixBus, at);
 
     for (const auto& fx : g.mixBus.inserts)
         fx->process (transport, n, left, right);
+
+    clearIfMuted (g, left, right, n);
 }
 
 void runInserts (const TrackPlay& tp, const HostTransport& transport, int n, float* left, float* right,

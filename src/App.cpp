@@ -171,6 +171,7 @@ void App::releaseSession (bool decided)
         midiEditor.reset();
         audioEditor.reset();
         autoEditor.reset();
+        hitEditor.reset();
 
         for (auto& in : hosted)
             if (in.slot != nullptr)
@@ -305,6 +306,190 @@ Result App::saveSession()
     unsaved = false;
     savedThisVisit = true;
     return Result::good ("saved " + session->folder().getFullPathName());
+}
+
+// Why a folder can't be called this (on any of the systems taw runs on), or "" when it can.
+static juce::String badFolderName (const juce::String& name)
+{
+    if (name.isEmpty() || name == "." || name == "..")
+        return "a session needs a name";
+
+    bool control = false;
+
+    for (auto c : name)
+        control = control || c < 32 || c == 0x7f;
+
+    if (control || name.containsAnyOf ("\\/:*?\"<>|"))
+        return name.quoted() + L" can't be a folder's name \x00b7 no \\ / : * ? \" < > |";
+
+    if (name.endsWithChar ('.') || name.endsWithChar (' '))
+        return name.quoted() + L" can't end in a dot or a space";
+
+    const auto stem = name.upToFirstOccurrenceOf (".", false, false).trim().toUpperCase();
+    const juce::StringArray reserved { "CON", "PRN", "AUX", "NUL" };
+
+    if (reserved.contains (stem) || (stem.length() == 4 && (stem.startsWith ("COM") || stem.startsWith ("LPT")) && juce::CharacterFunctions::isDigit (stem[3])))
+        return name.quoted() + " is a name Windows keeps for itself";
+
+    return {};
+}
+
+Result App::saveSessionAs (const juce::String& arg)
+{
+    if (session == nullptr)
+        return Result::fail ("no session open");
+
+    const auto name = arg.trim().unquoted().trim();
+
+    if (name.isEmpty())
+        return Result::fail ("save as what? e.g. save as " + session->name() + " 2");
+
+    if (recording)
+        return Result::fail ("stop recording first (its takes are going into this session's audio\\)");
+
+    if (bounce != nullptr || import != nullptr)
+        return Result::fail (L"wait for the bounce or import to finish (esc cancels it)");
+
+    if (opening != nullptr || closing != nullptr)
+        return Result::fail ("wait for the session to finish opening or closing");
+
+    // A plain name goes beside this session; a full path goes where it says.
+    const auto from = session->folder();
+    const bool isPath = juce::File::isAbsolutePath (name);
+
+    if (! isPath && name.containsAnyOf ("\\/"))
+        return Result::fail (L"a name, or a full path (D:\\Projects\\Song 2) \x00b7 not a part of one");
+
+    const auto to = isPath ? juce::File (name) : from.getParentDirectory().getChildFile (name);
+
+    if (const auto why = badFolderName (to.getFileName()); why.isNotEmpty())
+        return Result::fail (why);
+
+    if (to.exists())
+        return Result::fail (to.getFullPathName() + L" is there already \x00b7 pick another name");
+
+    if (! to.getParentDirectory().isDirectory())
+        return Result::fail ("there's no folder " + to.getParentDirectory().getFullPathName());
+
+    if (to.isAChildOf (from))
+        return Result::fail ("not inside the session's own folder");
+
+    showWaiting ("SAVING AS", to.getFileName(), L"copying " + from.getFileName() + L"'s audio and plugin states \x00b7 the original stays as it was saved");
+
+    // What's credited so far goes into the history now, so the copy has all of it. The credits
+    // look away while the name changes: that's not an edit.
+    credits.flush (Credits::human());
+    credits.watch ({}, {}, nullptr);
+
+    auto failWith = [&] (const juce::String& why)
+    {
+        to.deleteRecursively();
+        credits.watch (session->tree(), session->folder(), session->undo());
+        doneWaiting();
+        return Result::fail (why);
+    };
+
+    if (! to.createDirectory())
+        return failWith ("couldn't make " + to.getFullPathName());
+
+    // Everything the session's folder holds (audio, plugin states, samples, credits, history),
+    // but not what's this folder's own: its lock, unsaved changes, backups and bounces.
+    const auto bounces = from.getChildFile (session->tree()[ids::bounceFolder].toString());
+
+    for (const auto& f : from.findChildFiles (juce::File::findFilesAndDirectories, false))
+    {
+        const auto n = f.getFileName();
+
+        if (n == ".taw-lock" || n == "unsaved" || n == "backups" || n == "bounces" || f == bounces || n == "session.json"
+            || n.startsWith ("session.json.damaged-") || n == "recording.json")
+            continue;
+
+        if (! (f.isDirectory() ? f.copyDirectoryTo (to.getChildFile (n)) : f.copyFileTo (to.getChildFile (n))))
+            return failWith ("couldn't copy " + f.getFullPathName());
+    }
+
+    // Plugin states written while editing (a plugin removed, its window closed), over the saved ones.
+    if (const auto work = session->workFolder(); interactive && work.isDirectory())
+        for (const auto& f : work.findChildFiles (juce::File::findFiles, true))
+            if (f.getParentDirectory() != work)
+            {
+                const auto target = to.getChildFile (f.getRelativePathFrom (work));
+                target.getParentDirectory().createDirectory();
+
+                if (! f.copyFileTo (target))
+                    return failWith ("couldn't copy " + f.getFullPathName());
+            }
+
+    // The plugins as they are now.
+    std::vector<std::pair<size_t, juce::MemoryBlock>> states;
+
+    for (size_t i = 0; i < hosted.size(); ++i)
+    {
+        const auto path = hosted[i].node[ids::pluginState].toString();
+
+        if (hosted[i].slot == nullptr || path.isEmpty())
+            continue;
+
+        auto state = hosted[i].slot->getState();
+        const auto file = to.getChildFile (path);
+        file.getParentDirectory().createDirectory();
+
+        if (! file.replaceWithData (state.getData(), state.getSize()))
+            return failWith ("couldn't write " + file.getFullPathName());
+
+        states.emplace_back (i, std::move (state));
+    }
+
+    // The session moves: its name is its folder's, its lock is there now.
+    const auto oldName = session->tree()[ids::name];
+    auto rename = [&] (const juce::var& n)
+    {
+        session->tree().removeListener (this);
+        session->tree().setProperty (ids::name, n, nullptr);
+        session->tree().addListener (this);
+    };
+
+    rename (to.getFileName());
+    juce::String error;
+
+    if (! session->moveTo (to, error))
+    {
+        rename (oldName);
+        return failWith (error);
+    }
+
+    if (! session->save())
+    {
+        session->moveTo (from, error);
+        rename (oldName);
+        return failWith ("couldn't write " + to.getChildFile ("session.json").getFullPathName());
+    }
+
+    // The original as it was last saved: the edits it was holding are the copy's now.
+    from.getChildFile ("unsaved").deleteRecursively();
+
+    for (auto& [i, state] : states)
+    {
+        hosted[i].savedState = std::move (state);
+        hosted[i].touched = false;
+    }
+
+    credits.watch (session->tree(), to, session->undo());
+    credits.note (Credits::human(), "saved as " + to.getFileName() + " (from " + from.getFullPathName() + ")");
+    unsaved = false;
+    savedThisVisit = true; // closing bounces last-saved, into the new folder
+
+    if (! background)
+    {
+        rememberSession (to);
+        safety::markRunning (to);
+#if TAW_HUB
+        hub::setClientName (session->name(), to.getFullPathName());
+#endif
+    }
+
+    doneWaiting();
+    return Result::good ("saved as " + to.getFullPathName() + L" \x00b7 working in it now \x00b7 " + from.getFileName() + " stays as it was last saved");
 }
 
 Result App::closeSession()
@@ -616,29 +801,10 @@ int App::run()
     while (! quitRequested && ! safety::closeRequested())
     {
         safety::doing ("the keys");
-        const auto keys = console.poll();
-        int chars = 0;
-
-        for (const auto& k : keys)
-            chars += (k.code == Key::Char && ! k.ctrl && ! k.alt) ? 1 : 0;
-
-        // A drop (or paste) arrives as a burst of typed characters, faster than anyone types.
-        // Collect the burst instead of running it as keys (it must never fire hotkeys), and act
-        // on it once it has finished arriving.
-        if (dropPending && keys.empty())
-            finishDrop();
-        else if (mode == Mode::Main && ! liveKeys.on() && (dropPending || chars >= 4)) // a chord in keys mode isn't a drop
         {
-            for (const auto& k : keys)
-                if (k.code == Key::Char)
-                    dropBuffer += juce::String::charToString ((juce::juce_wchar) k.ch);
-
-            dropPending = true;
-        }
-        else
-        {
-            for (const auto& k : keys)
-                handleKey (k);
+            const auto polledAt = juce::Time::getMillisecondCounterHiRes();
+            const auto keys = console.poll();
+            takeKeys (keys, polledAt - std::exchange (lastPollAt, polledAt));
         }
 
         // Keys the MIDI editor passed on (space, ctrl+z, ...).
@@ -712,6 +878,7 @@ int App::run()
         safety::doing ("video, keycast, cam, the hub, meters");
 
         syncVideo();
+        watchVideo();
         syncKeycast();
         syncCam();
         credits.tick();
@@ -2203,6 +2370,8 @@ std::unique_ptr<Graph> App::buildGraph (bool offline)
 
     const auto& s = session->tree();
     g->mixGain = juce::Decibels::decibelsToGain ((float) (double) s[ids::mixDb], -96.0f);
+    // Mix mute is for your ears: a bounce plays the mix as it is, muted or not.
+    g->mixMuted = ! offline && (bool) s[ids::mixMute];
     g->mixCurve = automationCurve (s, "vol");
     g->bpm = session->bpm();
     g->timeSigNum = session->beatsPerBar();
@@ -2555,9 +2724,6 @@ juce::String App::giveSample (juce::ValueTree track, const juce::String& file, c
     return note;
 }
 
-// Files dropped on the console arrive as text: one or more (quoted) absolute paths. If that's
-// all the burst was, import them straight away; otherwise it was an ordinary paste and goes
-// onto the command line as typed text.
 void App::pasteFromKey()
 {
     const auto targets = defaultTargets();
@@ -2565,32 +2731,259 @@ void App::pasteFromKey()
     say (paste (targets.empty() ? -1 : targets.front()));
 }
 
-void App::finishDrop()
-{
-    dropPending = false;
-    const auto text = dropBuffer;
-    dropBuffer.clear();
+//==============================================================================
+// Pasting text. A terminal pastes by typing the text: a burst of characters, faster than anyone
+// types, collected here instead of run as keys (it must never fire hotkeys) and put on the line
+// once it has finished arriving. Where the terminal sends ctrl+v as a key instead (conhost, or
+// Windows Terminal with its binding off), taw reads the system clipboard itself.
 
-    // The terminal turned Ctrl+V into the marker Ctrl+C left on the clipboard.
-    if (text.trim() == pasteMarker)
+void App::takeKeys (const std::vector<Key>& keys, double msSinceLastPoll)
+{
+    if (dropPending && keys.empty())
+    {
+        finishDrop();
+        return;
+    }
+
+    if (dropPending || (takesPastes() && looksPasted (keys, msSinceLastPoll)))
+    {
+        // Its line breaks arrive as Enter: kept as text (cleanPaste makes them spaces), never run.
+        for (const auto& k : keys)
+            if (k.code == Key::Char && ! k.ctrl && ! k.alt)
+                dropBuffer += juce::String::charToString ((juce::juce_wchar) k.ch);
+            else if (k.code == Key::Enter)
+                dropBuffer += "\n";
+            else if (k.code == Key::Tab)
+                dropBuffer += "\t";
+
+        dropPending = true;
+        lastInputAt = juce::Time::getMillisecondCounterHiRes(); // the user's at it
+        return;
+    }
+
+    for (const auto& k : keys)
+        handleKey (k);
+}
+
+bool App::looksPasted (const std::vector<Key>& keys, double msSinceLastPoll)
+{
+    int chars = 0;
+    bool fresh = false, different = false;
+    wchar_t first = 0;
+
+    for (const auto& k : keys)
+    {
+        if (k.code == Key::Char && ! k.ctrl && ! k.alt && k.ch >= 32)
+        {
+            fresh = fresh || ! k.repeat;
+            different = different || (first != 0 && k.ch != first);
+            first = first == 0 ? k.ch : first;
+            ++chars;
+        }
+        else if ((k.code == Key::Enter || k.code == Key::Tab) && ! k.ctrl && ! k.alt)
+            continue; // a pasted line break or tab
+        else if (k.code != Key::Mouse) // (a drop can bring the mouse's last move along)
+            return false; // arrows, ctrl keys: someone typing during a slow frame
+    }
+
+    // A key held down (Windows marks its repeats; one character over and over anywhere).
+    if (! fresh || ! different)
+        return false;
+
+    return chars >= 4 || (chars >= 2 && msSinceLastPoll <= quickPollMs);
+}
+
+juce::String App::cleanPaste (const juce::String& raw)
+{
+    auto text = raw.replace ("\r\n", "\n").trimCharactersAtStart ("\r\n").trimCharactersAtEnd ("\r\n");
+    juce::String out;
+    out.preallocateBytes ((size_t) text.getNumBytesAsUTF8());
+
+    for (auto p = text.getCharPointer(); ! p.isEmpty();)
+    {
+        const auto c = p.getAndAdvance();
+
+        if (c == '\n' || c == '\r' || c == '\t')
+            out << ' ';
+        else if (c >= 32 && c != 0x7f)
+            out << juce::String::charToString (c);
+    }
+
+    return out;
+}
+
+bool App::ctrlVPastesClip (const juce::String& systemText, bool haveClip, bool lineEmpty)
+{
+    if (systemText.trim() == pasteMarker || cleanPaste (systemText).trim().isEmpty())
+        return true;
+
+    return haveClip && lineEmpty;
+}
+
+bool App::takesPastes() const
+{
+    if (opening != nullptr || closing != nullptr || closePrompt.has_value() || sessionAsk.has_value() || tempoAsk.has_value())
+        return false; // keys answer these (or wait)
+
+    switch (mode)
+    {
+        case Mode::Main:           return ! liveKeys.on(); // a chord in keys mode isn't a paste
+        case Mode::TemplatePicker: return true;
+        case Mode::Hub:            return ! hubPicker.open;
+        case Mode::DevicePicker:   return false;
+    }
+
+    return false;
+}
+
+bool App::typingALine() const
+{
+    return commandLine.isNotEmpty() || namingMarker.isValid() || pluginPickerVisible || busPickerVisible || autoPanelVisible;
+}
+
+bool App::isPasteKey (const Key& k, bool& textOnly)
+{
+    textOnly = false;
+
+    if (k.code == Key::Insert && k.shift && ! k.ctrl && ! k.alt)
+    {
+        textOnly = true;
+        return true;
+    }
+
+    if (k.code == Key::Char && k.ctrl && ! k.alt && (k.ch == 'v' || k.ch == 'V'))
+    {
+        textOnly = k.shift;
+        return true;
+    }
+
+    return false;
+}
+
+void App::insertText (const juce::String& raw)
+{
+    const auto text = cleanPaste (raw);
+
+    if (text.isEmpty())
+        return;
+
+    // Each character as typed, into a picker's filter (typing there only filters).
+    auto typeInto = [&text] (auto&& handler)
+    {
+        for (auto p = text.getCharPointer(); ! p.isEmpty();)
+        {
+            Key k;
+            k.code = Key::Char;
+            k.ch = (wchar_t) p.getAndAdvance();
+            handler (k);
+        }
+    };
+
+    // Onto the end of a line. A path onto a typed command ("video", "index"): a space between them.
+    auto appendTo = [&text] (juce::String& line)
+    {
+        const auto first = splitPaths (text)[0];
+        const bool path = first.isNotEmpty() && juce::File::isAbsolutePath (first.unquoted());
+
+        if (path && line.isNotEmpty() && ! line.endsWithChar (' ') && ! text.startsWithChar (' '))
+            line << ' ';
+
+        line << text;
+    };
+
+    switch (mode)
+    {
+        case Mode::Main:
+            if (pluginPickerVisible)
+                typeInto ([this] (const Key& k) { handlePluginPickerKey (k); });
+            else if (busPickerVisible)
+                typeInto ([this] (const Key& k) { handleBusPickerKey (k); });
+            else if (autoPanelVisible)
+                typeInto ([this] (const Key& k) { handleAutoPanelKey (k); });
+            else
+                appendTo (commandLine);
+            return;
+
+        case Mode::TemplatePicker:
+            if (helpVisible)
+                return;
+
+            if (editingFolder)
+            {
+                folderEdit = (std::exchange (folderEditFresh, false) ? juce::String() : folderEdit) + text;
+            }
+            else if (screenCommandOpen)
+            {
+                appendTo (screenCommand);
+            }
+            else if (text.startsWithChar (':'))
+            {
+                screenCommandOpen = true; // as typing ":" does
+                screenCommand = text.substring (1);
+            }
+            else
+            {
+                typeIntoName (text);
+            }
+            return;
+
+        case Mode::Hub:
+            if (! hubPicker.open)
+                appendTo (hubLine);
+            return;
+
+        case Mode::DevicePicker:
+            return;
+    }
+}
+
+// ctrl+v, ctrl+shift+v, shift+insert as keys (a terminal that pastes sends the text instead).
+void App::pasteKey (bool textOnly)
+{
+    const auto text = readClipboard != nullptr ? readClipboard() : juce::String();
+
+    if (mode == Mode::Main && ! textOnly && ctrlVPastesClip (text, ! clipboard.lanes.empty(), ! typingALine()))
     {
         pasteFromKey();
         return;
     }
 
-    // "index" (or "index remove") typed, then a folder dropped: indexed (or taken out) at once,
-    // as a drop alone imports. "video", then a file: that's the picture.
-    if (const auto line = commandLine.trim();
-        line.equalsIgnoreCase ("index") || line.equalsIgnoreCase ("index remove") || line.equalsIgnoreCase ("video"))
+    if (text.trim() == pasteMarker)
     {
-        commandLine.clear();
-        say (execute (line + " " + text.trim()));
+        say (Result::fail (L"the clipboard holds a taw clip \x00b7 ctrl+v pastes it"));
         return;
     }
 
-    if (session != nullptr)
+    if (cleanPaste (text).trim().isEmpty())
     {
-        const auto paths = splitPaths (text);
+        say (Result::fail ("no text on the clipboard"));
+        return;
+    }
+
+    insertText (text);
+}
+
+// The burst has finished arriving. Ctrl+C's marker: the terminal's paste of taw's clip. Files
+// dropped on the console arrive as text too, one or more (quoted) absolute paths: with nothing
+// typed, that's a drop and they import straight away. Anything else is text for the line.
+void App::finishDrop()
+{
+    dropPending = false;
+    const auto text = std::exchange (dropBuffer, juce::String());
+
+    if (text.trim() == pasteMarker)
+    {
+        if (mode == Mode::Main)
+            pasteFromKey();
+
+        return;
+    }
+
+    const auto clean = cleanPaste (text);
+
+    if (mode == Mode::Main && session != nullptr && ! typingALine())
+    {
+        const auto paths = splitPaths (clean);
         juce::StringArray resolved;
 
         for (const auto& p : paths)
@@ -2605,7 +2998,7 @@ void App::finishDrop()
         }
     }
 
-    commandLine += text;
+    insertText (clean);
 }
 
 //==============================================================================
@@ -2809,7 +3202,9 @@ void App::syncVideo()
         if (videoFailed == want.getFullPathName())
             return;
 
-        auto player = std::make_unique<VideoPlayer> ([this] { return videoSeconds(); });
+        // Another file in a window that's open (a new version, undo): the same window, where it is.
+        const bool reuse = video != nullptr;
+        auto player = reuse ? std::move (video) : std::make_unique<VideoPlayer> ([this] { return videoSeconds(); });
         juce::String error;
 
         if (! player->open (want, error))
@@ -2820,7 +3215,9 @@ void App::syncVideo()
             return;
         }
 
-        player->restoreWindowState (s[ids::videoWindow].toString());
+        if (! reuse)
+            player->restoreWindowState (s[ids::videoWindow].toString());
+
         video = std::move (player);
         videoFailed.clear();
     }
@@ -2933,7 +3330,181 @@ juce::String App::videoStartText() const
     return formatTime (start) + " (bar " + formatBars (start) + ")";
 }
 
+static juce::String videoSecondsText (const VideoInfo& info)
+{
+    return juce::String (info.duration, 1) + " s";
+}
+
+// "video refresh", or a change on disk that has settled: the same file opened again, in the same
+// window, with the same start and offset; the clock puts it where the playhead is. It's opened
+// on the side first, so a file that won't open (still being written) leaves the picture alone.
+Result App::reloadVideo (bool automatic)
+{
+    const auto file = videoFile();
+
+    if (file == juce::File())
+        return Result::fail (L"no video \x00b7 video <file> adds one (mp4)");
+
+    if (! file.existsAsFile())
+        return Result::fail ("the video's file is missing: " + file.getFullPathName());
+
+    VideoDecoder probe;
+    juce::String error;
+
+    if (! probe.open (file, error))
+        return Result::fail ("can't reload the video (" + error + L")"
+                             + (automatic ? juce::String() : juce::String (L" \x00b7 still being written? video refresh again when it's done")));
+
+    videoWatch.path = file.getFullPathName();
+    videoWatch.file.reset (FileSettle::stampOf (file));
+    videoWatch.toldWaiting = false;
+    videoFailed.clear(); // one that wouldn't open is tried again
+
+    if (video != nullptr && video->file() == file && ! video->open (file, error))
+    {
+        video.reset();
+        videoFailed = file.getFullPathName();
+        return Result::fail (error);
+    }
+
+    // No player yet (it wouldn't open before): syncVideo opens it this frame.
+    return Result::good ("video reloaded: " + file.getFileName() + " (" + videoSecondsText (probe.info()) + ")");
+}
+
+// "video latest", or follow: the session's video is another file now, start and offset kept.
+// to by value: it may be videoWatch.newer, which is cleared here.
+Result App::switchVideo (juce::File to, bool automatic)
+{
+    VideoDecoder probe;
+    juce::String error;
+
+    if (! probe.open (to, error))
+        return Result::fail ("not ready yet (" + error + ")");
+
+    if (automatic)
+        beginEdit ("video follow"); // typed, it's the command line's own step
+
+    const auto path = to.isAChildOf (session->folder()) ? to.getRelativePathFrom (session->folder()) : to.getFullPathName();
+    session->tree().setProperty (ids::videoFile, path, um());
+    videoFailed.clear();
+    videoWatch.path = to.getFullPathName();
+    videoWatch.file.reset (FileSettle::stampOf (to));
+    videoWatch.newer = juce::File();
+    videoWatch.toldWaiting = false;
+
+    if (automatic)
+        videoWatch.followedTo = to.getFullPathName();
+
+    return Result::good (L"video \x2192 " + to.getFileName() + " (" + videoSecondsText (probe.info()) + L") \x00b7 undo goes back"
+                         + (automatic ? juce::String (L" \x00b7 video follow off stops this") : juce::String()));
+}
+
+// Every frame, cheaply: the file's size and time twice a second, its folder every two seconds
+// (follow). A render is written a bit at a time and may be locked meanwhile, so a change counts
+// once the file has held still for 1.5 s and opens. Never while taw plays or records: it waits
+// for the stop (the audio is never touched either way; this keeps the screen smooth).
+void App::watchVideo (juce::int64 nowMs)
+{
+    if (session == nullptr || opening != nullptr || closing != nullptr)
+        return;
+
+    if (nowMs < 0)
+        nowMs = (juce::int64) juce::Time::getMillisecondCounterHiRes();
+
+    auto& w = videoWatch;
+
+    if (nowMs < w.nextCheck)
+        return;
+
+    w.nextCheck = nowMs + 500;
+    const auto file = videoFile();
+
+    if (file == juce::File())
+    {
+        w.path.clear();
+        w.newer = juce::File();
+        return;
+    }
+
+    // Another file (added, undo, a session opened): as it is now is what's loaded.
+    if (w.path != file.getFullPathName())
+    {
+        w.path = file.getFullPathName();
+        w.file.reset (FileSettle::stampOf (file));
+        w.newer = juce::File();
+        w.toldWaiting = false;
+        return;
+    }
+
+    const bool busy = engine.isRolling() || recording;
+
+    auto waitForStop = [&] (const juce::String& what)
+    {
+        if (! w.toldWaiting)
+            say (Result::good (what + " when taw stops"));
+
+        w.toldWaiting = true;
+    };
+
+    // Given up on after 20 s held still and not opening (a broken file): until it changes again.
+    auto failed = [&] (FileSettle& f, const Result& r)
+    {
+        if (nowMs - f.since > 20000)
+        {
+            f.accept();
+            say (r);
+        }
+        else
+            w.nextCheck = nowMs + 2000; // still being written: try again in a moment
+    };
+
+    // The file itself, rendered again.
+    if (w.file.settled (FileSettle::stampOf (file), nowMs))
+    {
+        if (busy)
+            waitForStop ("the video changed on disk: it reloads");
+        else if (auto r = reloadVideo (true); r.ok)
+            say (r);
+        else
+            failed (w.file, r);
+
+        return;
+    }
+
+    if (! (bool) session->tree()[ids::videoFollow])
+    {
+        w.newer = juce::File();
+        return;
+    }
+
+    // Follow: a higher version beside it.
+    if (nowMs >= w.nextScan)
+    {
+        w.nextScan = nowMs + 2000;
+        const auto latest = latestVideoVersion (file);
+
+        if (latest == file || latest.getFullPathName() == w.followedTo)
+            w.newer = juce::File();
+        else if (latest != w.newer)
+        {
+            w.newer = latest;
+            w.newerFile.reset ({}); // whatever's there is a change, to settle
+        }
+    }
+
+    if (w.newer != juce::File() && w.newerFile.settled (FileSettle::stampOf (w.newer), nowMs))
+    {
+        if (busy)
+            waitForStop (w.newer.getFileName() + " is rendered: video follow switches to it");
+        else if (auto r = switchVideo (w.newer, true); r.ok)
+            say (r);
+        else
+            failed (w.newerFile, Result::fail (w.newer.getFileName() + ": " + r.message));
+    }
+}
+
 // video <file> | video (show/hide) | video at <position> | video offset <frames> | video remove
+// | video refresh (r) | video latest | video follow [on|off]
 Result App::videoCommand (const juce::StringArray& args, const juce::String& rest)
 {
     auto s = session->tree();
@@ -2949,6 +3520,56 @@ Result App::videoCommand (const juce::StringArray& args, const juce::String& res
         s.setProperty (ids::videoShown, show, nullptr); // a window, not an edit
         videoClosed = false;
         return Result::good (show ? juce::String ("video shown") : juce::String (L"video hidden \x00b7 video shows it"));
+    }
+
+    // The file rendered again: "video refresh" opens it again; "video latest" takes its newest
+    // version (name_v003.mp4); "video follow" does that by itself when one's rendered.
+    if (args.size() == 1 && (first == "refresh" || first == "r" || first == "reload"))
+        return reloadVideo();
+
+    if (args.size() == 1 && first == "latest")
+    {
+        if (! have)
+            return Result::fail (L"no video \x00b7 video <file> adds one (mp4)");
+
+        const auto file = videoFile();
+
+        if (videoVersion (file.getFileName()).number < 0)
+            return Result::fail (file.getFileName() + L" has no version number \x00b7 video latest needs one, like name_v001.mp4");
+
+        const auto latest = latestVideoVersion (file);
+
+        if (latest == file && ! file.existsAsFile())
+            return Result::fail ("the video's file is missing, and no other version is there: " + file.getFullPathName());
+
+        if (latest == file)
+            return Result::good (file.getFileName() + L" is the latest version \x00b7 video refresh reloads it");
+
+        return switchVideo (latest);
+    }
+
+    if (first == "follow" && args.size() <= 2)
+    {
+        const auto a = args[1].toLowerCase();
+
+        if (a.isNotEmpty() && a != "on" && a != "off")
+            return Result::fail (L"video follow on \x00b7 video follow off");
+
+        const bool on = a.isEmpty() ? ! (bool) s[ids::videoFollow] : a == "on";
+        s.setProperty (ids::videoFollow, on, um());
+        videoWatch.followedTo.clear();
+        videoWatch.newer = juce::File();
+        videoWatch.nextScan = 0;
+
+        if (! on)
+            return Result::good (L"video follow off \x00b7 video latest switches by hand");
+
+        auto said = juce::String (L"video follow on \x00b7 a newer version (name_v002.mp4) is switched to once it's rendered");
+
+        if (have && videoVersion (videoFile().getFileName()).number < 0)
+            said << L" \x00b7 " << videoFile().getFileName() << " has no version number to follow";
+
+        return Result::good (said);
     }
 
     if (first == "remove" || first == "rm")
@@ -3536,6 +4157,7 @@ void App::loadSettings()
 
     dateSessionNames = (bool) json.getProperty ("dateNames", true);
     agentsOn = (bool) json.getProperty ("agents", true);
+    editorFollow = (bool) json.getProperty ("editorFollow", true);
 
     if (const auto folder = json["sessionsFolder"].toString(); folder.isNotEmpty())
         sessionsFolder = juce::File (folder);
@@ -3583,6 +4205,7 @@ void App::saveSettings() const
     o->setProperty ("auditionDb", auditionDb);
     o->setProperty ("dateNames", dateSessionNames);
     o->setProperty ("agents", agentsOn);
+    o->setProperty ("editorFollow", editorFollow);
     o->setProperty ("sessionsFolder", sessionsFolder != juce::File() ? sessionsFolder.getFullPathName() : juce::String()); // empty: where taw starts
     o->setProperty ("newRate", newRate);
     o->setProperty ("browserHover", browserHover);
@@ -4034,6 +4657,14 @@ void App::dispatchKey (const Key& k)
         return;
     }
 
+    // ctrl+v (taw's clip, or the clipboard's text), ctrl+shift+v and shift+insert (always text),
+    // wherever a line takes typing.
+    if (bool textOnly = false; isPasteKey (k, textOnly) && mode != Mode::DevicePicker)
+    {
+        pasteKey (textOnly);
+        return;
+    }
+
     switch (mode)
     {
         case Mode::Main:           handleMainKey (k); break;
@@ -4155,10 +4786,18 @@ void App::handleMouse (const Key& k)
             if (! engine.isRolling())
                 setCursor (timeAnchor);
 
-            // A hit clip has no editor: selected, for ctrl+c / ctrl+x / ctrl+d.
-            say (clip.hasType (ids::HITCLIP) ? Result::good ("selected the clip " + formatBars (timeAnchor) + L" \x2192 " + formatBars (timeHead)
-                                                             + L" \x00b7 ctrl+c copies, ctrl+x cuts, ctrl+d repeats it")
-                                             : openMidiEditor (clip));
+            // A hit clip: selected (for ctrl+c / ctrl+x / ctrl+d), and its track in the hit editor.
+            say (clip.hasType (ids::HITCLIP) ? openHitEditor (track) : openMidiEditor (clip));
+            return;
+        }
+
+        // A kit's lane (every pad's hits, drawn together), or a sample track with nothing there
+        // yet: the hit editor, to draw into.
+        if (const auto node = session->track (track); Session::isKit (node) || Session::isSampleTrack (node))
+        {
+            focusTrack (track);
+            moveTo (juce::jmax<juce::int64> (0, map.positionAt (k.x)));
+            say (openHitEditor (track));
             return;
         }
 
@@ -4291,6 +4930,9 @@ Result App::openMidiEditor (const juce::ValueTree& clip)
     if (autoEditor != nullptr)
         autoEditor->close();
 
+    if (hitEditor != nullptr)
+        hitEditor->close();
+
     midiEditor->open (clip);
     return Result::good (L"MIDI editor \x00b7 esc hands the keys back \x00b7 shift+E closes it");
 }
@@ -4311,6 +4953,9 @@ Result App::openAudioEditor (const juce::ValueTree& clip)
 
     if (autoEditor != nullptr)
         autoEditor->close();
+
+    if (hitEditor != nullptr)
+        hitEditor->close();
 
     audioEditor->open (clip);
     return Result::good (L"audio editor \x00b7 drag to select (taw's keys act on it) \x00b7 esc hands the keys back \x00b7 shift+E closes it");
@@ -4335,14 +4980,53 @@ Result App::openAutoEditor (int track, const juce::String& param)
     if (audioEditor != nullptr)
         audioEditor->close();
 
+    if (hitEditor != nullptr)
+        hitEditor->close();
+
     autoEditor->open (owner, param);
     return Result::good (automationName (owner, param) + L" in the automation editor \x00b7 double-click makes a point \x00b7 esc hands the keys back \x00b7 shift+E closes it");
+}
+
+// A sample track's hits, or a kit's: a row for every pad.
+Result App::openHitEditor (int track)
+{
+    if (! console.isOpen())
+        return Result::fail ("the hit editor needs the screen");
+
+    if (session == nullptr || track < 0 || track >= session->numTracks())
+        return Result::fail ("that isn't a sample track or a kit");
+
+    const auto node = session->track (track);
+    const bool kit = Session::isKit (node);
+
+    if (! kit && ! Session::isSampleTrack (node))
+        return Result::fail ("that isn't a sample track or a kit");
+
+    if (hitEditor == nullptr)
+        hitEditor = std::make_unique<HitEditor> (*this);
+
+    if (midiEditor != nullptr)
+        midiEditor->close(); // one editor at a time
+
+    if (audioEditor != nullptr)
+        audioEditor->close();
+
+    if (autoEditor != nullptr)
+        autoEditor->close();
+
+    hitEditor->open (node);
+    return Result::good ((kit ? "kit " : "track ") + trackLabel (track) + " " + node[ids::name].toString()
+                         + (kit ? L" in the hit editor: every pad's hits" : L" in the hit editor")
+                         + L" \x00b7 double-click makes a hit \x00b7 esc hands the keys back \x00b7 shift+E closes it");
 }
 
 void* App::editorWindow() const
 {
     if (autoEditor != nullptr && autoEditor->isOpen())
         return autoEditor->nativeHandle();
+
+    if (hitEditor != nullptr && hitEditor->isOpen())
+        return hitEditor->nativeHandle();
 
     if (midiEditor != nullptr && midiEditor->isOpen())
         return midiEditor->nativeHandle();
@@ -4351,7 +5035,8 @@ void* App::editorWindow() const
 }
 
 // Shift+E / "edit": the editor for the focused track (open: closes it), on its clip at the
-// cursor or else the nearest one. MIDI clips on instrument tracks, audio clips on audio tracks.
+// cursor or else the nearest one. MIDI clips on instrument tracks, audio clips on audio tracks,
+// the hits of a sample track or a kit (all of them: the hit editor isn't one clip's).
 Result App::toggleEditor()
 {
     if (midiEditor != nullptr && midiEditor->isOpen())
@@ -4370,6 +5055,12 @@ Result App::toggleEditor()
     {
         autoEditor->close();
         return Result::good ("automation editor closed");
+    }
+
+    if (hitEditor != nullptr && hitEditor->isOpen())
+    {
+        hitEditor->close();
+        return Result::good ("hit editor closed");
     }
 
     // On an automation lane (a track's, or the mix's): that lane's editor.
@@ -4420,8 +5111,11 @@ Result App::toggleEditor()
         return clip.isValid() ? openAudioEditor (clip) : Result::fail (label + L" has no clips \x2014 record or import one");
     }
 
-    return Result::fail (label + (Session::isSampleTrack (track) ? L" is a sample track \x2014 its hits are edited on the timeline (pat, alt+/; sel clip selects a clip)"
-                                                                 : L" is a bus \x2014 it has no clips"));
+    // A sample track's hits; on a kit, every pad's.
+    if (Session::isSampleTrack (track) || Session::isKit (track))
+        return openHitEditor (focused);
+
+    return Result::fail (label + L" is a bus \x2014 it has no clips");
 }
 
 // "edit new": an empty MIDI clip on the focused instrument track to draw into: over the time
@@ -4806,6 +5500,12 @@ void App::handleMainKey (const Key& k)
     {
         if (k.ch == 'q')
             quit(); // saves first, like exit
+        else if (k.ch == 's' && k.shift && session != nullptr)
+        {
+            // Save as: the command on the line with this session's name, to make it the new one.
+            commandLine = "save as " + session->name();
+            say (Result::good (L"save as: type the new name \x00b7 enter saves a copy and works in it \x00b7 esc leaves it"));
+        }
         else if (k.ch == 's' && session != nullptr)
             say (execute ("save"));
         else if (k.ch == 'w' && session != nullptr)
@@ -4833,8 +5533,7 @@ void App::handleMainKey (const Key& k)
             beginEdit ("cut");
             say (cutSelection (defaultTargets()));
         }
-        else if (k.ch == 'v')
-            pasteFromKey();
+        // (ctrl+v: dispatchKey, pasteKey)
         else if (k.ch == 'd')
         {
             beginEdit ("duplicate");

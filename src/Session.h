@@ -28,6 +28,11 @@ public:
 
     bool save() const;
 
+    // Save as: the session lives in newDir from now on (its lock taken there, the old folder's
+    // let go). Nothing is written or copied: App::saveSessionAs does that. False (and why) if
+    // newDir is locked by another taw.
+    bool moveTo (const juce::File& newDir, juce::String& error);
+
     // Edits wait in unsaved\ (the session as it is, and plugin states) until a save, so
     // session.json and its date only change when you save. Left there by a crash (or the window
     // closed with changes), the next open picks them up.

@@ -41,6 +41,7 @@ TAW_ID (clickDb)
 TAW_ID (countIn)     // clicks before recording starts (0 = none)
 TAW_ID (countInWhen) // "rec" (starting a recording) | "always" (plain playback too)
 TAW_ID (mixDb)
+TAW_ID (mixMute) // bool: the mix is silent in your ears (bounces ignore it); not automatable
 TAW_ID (loop) // bool
 TAW_ID (loopStart)
 TAW_ID (loopEnd)
@@ -52,6 +53,7 @@ TAW_ID (videoStart)   // ...where its first frame is on the timeline, samples (n
 TAW_ID (videoOffset)  // ...frames it's shown late (negative: early), for a screen that lags
 TAW_ID (videoShown)   // ...its window is open
 TAW_ID (videoWindow)  // ...where the window was (JUCE's window state string)
+TAW_ID (videoFollow)  // ...switch to a newer version of it (name_v002.mp4) when one is rendered
 
 TAW_ID (kind)         // TRACK: "audio" (default) | "sample" | "instrument" | "bus". Never "type": that key is the node type in JSON.
 TAW_ID (busId)        // bus track: what outputs and sends call it (stays put when tracks move or get renamed)

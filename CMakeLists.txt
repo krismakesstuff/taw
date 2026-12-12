@@ -59,6 +59,7 @@ target_sources(taw PRIVATE
     src/Credits.cpp
     src/AudioEditor.cpp
     src/AutoEditor.cpp
+    src/HitEditor.cpp
     src/AudioEngine.cpp
     src/Bounce.cpp
     src/Browser.cpp

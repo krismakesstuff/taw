@@ -25,6 +25,7 @@ struct Key
         PageDown,
         Delete,
         F1,
+        Insert, // shift+insert pastes text (App::pasteKey)
         Mouse // a button pressed in the terminal
     };
 
@@ -81,6 +82,10 @@ public:
 
     // Puts text on the system clipboard.
     static void setClipboardText (const char* text);
+    // The system clipboard's text, UTF-8; empty if it holds none (or, on Linux, no clipboard
+    // tool is installed: wl-paste, xclip or xsel). For ctrl+v when the terminal sends it as a
+    // key rather than pasting.
+    static std::string getClipboardText();
     int height() const;
     void write (const std::wstring&);
 

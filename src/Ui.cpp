@@ -267,6 +267,7 @@ void Ui::render (App& app)
     const auto h = app.console.height();
 
     colour::apply (app.theme);
+    noiseScale = app.noiseMeters;
 
     if (w != canvas.width() || h != canvas.height() || app.theme != themeDrawn)
     {
@@ -819,6 +820,13 @@ void Ui::drawTransport (App& app)
         add (" LOW LAT ", 16, colour::meterYellow, true);
     }
 
+    // Noise mode changes what the meters mean (full is -40 dB), so it's shown while it's on.
+    if (app.noiseMeters)
+    {
+        gap();
+        add (" NOISE METERS ", 16, colour::meterYellow, true);
+    }
+
     if ((bool) s->tree()[ids::loop])
     {
         gap();
@@ -864,15 +872,21 @@ void Ui::drawMeter (int x, int y, int width, float level, int bg)
     // Half-cell resolution: Consolas (cmd's default font) has the half and full blocks but
     // not the finer eighth blocks.
     static const wchar_t halves[] = L" \x258c\x2588";
-    constexpr float floorDb = -60.0f;
 
-    const auto fraction = juce::jlimit (0.0f, 1.0f, (toDb (level) - floorDb) / -floorDb);
+    // Noise mode ("noise"): the bar covers -120 to -40 dB, so hiss and hum that the usual scale
+    // (-60 to 0) leaves dark show up; anything louder just fills it. Its colours move down with
+    // it: green is a quiet floor, yellow from -80, red from -60 (noise you can hear).
+    const float floorDb = noiseScale ? -120.0f : -60.0f, topDb = noiseScale ? -40.0f : 0.0f;
+    const float yellowDb = noiseScale ? -80.0f : -18.0f, redDb = noiseScale ? -60.0f : -6.0f;
+    const float db = juce::Decibels::gainToDecibels (level, -160.0f);
+
+    const auto fraction = juce::jlimit (0.0f, 1.0f, (db - floorDb) / (topDb - floorDb));
     const auto filled = fraction * (float) width * 2.0f;
 
     for (int i = 0; i < width; ++i)
     {
-        const auto cellDb = floorDb + (float) (i + 1) / (float) width * -floorDb;
-        const int fg = cellDb > -6.0f ? colour::meterRed : (cellDb > -18.0f ? colour::meterYellow : colour::meterGreen);
+        const auto cellDb = floorDb + (float) (i + 1) / (float) width * (topDb - floorDb);
+        const int fg = cellDb > redDb ? colour::meterRed : (cellDb > yellowDb ? colour::meterYellow : colour::meterGreen);
         const auto halvesHere = juce::jlimit (0, 2, (int) (filled - (float) i * 2.0f));
         canvas.put (x + i, y, halves[halvesHere], fg, bg);
     }
@@ -883,6 +897,16 @@ void Ui::drawDb (int x, int y, float hold, bool clipped, int bg)
     if (clipped)
     {
         canvas.text (x, y, " CLIP", 231, colour::meterRed, true);
+        return;
+    }
+
+    // Noise mode reads on down to -150 dB (whole dB below -100, to fit the column) and is
+    // bright from -80 up, so the noisy tracks stand out from the quiet ones.
+    if (noiseScale)
+    {
+        const auto low = juce::Decibels::gainToDecibels (hold, -160.0f);
+        const auto text = low <= -150.0f ? juce::String (" -inf") : juce::String (low, low <= -99.95f ? 0 : 1).paddedLeft (' ', 5);
+        canvas.text (x, y, text, low > -60.0f ? colour::meterRed : low > -80.0f ? colour::meterYellow : low > -150.0f ? colour::text : colour::dim, bg);
         return;
     }
 
@@ -973,7 +997,7 @@ void Ui::drawTimeline (App& app)
     drawTopLane (markerY, App::TopLane::markers, "markers");
     drawTopLane (rulerY, App::TopLane::ruler, "zoom " + zoomText + "/col");
     canvas.text (meterX, rulerY, "  vol", colour::faint); // pan under it
-    canvas.text (meterX + 6, rulerY, "level", colour::faint);
+    canvas.text (meterX + 6, rulerY, noiseScale ? "noise" : "level", noiseScale ? colour::meterYellow : colour::faint); // the bars: -120 to -40 dB
     canvas.text (meterX + 12, rulerY, " peak", colour::faint);
 
     // Slot letters: inserts on a track's first row, sends on its second.
@@ -2423,6 +2447,11 @@ void Ui::drawTimeline (App& app)
                 canvas.put (0, y, L'\x25b8', colour::accent, bg);
 
             canvas.text (4, y, "Mix", colour::text, bg, true);
+            // M: the mix muted (mix m, or shift+M here), at the M of the tracks' R I S M in one-row layout.
+            {
+                const bool muted = s.tree()[ids::mixMute];
+                canvas.put (18, y, muted ? L'M' : L'\x00b7', muted ? colour::meterYellow : colour::faint, bg, muted);
+            }
             drawVolume (meterX, y, app.currentValue (s.tree(), "vol"), bg, app.isAutomated (s.tree(), "vol"), app.valueFlashing (s.tree(), "vol"), agentLook (app, s.tree(), "vol"));
         }
 
@@ -2873,6 +2902,7 @@ void Ui::drawHelp (App& app)
         { L"EDIT",
           { { L"EDIT", {
                 { L"copy / cut / paste", L"ctrl c x v" },
+                { L"paste text on the line", L"ctrl+shift+v" },
                 { L"duplicate after itself", L"ctrl d" },
                 { L"repeat a section (all)", L"again 9 25" },
                 { L"clear the range", L"delete" },
@@ -2888,7 +2918,9 @@ void Ui::drawHelp (App& app)
             { L"MIDI", {
                 { L"piano roll", L"f" },
                 { L"MIDI / audio editor", L"shift+E" },
-                { L"on a lane: its automation editor", L"shift+E" } } } },
+                { L"on a lane: its automation editor", L"shift+E" },
+                { L"sample track / kit: hit editor", L"shift+E" },
+                { L"editors scroll with playback", L"follow on/off" } } } },
           L"Automation goes with the clips: copy, cut, paste and duplicate carry it." },
 
         { L"SAMPLES",
@@ -2931,7 +2963,8 @@ void Ui::drawHelp (App& app)
                 { L"bypass / back on", L"2 ins b off" },
                 { L"sidechain: key from track 1", L"2 ins b key 1" },
                 { L"copy inserts to track 5", L"2 ins copy 5" },
-                { L"on the mix bus", L"mix ins lim" } } },
+                { L"on the mix bus", L"mix ins lim" },
+                { L"mute the mix (not bounces)", L"mix m" } } },
             { L"ROUTING", {
                 { L"routing column / hide", L"\\   io" },
                 { L"new bus track", L"bus Verb" },
@@ -2963,6 +2996,7 @@ void Ui::drawHelp (App& app)
         { L"SESSION",
           { { L"SESSION", {
                 { L"save / close session", L"ctrl+s / w" },
+                { L"save as name (a copy, open)", L"ctrl+shift+s" },
                 { L"quit (asks to save)", L"ctrl+q  exit" },
                 { L"tempo (grid: on/off)", L"bpm 92" },
                 { L"the session's settings", L"project" },
@@ -2972,6 +3006,7 @@ void Ui::drawHelp (App& app)
                 { L"buffer size (alone: sizes)", L"buffer 128" },
                 { L"themes (also: grey)", L"dark  light" },
                 { L"load: dsp, cpu, tracks", L"stats" },
+                { L"meters show noise (-120 dB)", L"noise" },
         { L"recordings from a phone", L"phone" },
                 { L"keys window (recording)", L"keycast" },
                 { L"camera window (recording)", L"cam" },
@@ -3000,6 +3035,9 @@ void Ui::drawHelp (App& app)
                 { L"show / hide it", L"video" },
                 { L"move its start (-0:05)", L"video at 5" },
                 { L"picture N frames late", L"video offset" },
+                { L"reload it (re-rendered)", L"video r" },
+                { L"newest _v001 version", L"video latest" },
+                { L"...switch to new ones", L"video follow" },
                 { L"video row: frame/second", L"\x2190\x2192  ctrl" },
                 { L"scrub the picture", L"click / drag" } } } },
 #if JUCE_WINDOWS
@@ -3030,6 +3068,7 @@ void Ui::drawHelp (App& app)
                 { L"next / previous area", L"tab shift+tab" },
                 { L"sessions folder: pick", L"ctrl+o" },
                 { L"sessions folder: type", L"ctrl+l" },
+                { L"paste text (a path)", L"ctrl+v" },
                 { L"audio device", L"alt+d  :dev" },
 #if TAW_HUB
                 { L"the hub", L"alt+h  :hub" },

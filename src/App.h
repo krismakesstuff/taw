@@ -5,6 +5,7 @@
 #include "Bounce.h"
 #include "AudioEditor.h"
 #include "AutoEditor.h"
+#include "HitEditor.h"
 #include "BrowserWindow.h"
 #include "Hum.h"
 #include "Import.h"
@@ -343,6 +344,18 @@ public:
     // the mix isn't held back while you record. Not saved: it's for now, not the mix.
     bool lowLatency = false;
     Result setLowLatency (const juce::String& arg);
+
+    // Noise meter mode ("noise"): every meter's bar covers -120 to -40 dB and the peak readouts
+    // go on down to -150, to see which track a hiss or hum comes from. Not saved: it's a way of
+    // looking, not part of the mix.
+    bool noiseMeters = false;
+    Result setNoiseMeters (const juce::String& arg);
+
+    // "follow": whether the editor windows scroll to keep the playhead in sight while taw plays.
+    // Off, playback leaves an editor's view where you put it, so an edit in progress isn't
+    // carried away. For every session (settings.json "editorFollow"). The timeline isn't affected.
+    bool editorFollow = true;
+    Result setEditorFollow (const juce::String& arg);
     bool insertSittingOut (const juce::ValueTree& insert) const;
 
     // Where the playhead is in what you hear: delay compensation makes the mix that much later
@@ -405,6 +418,10 @@ public:
     bool savedThisVisit = false; // saved since it was opened: closing bounces last-saved.mp3
     bool hasUnsavedChanges();    // edits, or a plugin tweaked in its window since the save
     Result saveSession();        // "save", ctrl+s
+    // "save as <name>" (ctrl+shift+s starts it): the session as it is now, unsaved edits and
+    // plugin states too, into a new folder beside this one (or a full path), and taw carries on
+    // there. The original stays as it was last saved: its unsaved\ goes, as "don't save" drops it.
+    Result saveSessionAs (const juce::String& name);
     struct ClosePrompt { bool thenQuit = false; };
     std::optional<ClosePrompt> closePrompt; // "save changes?" up
     void requestClose (bool thenQuit);
@@ -1153,6 +1170,8 @@ public:
     std::unique_ptr<AudioEditor> audioEditor;
     std::unique_ptr<AutoEditor> autoEditor; // an automation lane's (shift+E on a lane)
     Result openAutoEditor (int track, const juce::String& param); // track -1: the mix
+    std::unique_ptr<HitEditor> hitEditor; // a sample track's hits, or a kit's (every pad's)
+    Result openHitEditor (int track);
     std::vector<Key> deferredKeys;
     Result openMidiEditor (const juce::ValueTree& clip);
     Result openAudioEditor (const juce::ValueTree& clip);
@@ -1175,6 +1194,15 @@ public:
     juce::int64 frameStart (juce::int64 pos) const;     // the first sample showing the frame at pos
     Result stepFrame (int direction, bool second, bool extendSelection); // the video row's arrows
     bool scrubbing = false; // a click on the video row: dragging moves the cursor (and the picture)
+
+    // Re-rendered picture. "video refresh" opens the file again (same window, start and offset);
+    // "video latest" switches to its highest _v sibling (one undo step). watchVideo, every frame,
+    // reloads the file once a change on disk has settled, and with "video follow" on switches
+    // to a newer version once it has; never while taw plays or records. nowMs: any clock
+    // (tests pass their own); -1 is now.
+    Result reloadVideo (bool automatic = false);
+    Result switchVideo (juce::File to, bool automatic = false);
+    void watchVideo (juce::int64 nowMs = -1);
 
     // A clip pressed on with the mouse on the timeline: dragging moves it along its track (to
     // the grid lines on screen, with the grid on), one undo step; letting go ends it, and its
@@ -1223,6 +1251,19 @@ private:
     VideoClock videoClock;
     juce::String videoFailed; // the file that wouldn't open, so it isn't tried every frame
     bool videoClosed = false; // its close button hid it (until "video", or the next open)
+
+    // watchVideo's: the file as loaded, and (follow) the newer version waiting to settle.
+    struct VideoWatch
+    {
+        juce::String path;     // the file watched (empty: none yet)
+        FileSettle file;       // ...changes to it
+        juce::File newer;      // follow: a higher version seen
+        FileSettle newerFile;  // ...settling
+        juce::String followedTo; // follow's last switch: not again after an undo, only to a newer one
+        juce::int64 nextCheck = 0, nextScan = 0;
+        bool toldWaiting = false; // "reloads when taw stops" said once
+    };
+    VideoWatch videoWatch;
     void syncVideo();
     double videoSeconds(); // where the picture is (the clock, on the decoder thread)
 
@@ -1377,9 +1418,35 @@ private:
     void pollBounce();
     void pollImport();
     void finishDrop();
-    void pasteFromKey(); // ctrl+v, however the terminal delivered it
+    void pasteFromKey(); // taw's own clip paste (ctrl+v with a clip and nothing typed)
     bool dropPending = false;
     juce::String dropBuffer;
+
+    // Pasting text (docs/design.md, "Pasting text"). Text lands on whatever line is taking
+    // typing (the command line, the session screen's name, ctrl+l's path, its ":" line, the
+    // hub's line, a picker's filter), at its cursor; it never runs and never fires hotkeys.
+    // One poll's keys: run them, or collect them as a paste (a drop is one too).
+    void takeKeys (const std::vector<Key>& keys, double msSinceLastPoll);
+    double lastPollAt = 0.0;
+    // Whether one poll's keys are pasted text rather than typing: plain characters (newlines
+    // and tabs allowed) faster than anyone types; 4 or more, or 2 or more in a quick poll. A key
+    // held down (repeats, or one character over and over) never is.
+    static bool looksPasted (const std::vector<Key>& keys, double msSinceLastPoll);
+    static constexpr double quickPollMs = 40.0;
+    // Pasted text made one line: line breaks (CR, LF, CRLF) and tabs become spaces, other control
+    // characters go, and line breaks at either end are dropped. Quotes and backslashes stay.
+    static juce::String cleanPaste (const juce::String& raw);
+    // ctrl+v as a key: taw's clip (the system clipboard holds Ctrl+C's marker, or holds no text,
+    // or there's a clip and nothing typed), else the clipboard's text.
+    static bool ctrlVPastesClip (const juce::String& systemText, bool haveClip, bool lineEmpty);
+    bool takesPastes() const;         // a burst of characters here is a paste (a line takes typing)
+    bool typingALine() const;         // something's typed, or a picker's filter has the keys (Mode::Main)
+    void insertText (const juce::String& text); // cleaned text onto the line taking typing
+    static bool isPasteKey (const Key& k, bool& textOnly); // ctrl+v; ctrl+shift+v and shift+insert are textOnly
+    void pasteKey (bool textOnly);
+    // Reads the system clipboard (Console::getClipboardText); tests put their own here.
+    std::function<juce::String()> readClipboard = [] { return juce::String::fromUTF8 (Console::getClipboardText().c_str()); };
+    friend struct PasteTest; // taw --pastetest
     void updateMeters (double dt);
     void keepInView (juce::int64 pos);
 

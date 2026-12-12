@@ -34,8 +34,11 @@ struct AudioEditor::Wave final : juce::Component, private juce::Timer, private j
 
         snapBox.setSelectedId (app.session != nullptr && app.session->gridOn() ? 5 : 1, juce::dontSendNotification);
         zeroButton.setTooltip ("selection edges and trims land on the nearest zero crossing");
+        followButton.setTooltip ("the view scrolls with the playhead while taw plays (follow)");
+        followButton.setToggleState (app.editorFollow, juce::dontSendNotification);
+        followButton.onClick = [this] { app.say (app.execute (followButton.getToggleState() ? "follow on" : "follow off")); };
 
-        for (auto* c : { (juce::Component*) &snapBox, (juce::Component*) &zeroButton })
+        for (auto* c : { (juce::Component*) &snapBox, (juce::Component*) &zeroButton, (juce::Component*) &followButton })
         {
             c->setWantsKeyboardFocus (false);
             addAndMakeVisible (c);
@@ -49,6 +52,9 @@ struct AudioEditor::Wave final : juce::Component, private juce::Timer, private j
         zeroButton.setColour (juce::ToggleButton::textColourId, c.text);
         zeroButton.setColour (juce::ToggleButton::tickColourId, c.accent);
         zeroButton.setColour (juce::ToggleButton::tickDisabledColourId, c.dim);
+        followButton.setColour (juce::ToggleButton::textColourId, c.text);
+        followButton.setColour (juce::ToggleButton::tickColourId, c.accent);
+        followButton.setColour (juce::ToggleButton::tickDisabledColourId, c.dim);
         startTimerHz (30);
     }
 
@@ -97,6 +103,7 @@ private:
     App& app;
     juce::ComboBox snapBox;
     juce::ToggleButton zeroButton { "zero crossings" };
+    juce::ToggleButton followButton { "follow" }; // app.editorFollow, shared by every editor
     juce::ValueTree focusClip;
 
     double viewStart = 0.0, spp = 256.0; // samples per pixel
@@ -410,6 +417,8 @@ private:
         snapBox.setBounds (bar.removeFromLeft (220));
         bar.removeFromLeft (10);
         zeroButton.setBounds (bar.removeFromLeft (140));
+        bar.removeFromLeft (4);
+        followButton.setBounds (bar.removeFromLeft (80));
 
         if (needsFrame)
             frame();
@@ -431,7 +440,7 @@ private:
         const auto height = ampZoom > 1.01 ? L"height \x00d7" + juce::String (ampZoom, ampZoom < 10.0 ? 1 : 0) + L" \x00b7 " : juce::String();
         g.drawText (height + (hover.isNotEmpty() ? hover
                                                  : juce::String (L"top half: select \x00b7 bottom half: move (alt: copy) \x00b7 edges: trim \x00b7 top corners: fades \x00b7 foot of a join: crossfade \x00b7 ctrl: off the grid \x00b7 m: mute \x00b7 ctrl+wheel: zoom \x00b7 alt+wheel: height")),
-                    zeroButton.getRight() + 12, 0, getWidth() - zeroButton.getRight() - 18, toolbarH, juce::Justification::centredLeft, true);
+                    followButton.getRight() + 12, 0, getWidth() - followButton.getRight() - 18, toolbarH, juce::Justification::centredLeft, true);
 
         const auto lane = laneArea();
         const auto bpb = (double) juce::jmax (1, app.session->beatsPerBar());
@@ -1162,6 +1171,15 @@ private:
         viewStart = at - x * spp;
     }
 
+    // The keys' zoom: taw's cursor ends up in the middle of the view, so what you zoomed in on
+    // is there without scrolling to it. While taw plays with follow on it's the playhead.
+    void zoomToCursor (double factor)
+    {
+        const auto middle = (double) (app.engine.isRolling() && app.editorFollow ? app.heardPlayhead() : app.cursor);
+        spp = juce::jlimit (0.02, 1.0e6, spp * factor);
+        viewStart = std::max (-getWidth() * spp * 0.5, middle - getWidth() * spp * 0.5);
+    }
+
     bool keyPressed (const juce::KeyPress& kp) override
     {
         if (app.session == nullptr)
@@ -1170,16 +1188,14 @@ private:
         const auto ch = kp.getTextCharacter();
         const auto mods = kp.getModifiers();
 
-        // + and - (and r t, as on taw's timeline) zoom this window around taw's cursor when it's
-        // in view, else the middle. The session's zoom stays as it is.
-        const auto cursorX = xOf ((double) app.cursor);
-        const auto around = cursorX >= 0.0f && cursorX <= (float) getWidth() ? cursorX : (float) getWidth() * 0.5f;
+        // + and - (and r t, as on taw's timeline) zoom this window, taw's cursor to its middle.
+        // The session's zoom stays as it is.
         const bool plain = ! ctrlOrCmd (mods) && ! mods.isAltDown();
 
         if (((ch == '+' || ch == '=') && ! ctrlOrCmd (mods)) || (ch == 't' && plain))
-            zoomAround (around, 1.0 / 1.5);
+            zoomToCursor (1.0 / 1.5);
         else if ((ch == '-' && ! ctrlOrCmd (mods)) || (ch == 'r' && plain))
-            zoomAround (around, 1.5);
+            zoomToCursor (1.5);
         else if (ctrlOrCmd (mods) && mods.isShiftDown() && (kp.getKeyCode() == juce::KeyPress::upKey || kp.getKeyCode() == juce::KeyPress::downKey))
             // As in Pro Tools: the gain of the clips in the selection (or the one at the cursor) half a dB up or down.
             app.say (app.execute (kp.getKeyCode() == juce::KeyPress::upKey ? "clip gain by 0.5" : "clip gain by -0.5"));
@@ -1208,7 +1224,12 @@ private:
         if (app.session == nullptr || ! track.isValid())
             return;
 
-        if (app.engine.isRolling() && drag == Drag::none)
+        // The setting is shared (the follow command, project, another editor's box).
+        if (followButton.getToggleState() != app.editorFollow)
+            followButton.setToggleState (app.editorFollow, juce::dontSendNotification);
+
+        // Playback takes the view along only with follow on, and never under a drag.
+        if (app.editorFollow && app.engine.isRolling() && drag == Drag::none)
         {
             const auto at = (double) app.heardPlayhead();
 

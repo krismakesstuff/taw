@@ -316,6 +316,9 @@ void App::pollPlugins()
     if (autoEditor != nullptr)
         autoEditor->poll();
 
+    if (hitEditor != nullptr)
+        hitEditor->poll();
+
     if (browserWindow != nullptr)
         browserWindow->poll();
 

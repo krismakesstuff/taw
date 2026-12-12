@@ -31,6 +31,256 @@
  #pragma comment(lib, "shell32.lib")
 #endif
 
+namespace taw
+{
+// taw --pastetest <scratch-dir>: pasting text. What counts as a paste (a burst of characters,
+// not a key held or typed during a slow frame), how pasted text is cleaned (line breaks, quoted
+// Windows paths), what ctrl+v does (taw's clip or the clipboard's text, the clipboard read
+// through readClipboard, not the system's), and where the text lands in each place that takes
+// typing. Never run, never a hotkey.
+struct PasteTest
+{
+    static int run (const juce::File& scratch)
+    {
+        int failures = 0;
+        auto check = [&] (bool ok, const juce::String& what)
+        {
+            std::printf ("%s  %s\n", ok ? "ok    " : "FAILED", what.toRawUTF8());
+            failures += ok ? 0 : 1;
+        };
+
+        auto chars = [] (const juce::String& s, bool repeat = false)
+        {
+            std::vector<Key> keys;
+
+            for (auto p = s.getCharPointer(); ! p.isEmpty();)
+            {
+                const auto c = p.getAndAdvance();
+                Key k;
+                const bool lineBreak = c == '\n' || c == '\r'; // terminals send them as Enter
+                k.code = lineBreak ? Key::Enter : c == '\t' ? Key::Tab : Key::Char;
+                k.ch = lineBreak || c == '\t' ? 0 : (wchar_t) c;
+                k.repeat = repeat;
+                keys.push_back (k);
+            }
+
+            return keys;
+        };
+        auto key = [] (Key::Code code, wchar_t ch = 0, bool ctrl = false, bool shift = false, bool alt = false)
+        {
+            Key k;
+            k.code = code;
+            k.ch = ch;
+            k.ctrl = ctrl;
+            k.shift = shift;
+            k.alt = alt;
+            return k;
+        };
+        const juce::String windowsPath = "\"D:\\a b\\c.mp4\"";
+#if JUCE_WINDOWS
+        const juce::String quoted = windowsPath, root = "C:\\x";
+#else
+        const juce::String quoted = "'/tmp/a b/c.mp4'", root = "/x";
+#endif
+
+        // Cleaning.
+        check (App::cleanPaste ("2m\r\n") == "2m", "trailing CR LF dropped");
+        check (App::cleanPaste ("\n\nsel 1 5\n") == "sel 1 5", "line breaks at either end dropped");
+        check (App::cleanPaste ("one\r\ntwo\nthree\rfour") == "one two three four", "line breaks inside become spaces");
+        check (App::cleanPaste ("a\tb\x01" "c\x7f") == "a bc", "tab a space, control characters gone");
+        check (App::cleanPaste (windowsPath + "\r\n") == windowsPath, "a quoted Windows path intact");
+        check (App::cleanPaste ("video " + windowsPath) == "video " + windowsPath, "a command with a quoted path intact");
+        check (App::cleanPaste (" x ") == " x ", "spaces kept (a space before a path matters)");
+
+        // What's a paste.
+        check (App::looksPasted (chars ("2m"), 20.0), "2 characters in a quick poll: a paste");
+        check (! App::looksPasted (chars ("2m"), 120.0), "2 characters in a slow poll: typing");
+        check (App::looksPasted (chars ("sel 1"), 500.0), "4 or more in any poll: a paste");
+        check (App::looksPasted (chars ("ab\n"), 20.0), "with its line break: a paste");
+        check (! App::looksPasted (chars ("r"), 5.0), "one character: a key");
+        check (! App::looksPasted (chars ("]]]]]"), 5.0), "one character over and over (held): keys");
+        check (! App::looksPasted (chars ("ab", true), 5.0), "repeats (held): keys");
+        check (! App::looksPasted ({}, 5.0), "nothing: not a paste");
+        {
+            auto keys = chars ("abcd");
+            keys.push_back (key (Key::Left));
+            check (! App::looksPasted (keys, 5.0), "with an arrow: typing during a slow frame");
+            keys = chars ("abcd");
+            keys.push_back (key (Key::Char, 'z', true));
+            check (! App::looksPasted (keys, 5.0), "with a ctrl key: typing");
+        }
+
+        // The paste keys.
+        {
+            bool textOnly = true;
+            check (App::isPasteKey (key (Key::Char, 'v', true), textOnly) && ! textOnly, "ctrl+v: a paste key");
+            check (App::isPasteKey (key (Key::Char, 'v', true, true), textOnly) && textOnly, "ctrl+shift+v: text");
+            check (App::isPasteKey (key (Key::Insert, 0, false, true), textOnly) && textOnly, "shift+insert: text");
+            check (! App::isPasteKey (key (Key::Insert), textOnly), "insert alone: not");
+            check (! App::isPasteKey (key (Key::Char, 'v', true, false, true), textOnly), "ctrl+alt+v (AltGr): not");
+            check (! App::isPasteKey (key (Key::Char, 'v'), textOnly), "v: not");
+        }
+
+        // ctrl+v: taw's clip or the text.
+        check (App::ctrlVPastesClip (pasteMarker, false, false), "ctrl+v, the marker on the clipboard: the clip");
+        check (App::ctrlVPastesClip ("", false, true), "ctrl+v, no text: the clip (it says what's wrong)");
+        check (App::ctrlVPastesClip ("\r\n", false, true), "ctrl+v, only a line break: the clip");
+        check (! App::ctrlVPastesClip ("hello", false, true), "ctrl+v, text, no clip: the text");
+        check (App::ctrlVPastesClip ("hello", true, true), "ctrl+v, text, a clip, nothing typed: the clip");
+        check (! App::ctrlVPastesClip ("hello", true, false), "ctrl+v, text, a clip, something typed: the text");
+
+        // In an app.
+        const auto dir = scratch.getChildFile ("paste song");
+        {
+            juce::String error;
+
+            if (Session::create (dir, {}, 44100.0, error) == nullptr)
+            {
+                std::printf ("couldn't make a session: %s\n", error.toRawUTF8());
+                return 1;
+            }
+        } // let go of its lock
+
+        auto app = std::make_unique<App> (dir, juce::File(), juce::String(), juce::String());
+
+        while (app->hasBackgroundWork())
+            app->pumpBackgroundWork();
+
+        if (app->session == nullptr)
+            return 1;
+
+        juce::String clip;
+        app->readClipboard = [&clip] { return clip; };
+        auto& a = *app;
+        auto paste = [&a] (const std::vector<Key>& keys, double ms = 10.0)
+        {
+            a.takeKeys (keys, ms);
+            a.takeKeys ({}, 16.0); // the poll after: it's finished arriving
+        };
+        auto fresh = [&a]
+        {
+            a.commandLine.clear();
+            a.message.clear();
+        };
+
+        fresh();
+        const auto zoom0 = a.zoomLevel;
+        paste (chars ("r+\n"));
+        check (a.commandLine == "r+" && a.zoomLevel == zoom0 && a.message.isEmpty(), "a short paste on an empty line: text, no hotkey, not run");
+
+        fresh();
+        a.takeKeys (chars ("r"), 100.0);
+        check (a.commandLine.isEmpty() && a.zoomLevel != zoom0 && ! a.dropPending, "a key typed alone is still its hotkey");
+        a.zoomLevel = zoom0;
+
+        fresh();
+        a.commandLine = "video";
+        paste (chars (quoted + "\r\n"));
+        check (a.commandLine == "video " + quoted && a.message.isEmpty(), "a path after video: a space, the quotes kept, not run");
+
+        fresh();
+        a.commandLine = "video ";
+        const auto real = "\"" + dir.getChildFile ("session.json").getFullPathName() + "\"";
+        paste (chars (real));
+        check (a.commandLine == "video " + real && a.import == nullptr, "an existing file after a typed command: text, not a drop");
+
+        fresh();
+        paste (chars ("one\ntwo\n"));
+        check (a.commandLine == "one two", "lines pasted: one line, spaces between");
+
+        // ctrl+v as a key.
+        fresh();
+        clip = "sel 1 5\r\n";
+        a.pressKey (key (Key::Char, 'v', true));
+        check (a.commandLine == "sel 1 5" && a.message.isEmpty(), "ctrl+v: the clipboard's text on the line, not run");
+
+        fresh();
+        clip = pasteMarker;
+        a.pressKey (key (Key::Char, 'v', true));
+        check (a.commandLine.isEmpty() && a.message.isNotEmpty(), "ctrl+v, the marker: taw's paste (nothing copied: it says so)");
+
+        a.clipboard.lanes.push_back ({}); // a clip copied
+        fresh();
+        clip = "hello";
+        a.pressKey (key (Key::Char, 'v', true));
+        check (a.commandLine.isEmpty(), "ctrl+v, a clip and nothing typed: the clip, not the text");
+
+        fresh();
+        a.commandLine = "x ";
+        a.pressKey (key (Key::Char, 'v', true));
+        check (a.commandLine == "x hello", "ctrl+v, a clip but something typed: the text");
+
+        fresh();
+        a.pressKey (key (Key::Char, 'v', true, true));
+        check (a.commandLine == "hello", "ctrl+shift+v: the text, clip or not");
+
+        fresh();
+        a.pressKey (key (Key::Insert, 0, false, true));
+        check (a.commandLine == "hello", "shift+insert: the text");
+
+        fresh();
+        clip = pasteMarker;
+        a.pressKey (key (Key::Insert, 0, false, true));
+        check (a.commandLine.isEmpty() && a.message.contains ("clip"), "shift+insert, the marker: no text, says ctrl+v pastes it");
+        a.clipboard = {};
+
+        fresh();
+        clip = {};
+        a.pressKey (key (Key::Char, 'v', true, true));
+        check (a.commandLine.isEmpty() && a.message.contains ("no text"), "ctrl+shift+v, nothing on the clipboard: says so");
+
+        // Naming a marker: the line is its name.
+        fresh();
+        a.addMarker (0);
+        clip = "Chorus 2";
+        a.pressKey (key (Key::Char, 'v', true));
+        check (a.namingMarker.isValid() && a.commandLine == "Chorus 2", "naming a marker: ctrl+v types the name, it's still being named");
+        a.pressKey (key (Key::Escape));
+
+        // The session screen: the name (at its cursor), ctrl+l's path, the ":" line.
+        a.mode = Mode::TemplatePicker;
+        a.pickArea = App::PickArea::templates;
+        a.newSessionName = "ab";
+        a.newSessionCursor = 1;
+        paste (chars ("XYZ"));
+        check (a.newSessionName == "aXYZb" && a.newSessionCursor == 4, "session screen: into the name at its cursor");
+
+        a.pressKey (key (Key::Char, 'l', true));
+        paste (chars ("\"D:\\new place\"\r\n"));
+        check (a.editingFolder && a.folderEdit == "\"D:\\new place\"", "ctrl+l: the path replaces the old one, still editing");
+        a.pressKey (key (Key::Escape));
+
+        paste (chars (":dev"));
+        check (a.screenCommandOpen && a.screenCommand == "dev", "session screen: \":...\" opens its command line");
+        clip = root;
+        a.screenCommand = "index";
+        a.pressKey (key (Key::Char, 'v', true));
+        check (a.screenCommandOpen && a.screenCommand == "index " + root,"session screen's line: ctrl+v, the path after a space");
+        a.pressKey (key (Key::Escape));
+
+        // The hub page's line.
+        a.mode = Mode::Hub;
+        a.hubLine.clear();
+        paste (chars ("name app1 Bus"));
+        check (a.hubLine == "name app1 Bus", "hub page: onto its line");
+        a.hubLine.clear();
+
+        // Where a burst stays keys.
+        a.mode = Mode::DevicePicker;
+        check (! a.takesPastes(), "device picker: no paste");
+
+        a.mode = Mode::Main;
+        a.liveKeys.setOn (true);
+        check (! a.takesPastes(), "keys mode: chords, not pastes");
+        a.liveKeys.setOn (false);
+
+        app.reset();
+        std::printf ("%s\n", failures == 0 ? "all ok" : "FAILURES");
+        return failures;
+    }
+};
+} // namespace taw
+
 // taw                 open ./session.json, or start a new session here
 // taw <dir>           open <dir>, or create a session called <dir>
 // taw <dir> -t 3mic   create <dir> from the 3mic template without asking
@@ -636,6 +886,192 @@ int main (int argc, char** argv)
         return ok ? 0 : 1;
     }
 #endif
+
+    // taw --videoreloadtest <scratch-dir>   re-rendered picture: version numbers in names, the
+    // newest sibling, a file settling while it's written, then video refresh / latest / follow on
+    // a session made there (no device; the window isn't opened). Its videos are made with the
+    // ffmpeg command line: without it (or FFmpeg's libraries) that part is skipped.
+    if (args[0] == "--videoreloadtest" && args.size() >= 2)
+    {
+        const auto scratch = juce::File::getCurrentWorkingDirectory().getChildFile (args[1]);
+        scratch.deleteRecursively();
+        scratch.createDirectory();
+        namespace ids = taw::ids;
+
+        int failures = 0;
+        auto check = [&] (bool ok, const char* what)
+        {
+            std::printf ("%s  %s\n", ok ? "ok    " : "FAILED", what);
+            failures += ok ? 0 : 1;
+        };
+
+        // Names.
+        auto is = [] (const char* name, const char* prefix, int number)
+        {
+            const auto v = taw::videoVersion (name);
+            return v.number == number && (number < 0 || v.prefix == prefix);
+        };
+        check (is ("LS_111Hz_Short_Vertical_v001.mp4", "LS_111Hz_Short_Vertical_v", 1), "LS_111Hz_Short_Vertical_v001.mp4: version 1");
+        check (is ("shot_v12.mov", "shot_v", 12), "shot_v12.mov: 12");
+        check (is ("shot-v3.mp4", "shot-v", 3), "shot-v3.mp4: 3");
+        check (is ("shotv0005.mp4", "shotv", 5), "shotv0005.mp4: 5");
+        check (is ("Shot_V7.MP4", "Shot_V", 7), "Shot_V7.MP4: 7");
+        check (is ("shot.mp4", "", -1), "shot.mp4: none");
+        check (is ("shot_2.mp4", "", -1), "shot_2.mp4 (no v): none");
+        check (is ("shot_v.mp4", "", -1), "shot_v.mp4 (no number): none");
+        check (is ("shot_v002_final.mp4", "", -1), "shot_v002_final.mp4 (not at the end): none");
+
+        // The newest sibling.
+        const auto renders = scratch.getChildFile ("renders");
+        renders.createDirectory();
+
+        for (auto* n : { "shot_v001.mp4", "shot_v002.mp4", "shot_v010.mp4", "shot_v011.mov", "Shot_V003.mp4", "other_v099.mp4", "shot_v020_final.mp4", "shot_x_v050.mp4" })
+            renders.getChildFile (n).replaceWithText ("x");
+
+        check (taw::latestVideoVersion (renders.getChildFile ("shot_v001.mp4")) == renders.getChildFile ("shot_v010.mp4"),
+               "shot_v001.mp4: shot_v010.mp4 is the latest (not .mov, other_, _final or shot_x_)");
+        check (taw::latestVideoVersion (renders.getChildFile ("shot_v010.mp4")) == renders.getChildFile ("shot_v010.mp4"), "shot_v010.mp4: itself");
+        renders.getChildFile ("plain.mp4").replaceWithText ("x");
+        check (taw::latestVideoVersion (renders.getChildFile ("plain.mp4")) == renders.getChildFile ("plain.mp4"), "plain.mp4 (no version): itself");
+
+        // Settling: a change counts once the file has held still for 1.5 s.
+        {
+            taw::FileSettle f;
+            f.reset ({ 100, 1 });
+            check (! f.settled ({ 100, 1 }, 0), "settle: unchanged is nothing");
+            check (! f.settled ({ 200, 2 }, 1000), "settle: a change, not yet");
+            check (! f.settled ({ 300, 3 }, 2000), "settle: still growing, not yet");
+            check (! f.settled ({ 300, 3 }, 3000), "settle: still for 1 s, not yet");
+            check (f.settled ({ 300, 3 }, 3600), "settle: still for 1.6 s, settled");
+            f.accept();
+            check (! f.settled ({ 300, 3 }, 5000), "settle: once accepted, nothing more");
+            check (! f.settled ({}, 6000), "settle: a missing file is no change");
+        }
+
+        // The session part: real videos.
+        const auto exe = juce::File::getSpecialLocation (juce::File::currentExecutableFile).getSiblingFile ("ffmpeg.exe");
+        const auto cli = exe.existsAsFile() ? exe.getFullPathName() : juce::String ("ffmpeg");
+        const auto cuts = scratch.getChildFile ("cuts");
+        cuts.createDirectory();
+
+        auto make = [&] (const juce::String& name, int seconds)
+        {
+            const auto out = cuts.getChildFile (name);
+            const auto temp = cuts.getChildFile ("making.mp4");
+            juce::ChildProcess p;
+            juce::StringArray cmd { cli, "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=duration=" + juce::String (seconds) + ":size=160x90:rate=25",
+                                    "-c:v", "mpeg4", "-pix_fmt", "yuv420p", temp.getFullPathName() };
+            return p.start (cmd) && p.waitForProcessToFinish (60000) && p.getExitCode() == 0 && temp.existsAsFile() && temp.copyFileTo (out) && temp.deleteFile();
+        };
+
+        juce::String why;
+
+        if (! taw::videoAvailable (why) || ! make ("clip_v001.mp4", 2))
+        {
+            std::printf ("skipped the session part: %s\n", why.isNotEmpty() ? why.toRawUTF8() : "the ffmpeg command line didn't make a video");
+        }
+        else
+        {
+            const auto dir = scratch.getChildFile ("song");
+
+            {
+                juce::String error;
+
+                if (taw::Session::create (dir, {}, 44100.0, error) == nullptr)
+                {
+                    std::printf ("couldn't make a session: %s\n", error.toRawUTF8());
+                    return 1;
+                }
+            }
+
+            auto app = std::make_unique<taw::App> (dir, juce::File(), juce::String(), juce::String());
+            app->interactive = true;
+
+            while (app->hasBackgroundWork())
+                app->pumpBackgroundWork();
+
+            if (app->session == nullptr)
+                return 1;
+
+            auto run = [&] (const juce::String& line)
+            {
+                const auto r = app->execute (line);
+                std::printf ("       %s -> %s\n", line.toRawUTF8(), r.message.toRawUTF8());
+                return r;
+            };
+            auto current = [&] { return app->videoFile().getFileName(); };
+
+            check (run ("video " + cuts.getChildFile ("clip_v001.mp4").getFullPathName()).ok, "video clip_v001.mp4");
+            run ("video at 2");
+            run ("video offset 1");
+            const auto start = (juce::int64) app->session->tree()[ids::videoStart];
+            check (start != 0, "video at 2 moved its start");
+            check (run ("video refresh").message.contains ("(2.0 s)"), "video refresh: 2.0 s");
+
+            make ("clip_v001.mp4", 3);
+            check (run ("video r").message.contains ("(3.0 s)"), "rendered again in place, 3 s: video r says 3.0 s");
+            check ((juce::int64) app->session->tree()[ids::videoStart] == start && (int) app->session->tree()[ids::videoOffset] == 1,
+                   "...its start and offset kept");
+            check (run ("video latest").ok && current() == "clip_v001.mp4", "video latest with no other version: stays");
+
+            make ("clip_v002.mp4", 4);
+            const auto r = run ("video latest");
+            check (r.ok && current() == "clip_v002.mp4" && r.message.contains ("(4.0 s)"), "video latest: clip_v002.mp4, 4.0 s");
+            check ((juce::int64) app->session->tree()[ids::videoStart] == start, "...its start kept");
+            run ("undo");
+            check (current() == "clip_v001.mp4", "undo: back to clip_v001.mp4");
+
+            // Follow: a newer version is switched to once it has settled (times made up).
+            check (run ("video follow on").ok && (bool) app->session->tree()[ids::videoFollow], "video follow on");
+            juce::int64 t = 1000000;
+            auto watch = [&] (int seconds) // a check every half second for that long
+            {
+                for (int i = 0; i < seconds * 2; ++i)
+                    app->watchVideo (t += 500);
+            };
+            app->watchVideo (t);
+            app->watchVideo (t += 500);
+            check (current() == "clip_v001.mp4", "...not at once: clip_v002.mp4 settles first");
+            watch (3);
+            check (current() == "clip_v002.mp4", "...then switched to clip_v002.mp4");
+            check (app->message.contains ("clip_v002.mp4"), "...and said so");
+
+            run ("undo");
+            watch (5);
+            check (current() == "clip_v001.mp4", "undo it: not followed again to the same version");
+
+            cuts.getChildFile ("clip_v003.mp4").replaceWithText ("still being written");
+            watch (5);
+            check (current() == "clip_v001.mp4", "a clip_v003.mp4 that won't open yet: waited for");
+            make ("clip_v003.mp4", 2);
+            watch (5);
+            check (current() == "clip_v003.mp4", "...done: switched to clip_v003.mp4");
+
+            // The same file written again, settled: reloaded by itself.
+            make ("clip_v003.mp4", 5);
+            app->message.clear();
+            watch (1);
+            check (! app->message.contains ("reloaded"), "rendered again: not reloaded before it settles");
+            watch (3);
+            check (app->message.contains ("reloaded") && app->message.contains ("(5.0 s)"), "...then reloaded, 5.0 s");
+
+            run ("video follow off");
+            check (! (bool) app->session->tree()[ids::videoFollow], "video follow off");
+
+            // A missing file: said, no crash.
+            app->session->tree().setProperty (ids::videoFile, "gone_v001.mp4", nullptr);
+            check (! run ("video refresh").ok && app->videoFile().getFileName() == "gone_v001.mp4", "a missing file: video refresh says so");
+            check (! run ("video latest").ok, "...video latest too");
+            cuts.getChildFile ("plain.mp4").replaceWithText ("x");
+            app->session->tree().setProperty (ids::videoFile, cuts.getChildFile ("plain.mp4").getFullPathName(), nullptr);
+            check (! run ("video latest").ok, "a name with no version: video latest says so");
+
+            app.reset();
+        }
+
+        std::printf ("%s\n", failures == 0 ? "all ok" : "FAILURES");
+        return failures;
+    }
 
     // taw --miditest [output]   open every MIDI input the way taw does, send a note out of a
     // loopback port (LoopBe by default), and check it comes back in. Then lists what each sent.
@@ -2080,6 +2516,139 @@ int main (int argc, char** argv)
             check (juce::exactlyEqual ((double) app->session->tree()[taw::ids::bpm], bpm0 + 11), "...with the edit");
             close (*app, "d");
         }
+
+        std::printf ("%s\n", failures == 0 ? "all ok" : "FAILURES");
+        return failures;
+    }
+
+    // taw --pastetest <scratch-dir>: pasting text (taw::PasteTest, above main).
+    if (args[0] == "--pastetest" && args.size() >= 2)
+    {
+        const auto scratch = juce::File::getCurrentWorkingDirectory().getChildFile (args[1]);
+        scratch.deleteRecursively();
+        scratch.createDirectory();
+        return taw::PasteTest::run (scratch);
+    }
+
+    // taw --saveastest <scratch-dir>: save as. A session made there (audio, a plugin state, an
+    // edit not saved yet, a plugin state written while editing, bounces and backups) is saved
+    // as a new name: the copy has the edit and what the session needs, not what's the folder's
+    // own; taw works in the copy (its lock, name, undo history), and the original is as it was
+    // last saved, its unsaved\ gone. Taken and bad names are refused.
+    if (args[0] == "--saveastest" && args.size() >= 2)
+    {
+        const auto scratch = juce::File::getCurrentWorkingDirectory().getChildFile (args[1]);
+        scratch.deleteRecursively();
+        scratch.createDirectory();
+        const auto dir = scratch.getChildFile ("orig song");
+        namespace ids = taw::ids;
+
+        int failures = 0;
+        auto check = [&] (bool ok, const char* what)
+        {
+            std::printf ("%s  %s\n", ok ? "ok    " : "FAILED", what);
+            failures += ok ? 0 : 1;
+        };
+
+        {
+            juce::String error;
+            auto s = taw::Session::create (dir, {}, 44100.0, error);
+
+            if (s == nullptr)
+            {
+                std::printf ("couldn't make a session: %s\n", error.toRawUTF8());
+                return 1;
+            }
+        } // let go of its lock
+
+        dir.getChildFile ("audio").getChildFile ("imp-a.wav").replaceWithText ("not really audio");
+        dir.getChildFile ("plugins").createDirectory();
+        dir.getChildFile ("plugins").getChildFile ("synth.state").replaceWithText ("saved state");
+        dir.getChildFile ("history.log").replaceWithText ("earlier history\n");
+        dir.getChildFile ("bounces").createDirectory();
+        dir.getChildFile ("bounces").getChildFile ("orig song-last-saved.mp3").replaceWithText ("mp3");
+        dir.getChildFile ("backups").createDirectory();
+        dir.getChildFile ("backups").getChildFile ("session-1.json").replaceWithText ("{}");
+
+        const auto sessionFile = dir.getChildFile ("session.json");
+        const auto savedJson = sessionFile.loadFileAsString();
+        auto bpmIn = [] (const juce::File& f) { return (double) taw::varToTree (juce::JSON::parse (f))[ids::bpm]; };
+        const auto bpm0 = bpmIn (sessionFile);
+
+        auto app = std::make_unique<taw::App> (dir, juce::File(), juce::String(), juce::String());
+        app->interactive = true;
+
+        while (app->hasBackgroundWork())
+            app->pumpBackgroundWork();
+
+        if (app->session == nullptr)
+            return 1;
+
+        app->execute ("bpm " + juce::String (bpm0 + 5));
+        app->pumpBackgroundWork();
+        const auto work = dir.getChildFile ("unsaved");
+        work.getChildFile ("plugins").createDirectory();
+        work.getChildFile ("plugins").getChildFile ("removed.state").replaceWithText ("written while editing");
+        check (app->unsaved && work.getChildFile ("session.json").existsAsFile(), "an edit, not saved: in unsaved\\");
+
+        auto run = [&] (const juce::String& line)
+        {
+            const auto r = app->execute (line);
+            std::printf ("       %s -> %s\n", line.toRawUTF8(), r.message.toRawUTF8());
+            return r;
+        };
+
+        check (! run ("save as").ok, "save as with no name: refused");
+        check (! run ("save as bad:name").ok, "a name with a colon: refused");
+        check (! run ("save as a/b").ok, "part of a path: refused");
+        check (! run ("save as nul").ok, "a name Windows keeps: refused");
+        scratch.getChildFile ("taken").createDirectory();
+        check (! run ("save as taken").ok, "a folder that's there: refused");
+        check (! run ("save as orig song").ok, "its own name: refused");
+        check (app->session->folder() == dir && app->unsaved, "...and nothing changed");
+
+        const auto copy = scratch.getChildFile ("orig song short");
+        const auto r = run ("save as orig song short");
+        check (r.ok, "save as orig song short");
+        check (app->session->folder() == copy && app->session->name() == "orig song short", "taw works in the copy, named after it");
+        check (! app->unsaved && ! app->hasUnsavedChanges(), "...with nothing unsaved");
+        check (juce::exactlyEqual (bpmIn (copy.getChildFile ("session.json")), bpm0 + 5), "the copy's session.json has the edit");
+        check (taw::varToTree (juce::JSON::parse (copy.getChildFile ("session.json")))[ids::name].toString() == "orig song short", "...and its name");
+        check (copy.getChildFile ("audio").getChildFile ("imp-a.wav").loadFileAsString() == "not really audio", "audio\\ copied");
+        check (copy.getChildFile ("plugins").getChildFile ("synth.state").loadFileAsString() == "saved state", "plugins\\ copied");
+        check (copy.getChildFile ("plugins").getChildFile ("removed.state").loadFileAsString() == "written while editing", "plugin states written while editing copied");
+        check (copy.getChildFile ("history.log").loadFileAsString().startsWith ("earlier history")
+                   && copy.getChildFile ("history.log").loadFileAsString().contains ("saved as orig song short"),
+               "history.log carried on, the save as in it");
+        check (! copy.getChildFile ("bounces").exists() && ! copy.getChildFile ("backups").exists() && ! copy.getChildFile ("unsaved").exists(),
+               "no bounces, backups or unsaved\\ in the copy");
+        check ((juce::uint32) (juce::int64) juce::JSON::parse (copy.getChildFile (".taw-lock"))["pid"] == taw::safety::thisProcess(), "the lock is in the copy");
+
+        check (! dir.getChildFile (".taw-lock").exists(), "the original's lock is gone");
+        check (! work.exists(), "the original's unsaved\\ is gone");
+        check (sessionFile.loadFileAsString() == savedJson, "the original's session.json is as it was saved");
+        check (dir.getChildFile ("bounces").getChildFile ("orig song-last-saved.mp3").existsAsFile()
+                   && dir.getChildFile ("audio").getChildFile ("imp-a.wav").existsAsFile(),
+               "the original's files are all there");
+
+        // The undo history came along; edits now go to the copy's unsaved\.
+        check (app->um() != nullptr && app->um()->canUndo(), "the undo history carried over");
+        run ("undo");
+        app->pumpBackgroundWork();
+        check (juce::exactlyEqual (app->session->bpm(), bpm0), "undo: back to the old tempo");
+        check (app->unsaved && copy.getChildFile ("unsaved").getChildFile ("session.json").existsAsFile() && ! work.exists(),
+               "...unsaved, in the copy's unsaved\\ (not the original's)");
+        run ("save");
+        check (juce::exactlyEqual (bpmIn (copy.getChildFile ("session.json")), bpm0) && sessionFile.loadFileAsString() == savedJson,
+               "save writes the copy, not the original");
+
+        // saveas: the same.
+        check (run ("saveas third").ok && app->session->folder() == scratch.getChildFile ("third")
+                   && scratch.getChildFile ("third").getChildFile ("session.json").existsAsFile() && ! copy.getChildFile (".taw-lock").exists(),
+               "saveas third: the lock moved on again");
+
+        app.reset();
+        check (! scratch.getChildFile ("third").getChildFile (".taw-lock").exists(), "closed: the lock is let go");
 
         std::printf ("%s\n", failures == 0 ? "all ok" : "FAILURES");
         return failures;
@@ -4247,7 +4816,7 @@ int main (int argc, char** argv)
         auto describe = [] (const std::vector<taw::Key>& keys)
         {
             static const char* names[] = { "None", "Char", "Enter", "Backspace", "Escape", "Tab", "Left", "Right", "Up",
-                                           "Down", "Home", "End", "PageUp", "PageDown", "Delete", "F1", "Mouse" };
+                                           "Down", "Home", "End", "PageUp", "PageDown", "Delete", "F1", "Insert", "Mouse" };
             juce::StringArray out;
 
             for (const auto& k : keys)
@@ -4265,7 +4834,7 @@ int main (int argc, char** argv)
             { "\x1b[1;7C", "ctrl+alt+Right" }, { "\x1b[1;6D", "ctrl+shift+Left" }, { "\x1b[1;2A", "shift+Up" },
             { "\x1b" "b", "alt+Left" }, { "\x1b\x10", "ctrl+alt+p" }, { "\x1b" "f", "alt+Right" }, { "\x1b\x1b[C", "alt+Right" }, { "\x1b/", "alt+/" },
             { "\x1b[H", "Home" }, { "\x1b[F", "End" }, { "\x1b[1;2H", "shift+Home" }, { "\x1b[5~", "PageUp" },
-            { "\x1b[6~", "PageDown" }, { "\x1b[3~", "Delete" }, { "\x1bOP", "F1" }, { "\x1bOD", "Left" },
+            { "\x1b[6~", "PageDown" }, { "\x1b[3~", "Delete" }, { "\x1bOP", "F1" }, { "\x1bOD", "Left" }, { "\x1b[2;2~", "shift+Insert" },
             { "\x1a", "ctrl+z" }, { "\x19", "ctrl+y" }, { "\x03", "ctrl+c" }, { "\x16", "ctrl+v" }, { "\x1d", "ctrl+]" },
             { "]", "]" }, { "[", "[" }, { "2m", "2 m" }, { "\xc3\xa9", "\xc3\xa9" }, { "\x1b[Z", "shift+Tab" },
             // kitty keyboard protocol (iTerm2, Ghostty, kitty, WezTerm); cmd counts as alt

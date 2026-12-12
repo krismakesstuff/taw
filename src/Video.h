@@ -103,4 +103,57 @@ private:
     struct Impl;
     std::unique_ptr<Impl> impl;
 };
+
+// Re-rendered picture: a version number at the end of a file's name, before the extension
+// ("shot_v003.mp4", "shot-v3.mov", "shotv0005.mp4"): prefix "shot_v", number 3. number -1: none.
+struct VideoVersion
+{
+    juce::String prefix;
+    int number = -1;
+};
+VideoVersion videoVersion (const juce::String& fileName);
+
+// The highest-numbered sibling of a versioned file: same folder, prefix and extension (the
+// newer one on a tie, v01 and v001). The file itself when there's none higher, or no version.
+juce::File latestVideoVersion (const juce::File&);
+
+// A file another app is writing (a render): says when it has changed from what's loaded and
+// then held still (the same size and time) for a while. Times in milliseconds, any clock.
+struct FileSettle
+{
+    struct Stamp
+    {
+        juce::int64 size = -1, modified = 0; // size -1: no file
+        bool operator== (const Stamp& o) const { return size == o.size && modified == o.modified; }
+        bool operator!= (const Stamp& o) const { return ! (*this == o); }
+    };
+    static Stamp stampOf (const juce::File&);
+
+    void reset (Stamp nowLoaded) { loaded = seen = nowLoaded; since = 0; }
+    bool changed() const { return seen != loaded; } // a change seen, settled or not
+
+    // Called now and then with the file's stamp. A missing file is no change (yet).
+    bool settled (Stamp now, juce::int64 nowMs, juce::int64 settleMs = 1500)
+    {
+        if (now.size < 0 || now == loaded)
+        {
+            seen = loaded;
+            return false;
+        }
+
+        if (now != seen)
+        {
+            seen = now;
+            since = nowMs;
+            return false;
+        }
+
+        return nowMs - since >= settleMs;
+    }
+
+    void accept() { loaded = seen; } // what's seen is loaded now (or given up on, until it changes again)
+
+    Stamp loaded, seen;
+    juce::int64 since = 0;
+};
 } // namespace taw

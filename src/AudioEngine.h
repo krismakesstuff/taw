@@ -278,6 +278,7 @@ struct Graph
     int numBuses = 0;
     ClickSettings click;
     float mixGain = 1.0f;
+    bool mixMuted = false; // the mix bus muted: silence out (after its inserts, so they keep their state)
     Curve mixCurve; // the mix volume's automation, in dB
     // The mix bus's own inserts (A-E, bypassed ones left out), their automated parameters and
     // latency (counted in latency). Only inserts, parameterCurves and latency are used.

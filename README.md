@@ -105,6 +105,12 @@ add Vox       new track                 ?           all commands
 shift+T       track menu (rename, delete...)
 ```
 
+Commands and paths can be pasted onto the command line (and the session screen's lines, the
+pickers' filters): the terminal's own paste, or ctrl+shift+v / shift+insert, which always paste
+the clipboard's text. Ctrl+v pastes taw's clip when you've copied one and nothing is typed,
+otherwise the text. Pasted text is one line, quotes kept (`video "D:\a b\c.mp4"`), and never
+runs by itself: press enter.
+
 ## Instruments
 
 Plug in a MIDI controller and type `inst` (or `inst vital`); on an instrument track the same swaps
@@ -130,8 +136,8 @@ saved on the way down). Running them in their own process is planned.
 taw keeps an index of your sample folders: it measures every sound once, works out what kind
 of drum it is, and lays them all out on a map where sounds that are alike sit together.
 
-**Add your folders.** `index D:\Samples\Drums` (or type `index` and drop a folder on the
-terminal) measures every WAV, AIFF, FLAC, MP3 and OGG under it, on all cores, while you keep
+**Add your folders.** `index D:\Samples\Drums` (or type `index`, drop a folder on the
+terminal, enter) measures every WAV, AIFF, FLAC, MP3 and OGG under it, on all cores, while you keep
 working; the message line counts them and says when it's done. Your folders are only read:
 nothing is written next to your samples, and the index lives in taw's config folder. Indexing a
 folder again only measures what's new or changed. `library` lists the folders and how many
@@ -210,13 +216,17 @@ with `2 pan l30` or alt+[ ].
 
 ## Video
 
-For scoring to picture: `video D:\cuts\reel1.mp4` (or type `video` and drop the file on the
-terminal) opens the video in a window of its own that
+For scoring to picture: `video D:\cuts\reel1.mp4` (or type `video`, drop the file on the
+terminal, enter) opens the video in a window of its own that
 follows the playhead: playing, stopped on the cursor, jumping, looping. It's a normal window
 (put it on another screen, maximise it) that never takes the keyboard from taw. The video
 starts at the session start; `video at 5` (or `video at 1:30`, or `video at -0:05` to skip a
 slate) moves it. `video offset 2` shows the picture two frames late, for a screen that lags;
-`video` shows or hides the window; `video remove` takes it out. The picture allows for what the
+`video` shows or hides the window; `video remove` takes it out. Picture that's still being
+rendered: `video refresh` (or `video r`) loads the file again after it's rendered over, and taw
+does that by itself once a new render of it has finished (after you stop, if it's playing);
+`video latest` switches to the newest `_v002`, `_v003`... beside it, and `video follow` does that
+whenever a newer version finishes rendering. The picture allows for what the
 audio device and plugin delay compensation add, so it matches what you hear. `bv` bounces the
 selection (or, with nothing selected, the whole video) as an MP4: the picture, frame for frame,
 with the mix. The video gets a row under the ruler showing its length and its own timecode: up

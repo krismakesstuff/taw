@@ -900,4 +900,59 @@ juce::Image VideoPlayer::snapshot() const
     const juce::ScopedLock sl (impl->lock);
     return impl->shown.isValid() ? impl->shown.createCopy() : juce::Image();
 }
+
+//==============================================================================
+VideoVersion videoVersion (const juce::String& fileName)
+{
+    const auto stem = juce::File::createFileWithoutCheckingPath (fileName).getFileNameWithoutExtension();
+    int i = stem.length();
+
+    while (i > 0 && juce::CharacterFunctions::isDigit (stem[i - 1]))
+        --i;
+
+    if (i == stem.length() || i == 0 || (stem[i - 1] != 'v' && stem[i - 1] != 'V') || stem.length() - i > 9)
+        return {};
+
+    return { stem.substring (0, i), stem.substring (i).getIntValue() };
+}
+
+juce::File latestVideoVersion (const juce::File& file)
+{
+    const auto version = videoVersion (file.getFileName());
+
+    if (version.number < 0)
+        return file;
+
+    const auto ext = file.getFileExtension();
+    auto best = file;
+    auto bestNumber = version.number;
+    auto bestTime = file.getLastModificationTime();
+
+    for (const auto& f : file.getParentDirectory().findChildFiles (juce::File::findFiles, false, version.prefix + "*" + ext))
+    {
+        const auto v = videoVersion (f.getFileName());
+
+        if (v.number < 0 || ! v.prefix.equalsIgnoreCase (version.prefix) || ! f.getFileExtension().equalsIgnoreCase (ext))
+            continue;
+
+        const auto t = f.getLastModificationTime();
+
+        if (v.number > bestNumber || (v.number == bestNumber && t > bestTime))
+        {
+            best = f;
+            bestNumber = v.number;
+            bestTime = t;
+        }
+    }
+
+    return best;
+}
+
+FileSettle::Stamp FileSettle::stampOf (const juce::File& f)
+{
+    if (! f.existsAsFile())
+        return {};
+
+    return { f.getSize(), f.getLastModificationTime().toMilliseconds() };
+}
 } // namespace taw

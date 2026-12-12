@@ -15,7 +15,9 @@ set "DBG=%ROOT%build\taw_artefacts\Debug\taw.exe"
 
 if /i "%~1"=="build" (
     if not exist "%ROOT%build" cmake -S "%ROOT%." -B "%ROOT%build" -G "Visual Studio 17 2022" -A x64 || exit /b 1
-    cmake --build "%ROOT%build" --config Release
+    rem Idle CPU priority (the compilers it starts inherit it): a session open in taw keeps
+    rem the CPU while this builds.
+    start "" /b /wait /low cmake --build "%ROOT%build" --config Release
     exit /b
 )
 

@@ -10,7 +10,7 @@ namespace taw
 {
 namespace
 {
-constexpr int toolbarH = 32, rulerH = 30, axisW = 76, padY = 12;
+constexpr int toolbarH = 32, rulerH = 30, axisW = 76, padY = 12, scrollH = 14;
 constexpr float grab = 7.0f, dot = 7.0f;
 
 struct SnapChoice
@@ -64,6 +64,16 @@ struct AutoEditor::Graph final : juce::Component, private juce::Timer, private j
             box->setColour (juce::ComboBox::arrowColourId, c.dim);
             addAndMakeVisible (box);
         }
+
+        // Whether playback scrolls the view: taw's setting, shared by every editor.
+        followButton.setTooltip ("the view scrolls with the playhead while taw plays (follow)");
+        followButton.setToggleState (app.editorFollow, juce::dontSendNotification);
+        followButton.onClick = [this] { app.say (app.execute (followButton.getToggleState() ? "follow on" : "follow off")); };
+        followButton.setWantsKeyboardFocus (false);
+        followButton.setColour (juce::ToggleButton::textColourId, c.text);
+        followButton.setColour (juce::ToggleButton::tickColourId, c.accent);
+        followButton.setColour (juce::ToggleButton::tickDisabledColourId, c.dim);
+        addAndMakeVisible (followButton);
 
         // The selected points' value, typed: enter sets it, esc leaves it.
         valueBox.setTextToShowWhenEmpty ("value", c.dim);
@@ -119,6 +129,7 @@ private:
     App& app;
     juce::ComboBox laneBox, snapBox;
     juce::TextEditor valueBox;
+    juce::ToggleButton followButton { "follow" }; // app.editorFollow
     juce::String param;
     std::vector<juce::String> laneParams;
 
@@ -136,8 +147,15 @@ private:
         double beat, val;
     };
 
-    enum class Drag { none, ruler, move, band };
+    enum class Drag { none, ruler, move, band, scroll };
     Drag drag = Drag::none;
+
+    struct Stretch
+    {
+        double from = 0.0, beats = 1.0;
+    };
+    Stretch scrolling {};   // the bar's stretch while its thumb is dragged (it mustn't change under the mouse)
+    float thumbGrab = 0.0f; // where on the thumb it was grabbed, from its left
     std::vector<Orig> origs;
     Orig grabbed;
     double minDelta = 0.0, maxDelta = 0.0;
@@ -160,7 +178,40 @@ private:
         return -1;
     }
 
-    juce::Rectangle<int> plot() const { return { axisW, toolbarH + rulerH + padY, getWidth() - axisW, getHeight() - toolbarH - rulerH - 2 * padY }; }
+    juce::Rectangle<int> plot() const { return { axisW, toolbarH + rulerH + padY, getWidth() - axisW, getHeight() - scrollH - toolbarH - rulerH - 2 * padY }; }
+    double viewBeats() const { return (double) (getWidth() - axisW) * bpp; }
+    juce::Rectangle<int> scrollArea() const { return { axisW, getHeight() - scrollH, getWidth() - axisW, scrollH }; }
+
+    // The scroll bar along the bottom: the stretch of time it stands for (from the session's
+    // start, or the view's if that's before it, to a few bars past the last point, the track's
+    // last clip, the cursor and the view), and where the view's thumb is in it.
+    Stretch scrollStretch() const
+    {
+        double end = std::max (viewStart + viewBeats(), (double) app.cursor / spb());
+
+        if (const auto pts = points(); ! pts.empty())
+            end = std::max (end, (double) pts.back()[ids::beat]);
+
+        if (owner.hasType (ids::TRACK))
+        {
+            for (const auto& clip : Session::clips (owner))
+                end = std::max (end, (double) ((juce::int64) clip[ids::start] + (juce::int64) clip[ids::length]) / spb());
+
+            for (const auto& clip : Session::beatClips (owner))
+                end = std::max (end, Session::clipEnd (clip));
+        }
+
+        const auto from = std::min (0.0, viewStart);
+        return { from, std::max (1.0, end + 4.0 * (double) juce::jmax (1, app.session->beatsPerBar()) - from) };
+    }
+
+    juce::Rectangle<float> scrollThumb (const Stretch& s) const
+    {
+        const auto area = scrollArea().toFloat().reduced (0.0f, 3.0f);
+        const auto w = std::max (24.0f, (float) (viewBeats() / s.beats) * area.getWidth());
+        const auto x = area.getX() + (float) ((viewStart - s.from) / s.beats) * area.getWidth();
+        return { std::min (x, area.getRight() - w), area.getY(), w, area.getHeight() };
+    }
     float xOf (double beat) const { return (float) axisW + (float) ((beat - viewStart) / bpp); }
     double beatAt (float x) const { return viewStart + (double) (x - (float) axisW) * bpp; }
     float yOf (double v) const
@@ -329,6 +380,8 @@ private:
         snapBox.setBounds (bar.removeFromLeft (120));
         bar.removeFromLeft (8);
         valueBox.setBounds (bar.removeFromLeft (96));
+        bar.removeFromLeft (8);
+        followButton.setBounds (bar.removeFromLeft (80));
 
         if (needsFrame)
             frame();
@@ -354,7 +407,7 @@ private:
         g.drawText ((off ? juce::String (L"the lane is off (shift+O on it) \x00b7 ") : juce::String())
                         + (hover.isNotEmpty() ? hover
                                               : juce::String (L"double-click: a point (on one: takes it away) \x00b7 drag: move (shift: fine \x00b7 ctrl: value only \x00b7 alt: off the grid) \x00b7 drag space: select \x00b7 arrows nudge \x00b7 f: fit \x00b7 ctrl+wheel / alt+wheel: zoom")),
-                    valueBox.getRight() + 12, 0, getWidth() - valueBox.getRight() - 18, toolbarH, juce::Justification::centredLeft, true);
+                    followButton.getRight() + 12, 0, getWidth() - followButton.getRight() - 18, toolbarH, juce::Justification::centredLeft, true);
 
         // Ruler: bar numbers, beat ticks when there's room; the track's clips along its foot.
         g.setColour (c.panel);
@@ -522,6 +575,11 @@ private:
         if (app.engine.isRolling())
             line (app.heardPlayhead(), app.recording ? c.rec : c.play, 2.0f);
 
+        // The scroll bar, over the foot of everything: the view's thumb, brighter while it's dragged.
+        g.setColour (c.panel);
+        g.fillRect (scrollArea());
+        g.setColour (drag == Drag::scroll ? c.text : c.dim);
+        g.fillRoundedRectangle (scrollThumb (drag == Drag::scroll ? scrolling : scrollStretch()), 3.0f);
     }
 
     //==============================================================================
@@ -552,7 +610,7 @@ private:
         if (app.session == nullptr || ! owner.isValid())
             return;
 
-        if (e.y < toolbarH + rulerH || e.x < axisW)
+        if (e.y < toolbarH + rulerH || e.x < axisW || e.y >= getHeight() - scrollH)
         {
             hover.clear();
             setMouseCursor (juce::MouseCursor::NormalCursor);
@@ -637,6 +695,17 @@ private:
         if (e.x < axisW)
             return;
 
+        // The scroll bar: the thumb drags; a press beside it brings the view there first.
+        if (scrollArea().contains (e.getPosition()))
+        {
+            scrolling = scrollStretch();
+            const auto thumb = scrollThumb (scrolling);
+            thumbGrab = thumb.contains (e.position.x, thumb.getCentreY()) ? e.position.x - thumb.getX() : thumb.getWidth() * 0.5f;
+            drag = Drag::scroll;
+            mouseDrag (e);
+            return;
+        }
+
         if (const auto p = pointAt (e.position); p.isValid())
         {
             if (e.mods.isShiftDown() && isSelected (p) && selected.size() > 1)
@@ -713,6 +782,14 @@ private:
                 break;
             }
 
+            case Drag::scroll:
+            {
+                const auto area = scrollArea().toFloat();
+                viewStart = scrolling.from + (double) ((e.position.x - thumbGrab - area.getX()) / area.getWidth()) * scrolling.beats;
+                viewStart = std::max (-viewBeats() * 0.5, viewStart);
+                break;
+            }
+
             case Drag::none:
                 break;
         }
@@ -741,7 +818,7 @@ private:
     // Double-click: a point there (on the grid), or the point under the mouse taken away.
     void mouseDoubleClick (const juce::MouseEvent& e) override
     {
-        if (app.session == nullptr || ! owner.isValid() || e.y < toolbarH + rulerH || e.x < axisW)
+        if (app.session == nullptr || ! owner.isValid() || e.y < toolbarH + rulerH || e.x < axisW || e.y >= getHeight() - scrollH)
             return;
 
         drag = Drag::none; // the second press started a drag: there's nothing to drag now
@@ -818,6 +895,15 @@ private:
         const auto at = beatAt (x);
         bpp = juce::jlimit (1.0e-4, 16.0, bpp * factor);
         viewStart = at - (double) (x - (float) axisW) * bpp;
+    }
+
+    // The keys' zoom: taw's cursor ends up in the middle of the view, so what you zoomed in on
+    // is there without scrolling to it. While taw plays with follow on it's the playhead.
+    void zoomToCursor (double factor)
+    {
+        const auto middle = (double) (app.engine.isRolling() && app.editorFollow ? app.heardPlayhead() : app.cursor) / spb();
+        bpp = juce::jlimit (1.0e-4, 16.0, bpp * factor);
+        viewStart = std::max (-viewBeats() * 0.5, middle - viewBeats() * 0.5);
     }
 
     //==============================================================================
@@ -897,8 +983,6 @@ private:
         const auto code = kp.getKeyCode();
         const bool plain = ! ctrlOrCmd (mods) && ! mods.isAltDown();
         const bool some = ! selected.empty();
-        const auto cursorX = xOf ((double) app.cursor / spb());
-        const auto around = cursorX >= (float) axisW && cursorX <= (float) getWidth() ? cursorX : (float) (axisW + getWidth()) * 0.5f;
 
         // The arrows nudge the selected points: up and down a small step in value (shift: ten
         // of them), left and right a grid step in time.
@@ -938,9 +1022,9 @@ private:
             frameValues (true);
         }
         else if (((ch == '+' || ch == '=') && ! ctrlOrCmd (mods)) || (ch == 't' && plain))
-            zoomAround (around, 1.0 / 1.5);
+            zoomToCursor (1.0 / 1.5);
         else if ((ch == '-' && ! ctrlOrCmd (mods)) || (ch == 'r' && plain))
-            zoomAround (around, 1.5);
+            zoomToCursor (1.5);
         else if (code == juce::KeyPress::escapeKey)
         {
             if (some)
@@ -972,7 +1056,12 @@ private:
         if (app.session == nullptr || ! owner.isValid())
             return;
 
-        if (app.engine.isRolling() && drag == Drag::none)
+        // The setting is shared (the follow command, project, another editor's box).
+        if (followButton.getToggleState() != app.editorFollow)
+            followButton.setToggleState (app.editorFollow, juce::dontSendNotification);
+
+        // Playback takes the view along only with follow on, and never under a drag.
+        if (app.editorFollow && app.engine.isRolling() && drag == Drag::none)
         {
             const auto at = (double) app.heardPlayhead() / spb(), width = (double) (getWidth() - axisW) * bpp;
 

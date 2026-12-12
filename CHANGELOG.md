@@ -2,6 +2,65 @@
 
 ## Unreleased
 
+- Pasting text: commands and paths pasted into taw land on the line you're typing in, at its
+  cursor: the command line (a marker's name and `save as` too), the session screen's name, its
+  `:` line and ctrl+l's folder, the hub page's line, the plugin / bus / automation pickers'
+  filters and the browser's filter. Pasted text never runs (press enter) and never fires
+  hotkeys; short pastes like `2m` no longer fall through as keys. Line breaks become spaces
+  (a trailing one is dropped) and quotes stay, so `video "D:\a b\c.mp4"` arrives intact.
+  Where the terminal sends ctrl+v as a key (conhost, Windows Terminal without its binding),
+  taw reads the clipboard itself: ctrl+v pastes taw's clip when one is copied and nothing is
+  typed, otherwise the clipboard's text; ctrl+shift+v and shift+insert always paste the text.
+  Typing `video` or `index` and then dropping a file now waits for enter, as a paste does.
+
+- Re-rendered video: `video refresh` (or `video r`) opens the session's video file again, in
+  the same window with the same start and offset, on the frame for the playhead, for a render
+  written over the old one (a new length is fine). taw also notices by itself: once the file
+  has changed on disk and held still for a moment (a render is written a bit at a time), it
+  reloads it, or, while taw plays or records, says so and reloads it when taw stops. `video
+  latest` switches to the newest version beside it (`shot_v001.mp4` to `shot_v004.mp4`: same
+  folder, name and extension, the highest number), one undo step, start and offset kept.
+  `video follow` (on / off, saved with the session, a row in `project`) does that by itself
+  whenever a newer version is rendered, again once it's finished and not while taw plays; an
+  undone switch isn't made again until there's a newer one still. The audio is never touched.
+
+- Save as: `save as Song 2` (or ctrl+shift+s, which puts `save as <this name>` on the line to
+  edit) saves the session as it is now, unsaved edits and plugin settings too, into a new folder
+  beside this one (or a full path), and taw carries on in the new one, undo history and all.
+  Its audio, plugin states, samples and history come along; bounces and backups don't. The
+  original stays as it was last saved (the changes it was holding went into the copy). A name
+  that's taken is refused.
+
+- Mix mute: `mix m` (or shift+M on the Mix row) silences the mix bus in your ears, an M on the
+  Mix row while it's on; again (or `mix m off`, `mix unmute`) to hear it. The mix's inserts keep
+  running under it, so a reverb or limiter picks up where it was. Bounces ignore it and play the
+  mix as it is. It's saved with the session.
+
+- Zooming an editor with the keys (`r` `t`, `+` `-`) puts taw's cursor in the middle of the
+  window, in all four editors, so what you zoomed in on is there without scrolling to it
+  (while taw plays with follow on, the playhead). Ctrl+wheel still zooms around the mouse.
+- The hit editor and the automation editor have a scroll bar for time along the bottom, as
+  the audio and MIDI editors have: drag the thumb, or press beside it to bring the view there.
+- Editors can stay put during playback: `follow off` (or the `follow` box in an editor's
+  toolbar, or the row in `project`) stops the editor windows scrolling with the playhead, so
+  an edit you're in the middle of isn't carried away while taw plays on. `follow` again turns
+  it back on. It's for every session, and doesn't change the timeline. An editor never scrolls
+  under a mouse drag either way, and the view still follows the cursor when the keys move it.
+- The hit editor: a sample track's hits in a window of their own, for the mouse, like the
+  other editors. Shift+E on a sample track (or `edit`, or a double-click on its lane) opens
+  it; on a kit it opens with a row for every pad, so the whole beat is in one grid. Double-click
+  a cell for a hit (on a hit: takes it away, as a right-click does); ctrl+click makes one at
+  once, and dragging on draws one in every cell crossed. Hits drag in time to the snap grid
+  (ctrl: off it; alt: a copy), a drag over empty space selects several, the arrows nudge them
+  (up / down: velocity), and the lane underneath sets each hit's velocity. A new hit is heard
+  as it lands, and a click on a row's name plays its sample.
+
+- Noise meters: `noise` puts every meter (inputs, tracks, buses, the mix) on a low scale, a
+  full bar at -40 dB and an empty one at -120, so the hiss or hum you can hear but the usual
+  meters leave dark shows up, track by track. The peak readouts go down to -150 dB and light
+  up from -80. NOISE METERS shows in the transport bar while it's on; `noise` again (or
+  `noise off`) goes back. It isn't saved, and it's a row in `project` too.
+
 - Buffer size: `buffer 128` sets the audio device's buffer (the nearest size its driver
   offers), `buffer` alone says what it is and lists the sizes. Also a row in `project`, where
   left and right step through them. It's kept with the device, for every session, and is

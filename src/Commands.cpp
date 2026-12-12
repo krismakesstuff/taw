@@ -135,7 +135,7 @@ const char* const verbs[] = { "r", "rec", "play", "stop", "mark", "click", "c", 
                               "sample", "audio", "remove", "rm", "pat", "sel", "copy", "cut", "paste", "dup", "repeat", "again", "del", "close",
                               "inst", "ed", "edit", "scan", "midi", "stats", "phone", "fill",
                               "bus", "out", ">", "send", "io", "count", "fx", "ins",
-                              "pan", "mono", "stereo", "lowlat", "browse", "index", "library", "video", "keycast", "cam", "credits", "bv", "lane", "pt", "map", "unmap", "aw", "auto", "hub", "pl", "clip", "xfade", "declick", "kit", "note", "choke", "pad" };
+                              "pan", "mono", "stereo", "lowlat", "noise", "follow", "browse", "index", "library", "video", "keycast", "cam", "credits", "bv", "lane", "pt", "map", "unmap", "aw", "auto", "hub", "pl", "clip", "xfade", "declick", "kit", "note", "choke", "pad" };
 
 // Splits "i2" into verb "i" + argument "2". The longest known verb wins ("mon" over "m").
 // Letters directly after a verb only count as an argument for names, click modes and bounce
@@ -370,6 +370,47 @@ Result App::setLowLatency (const juce::String& argIn)
                          + juce::String (mixLatency * 1000.0 / sampleRate(), 1) + L" ms late \x00b7 lowlat again restores them");
 }
 
+// noise (toggle) | noise on | noise off
+Result App::setNoiseMeters (const juce::String& argIn)
+{
+    const auto arg = argIn.trim().toLowerCase();
+
+    if (arg.isEmpty())
+        noiseMeters = ! noiseMeters;
+    else if (arg == "on" || arg == "off")
+        noiseMeters = arg == "on";
+    else
+        return Result::fail ("noise [on|off]");
+
+    // The peaks held from the other scale would read as noise (or hide it) for two seconds.
+    for (auto& m : inputMeters) m.hold = m.level;
+    for (auto& m : trackMeters) m.hold = m.level;
+    for (auto& m : masterMeters) m.hold = m.level;
+
+    if (! noiseMeters)
+        return Result::good (L"noise meters off \x00b7 the meters are back to -60 to 0 dB");
+
+    return Result::good (L"noise meters on \x00b7 a full bar is -40 dB, an empty one -120 \x00b7 stop, or solo a track, and read its peak \x00b7 noise again for the usual scale");
+}
+
+// follow (toggle) | follow on | follow off: the editor windows scroll with the playhead, or stay put
+Result App::setEditorFollow (const juce::String& argIn)
+{
+    const auto arg = argIn.trim().toLowerCase();
+
+    if (arg.isEmpty())
+        editorFollow = ! editorFollow;
+    else if (arg == "on" || arg == "off")
+        editorFollow = arg == "on";
+    else
+        return Result::fail ("follow [on|off]");
+
+    saveSettings();
+
+    return Result::good (editorFollow ? L"follow on \x00b7 the editor windows scroll with the playhead"
+                                      : L"follow off \x00b7 the editor windows stay where you put them while taw plays \x00b7 follow again scrolls them");
+}
+
 // count 4 | count off (or 0) | count rec (only when recording starts) | count always / count a (play too)
 Result App::setCountIn (const juce::String& argIn)
 {
@@ -430,6 +471,7 @@ std::vector<App::Setting> App::projectSettings() const
         { "Low latency mode", onOff (lowLatency) + (lowLatency ? juce::String (L" \x00b7 plugins over the limit bypassed") : juce::String()), {} },
         { "Low latency limit", s[ids::lowLatencyMax].toString() + " samples (" + juce::String ((double) s[ids::lowLatencyMax] * 1000.0 / sampleRate(), 1) + " ms)",
           "lowlat " },
+        { "Noise meters", onOff (noiseMeters) + (noiseMeters ? juce::String (L" \x00b7 a full bar is -40 dB") : juce::String()), {} },
         { "Buffer size (all sessions)", bufferText(), "buffer " },
         { "Track height", juce::String (height) + (height == 1 ? " row" : " rows"), "height " },
         { "Bounce format", s[ids::bounceFormat].toString(), {} },
@@ -441,11 +483,14 @@ std::vector<App::Setting> App::projectSettings() const
         { "Video offset", (int) s[ids::videoOffset] == 0 ? juce::String ("0 frames")
                                                          : juce::String ((int) s[ids::videoOffset]) + ((int) s[ids::videoOffset] > 0 ? " frames (picture late)" : " frames (picture early)"),
           "video offset " },
+        { "Video follows new versions", (bool) s[ids::videoFollow] ? juce::String (L"on  (name_v002.mp4 is switched to once rendered)")
+                                                                  : juce::String (L"off  (video latest switches by hand)"), {} },
         { "Sample rate", juce::String (sampleRate() / 1000.0, 1) + L" kHz  (set when the session was made)", {}, false },
         { "Theme (all sessions)", theme, {} },
         { "New session rate", juce::String (newRate / 1000.0, newRate == 44100.0 || newRate == 88200.0 ? 1 : 0) + L" kHz  (all sessions)", {} },
         { "Dated new sessions", dateSessionNames ? "on  (" + datedName ("name") + ", all sessions)" : juce::String ("off"), {} },
         { "Keycast (all sessions)", keycastShown && ! keycastClosed ? juce::String ("shown  (keycast font|color|bg|size|fade)") : juce::String ("hidden"), "keycast " },
+        { "Editors follow playback (all sessions)", editorFollow ? juce::String ("on") : juce::String ("off  (an editor's view stays put while taw plays)"), {} },
         { "Agents (all sessions)", agentsOn ? juce::String ("on  (taw --mcp can edit the session open here)") : juce::String ("off"), {} },
     };
 }
@@ -479,6 +524,7 @@ Result App::stepSetting (int index, int direction)
     if (name == "Count-in when")  return execute (juce::String ("count ") + (s[ids::countInWhen].toString() == "always" ? "rec" : "always"));
     if (name == "Latency compensation") return execute ("lat");
     if (name == "Low latency mode") return execute ("lowlat");
+    if (name == "Noise meters")   return execute ("noise");
     if (name == "Low latency limit") return execute ("lowlat " + juce::String (juce::jlimit (0, 8192, (int) s[ids::lowLatencyMax] + direction * 64)));
     if (name.startsWith ("Buffer size"))
     {
@@ -520,12 +566,14 @@ Result App::stepSetting (int index, int direction)
     }
 
     if (name.startsWith ("Keycast")) return execute ("keycast");
+    if (name.startsWith ("Editors follow")) return execute ("follow");
     if (name.startsWith ("Agents")) return agentsCommand ({});
     if (name.startsWith ("Show bounces")) return execute ((bool) s[ids::bounceReveal] ? "bounces off" : "bounces on");
 
     // The video: left/right shows or hides it, moves its start a frame, or its offset a frame.
     if (name == "Video") return execute ("video");
     if (name == "Video offset") return execute ("video offset " + juce::String (juce::jlimit (-100, 100, (int) s[ids::videoOffset] + direction)));
+    if (name.startsWith ("Video follows")) return execute ("video follow");
 
     if (name == "Video start")
     {
@@ -891,8 +939,19 @@ Result App::execute (const juce::String& line)
         return Result::good();
     }
 
-    // The mix only has a volume (for now).
+    // The mix has a volume, a mute, inserts and automation lanes.
     const bool onMix = p.mix || (! p.hasSelector && selectedTracks().empty() && mixFocused());
+
+    // mix m / mix mute (shift+M on the Mix row): the mix bus silent in your ears, or back.
+    // "mix m on" / "off" set it. Bounces ignore it: they play the mix as it is.
+    if (onMix && (v == "m" || v == "mute" || v == "unmute"))
+    {
+        const auto arg = p.args[0].toLowerCase();
+        const bool on = v == "unmute" ? false : arg == "on" ? true : arg == "off" ? false : ! (bool) session->tree()[ids::mixMute];
+        session->tree().setProperty (ids::mixMute, on, um());
+        return Result::good (on ? L"mix muted \x00b7 you hear nothing (bounces still play it) \x00b7 mix m again to hear it"
+                                : L"mix unmuted");
+    }
 
     if (onMix && (v == "v" || v == "vol"))
     {
@@ -916,7 +975,7 @@ Result App::execute (const juce::String& line)
     }
 
     if (p.mix)
-        return Result::fail ("the mix takes v, fx, lane and auto, e.g. mix v -3, mix fx limiter, mix lane vol");
+        return Result::fail ("the mix takes v, m, fx, lane and auto, e.g. mix v -3, mix m, mix fx limiter, mix lane vol");
 
     // Global verbs ------------------------------------------------------------
     // rec records the armed tracks (ctrl+space does the same); "1 rec" arms exactly track 1
@@ -928,6 +987,8 @@ Result App::execute (const juce::String& line)
     if (v == "click" || v == "c")  return setClick (p.args[0]);
     if (v == "count")              return setCountIn (p.args[0]);
     if (v == "lowlat")             return setLowLatency (p.args[0]);
+    if (v == "noise")              return setNoiseMeters (p.args[0]);
+    if (v == "follow")             return setEditorFollow (p.args[0]);
     if (v == "l" || v == "loop")   return setLoop (p.args[0]);
     if (v == "b" || v == "bounce") return startBounce (p.args);
     if (v == "bv")                 return startBounce (p.args, true);
@@ -1244,6 +1305,12 @@ Result App::execute (const juce::String& line)
         return paste (targets.empty() ? -1 : targets.front());
     }
 
+    // "save as Song 2" (or "saveas"): a copy under a new name, and taw carries on in it.
+    if (v == "save" && p.args[0].equalsIgnoreCase ("as"))
+        return saveSessionAs (p.rest.substring (2));
+    if (v == "saveas")
+        return saveSessionAs (p.rest);
+
     if (v == "save")
         return saveSession();
 
@@ -1425,7 +1492,7 @@ Result App::execute (const juce::String& line)
         return Result::fail (L"no tracks \x2014 add");
 
     if (targets.empty())
-        return Result::fail ("the mix only takes v, e.g. v -3");
+        return Result::fail ("the mix takes v, m, fx, lane and auto, e.g. v -3, m");
 
     // From the bar or markers row, defaultTargets is every track (for edits); track settings
     // want a track named or focused.

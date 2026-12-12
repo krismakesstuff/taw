@@ -137,6 +137,7 @@ Key csiKey (const std::string& params, char final)
             switch (p[0])
             {
                 case 1: case 7:  k.code = Key::Home; break;
+                case 2:          k.code = Key::Insert; break;
                 case 4: case 8:  k.code = Key::End; break;
                 case 3:          k.code = Key::Delete; break;
                 case 5:          k.code = Key::PageUp; break;
@@ -593,6 +594,45 @@ void Console::setClipboardText (const char* text)
 #else
     (void) text;
 #endif
+}
+
+std::string Console::getClipboardText()
+{
+    // macOS: pbpaste. Elsewhere whichever clipboard tool there is (Wayland's, then X's); none
+    // installed reads as an empty clipboard.
+#if defined(__APPLE__)
+    const char* commands[] = { "pbpaste 2>/dev/null" };
+#else
+    const char* commands[] = { "wl-paste --no-newline 2>/dev/null", "xclip -selection clipboard -o 2>/dev/null", "xsel --clipboard --output 2>/dev/null" };
+#endif
+    std::string text;
+
+    for (const auto* command : commands)
+    {
+        auto* pipe = popen (command, "r");
+
+        if (pipe == nullptr)
+            continue;
+
+        char buffer[4096];
+
+        while (text.size() < 256 * 1024) // a command line, not a document
+        {
+            const auto n = std::fread (buffer, 1, sizeof (buffer), pipe);
+
+            if (n == 0)
+                break;
+
+            text.append (buffer, n);
+        }
+
+        const bool ok = pclose (pipe) == 0;
+
+        if (ok || ! text.empty())
+            break;
+    }
+
+    return text;
 }
 
 int Console::width() const

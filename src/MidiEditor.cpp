@@ -85,6 +85,7 @@ Key keyForTaw (const juce::KeyPress& kp)
     else if (code == juce::KeyPress::pageDownKey)  k.code = Key::PageDown;
     else if (code == juce::KeyPress::deleteKey)    k.code = Key::Delete;
     else if (code == juce::KeyPress::F1Key)        k.code = Key::F1;
+    else if (code == juce::KeyPress::insertKey)    k.code = Key::Insert;
     else
     {
         k.code = Key::Char;
@@ -121,7 +122,7 @@ struct MidiEditor::Roll final : juce::Component, private juce::Timer, private ju
         for (int i = 0; i < (int) std::size (laneChoices); ++i)
             laneBox.addItem (laneChoices[i].name, i + 1);
 
-        for (auto* c : { (juce::Component*) &gridBox, (juce::Component*) &laneBox, (juce::Component*) &quantizeButton })
+        for (auto* c : { (juce::Component*) &gridBox, (juce::Component*) &laneBox, (juce::Component*) &quantizeButton, (juce::Component*) &followButton })
         {
             c->setWantsKeyboardFocus (false); // the keys stay with the notes
             addAndMakeVisible (c);
@@ -132,6 +133,11 @@ struct MidiEditor::Roll final : juce::Component, private juce::Timer, private ju
         laneBox.setSelectedId (1, juce::dontSendNotification);
         quantizeButton.onClick = [this] { quantize(); };
         quantizeButton.setTooltip ("snap note starts to the grid (the selection, or every note)");
+
+        // Whether playback scrolls the view: taw's setting, shared by every editor.
+        followButton.setTooltip ("the view scrolls with the playhead while taw plays (follow)");
+        followButton.setToggleState (app.editorFollow, juce::dontSendNotification);
+        followButton.onClick = [this] { app.say (app.execute (followButton.getToggleState() ? "follow on" : "follow off")); };
         styleControls();
         startTimerHz (30);
     }
@@ -190,6 +196,7 @@ private:
     App& app;
     juce::ComboBox gridBox, laneBox;
     juce::TextButton quantizeButton { "quantize" };
+    juce::ToggleButton followButton { "follow" }; // app.editorFollow
 
     double viewBeat = 0.0, pxPerBeat = 64.0, scrollY = 0.0;
     int rowH = 12, laneNum = -1;
@@ -735,6 +742,8 @@ private:
         quantizeButton.setBounds (bar.removeFromLeft (84));
         bar.removeFromLeft (6);
         laneBox.setBounds (bar.removeFromLeft (200));
+        bar.removeFromLeft (6);
+        followButton.setBounds (bar.removeFromLeft (80));
 
         if (needsFrame)
             frameClip();
@@ -753,6 +762,9 @@ private:
         quantizeButton.setColour (juce::TextButton::buttonColourId, colours.panel);
         quantizeButton.setColour (juce::TextButton::textColourOffId, colours.text);
         quantizeButton.setColour (juce::ComboBox::outlineColourId, colours.faint);
+        followButton.setColour (juce::ToggleButton::textColourId, colours.text);
+        followButton.setColour (juce::ToggleButton::tickColourId, colours.accent);
+        followButton.setColour (juce::ToggleButton::tickDisabledColourId, colours.dim);
     }
 
     void paint (juce::Graphics& g) override
@@ -770,7 +782,7 @@ private:
         g.fillRect (0, 0, getWidth(), toolbarH);
         g.setColour (colours.dim);
         g.drawText (L"double-click: new note \x00b7 drag: move (alt: copy, ctrl: off the grid) \x00b7 ctrl+c x v \x00b7 edge: length \x00b7 right-click: delete \x00b7 r t / ctrl+wheel: zoom",
-                    laneBox.getRight() + 12, 0, getWidth() - laneBox.getRight() - 18, toolbarH, juce::Justification::centredLeft, true);
+                    followButton.getRight() + 12, 0, getWidth() - followButton.getRight() - 18, toolbarH, juce::Justification::centredLeft, true);
 
         const auto roll = rollArea();
         const auto bpb = beatsPerBar();
@@ -1602,14 +1614,13 @@ private:
         return true;
     }
 
-    // Around taw's cursor when it's in view, else the middle.
+    // The keys' zoom: taw's cursor ends up in the middle of the view, so what you zoomed in on
+    // is there without scrolling to it. While taw plays with follow on it's the playhead.
     void zoomBy (double factor)
     {
-        const auto cursorX = xOf ((double) app.cursor / spb());
-        const auto x = cursorX >= (float) keysW && cursorX <= (float) getWidth() ? cursorX : (float) (keysW + getWidth()) * 0.5f;
-        const auto at = beatAt (x);
+        const auto middle = (double) (app.engine.isRolling() && app.editorFollow ? app.heardPlayhead() : app.cursor) / spb();
         pxPerBeat = juce::jlimit (2.0, 800.0, pxPerBeat * factor);
-        viewBeat = at - (x - keysW) / pxPerBeat;
+        viewBeat = std::max (-visibleBeats() * 0.5, middle - visibleBeats() * 0.5);
     }
 
     //==============================================================================
@@ -1618,8 +1629,12 @@ private:
         if (app.session == nullptr || ! clip.isValid())
             return;
 
-        // The view follows the playhead (as taw's does), unless you're dragging something.
-        if (app.engine.isRolling() && drag == Drag::none)
+        // The setting is shared (the follow command, project, another editor's box).
+        if (followButton.getToggleState() != app.editorFollow)
+            followButton.setToggleState (app.editorFollow, juce::dontSendNotification);
+
+        // The view follows the playhead (as taw's does) with follow on, unless you're dragging something.
+        if (app.editorFollow && app.engine.isRolling() && drag == Drag::none)
         {
             const auto at = (double) app.heardPlayhead() / spb();
 

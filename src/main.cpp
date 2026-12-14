@@ -2229,7 +2229,13 @@ int main (int argc, char** argv)
             }
         }
 
+        // As the terminal drops a folder with a space in it: quoted on Windows (where a backslash
+        // is the path's own separator), backslash-escaped on macOS.
+#if JUCE_WINDOWS
+        std::printf ("       %s\n", run ("index " + samples.getFullPathName().quoted()).toRawUTF8());
+#else
         std::printf ("       %s\n", run ("index " + samples.getFullPathName().replace (" ", "\\ ")).toRawUTF8());
+#endif
         check (! app->messageIsError, ":index <folder> starts indexing with no session");
 
         for (int i = 0; i < 500 && app->isIndexing(); ++i)

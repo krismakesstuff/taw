@@ -1458,12 +1458,16 @@ int main (int argc, char** argv)
         const auto spb = s.samplesPerBeat();
         const auto pass = (juce::int64) std::llround (4.0 * spb); // a bar's loop from the start
 
-        // Audio: a take through two whole passes and half a third, 100 samples early (latency).
-        audio.appendChild (Session::makeClip ("audio/m.wav", 0, 0, 10), nullptr);
+        // Audio: a take through two whole passes and half a third, 100 samples early (latency),
+        // over a clip on the main that runs on past the loop: the pass on the main cuts what it
+        // covers out of that clip (clips cut what they cover), leaving its part past the loop.
+        audio.appendChild (Session::makeClip ("audio/m.wav", 0, 0, pass + 10), nullptr);
         app.placeLoopTake (0, "audio/take.wav", -100, pass * 5 / 2 + 100, { 0, pass });
         const auto audioLists = Session::playlists (audio);
         const auto mainClips = Session::clips (audio);
         check ("two passes: one playlist, the last on the main", audioLists.size() == 1 && mainClips.size() == 2);
+        check ("...cutting what it covers of the main's clip", mainClips.size() == 2 && (juce::int64) mainClips[0][ids::start] == pass
+                                                                  && (juce::int64) mainClips[0][ids::offset] == pass && (juce::int64) mainClips[0][ids::length] == 10);
         check ("the playlist is the main as it was plus pass 1",
                audioLists.size() == 1 && Session::clips (audioLists[0]).size() == 2 && (juce::int64) Session::clips (audioLists[0])[1][ids::offset] == 100
                    && (juce::int64) Session::clips (audioLists[0])[1][ids::start] == 0 && (juce::int64) Session::clips (audioLists[0])[1][ids::length] == pass);
@@ -1496,7 +1500,8 @@ int main (int argc, char** argv)
         check ("pl 1: the playlist plays", Session::mainPlaylistName (audio) == audio[ids::name].toString() + ".01"
                                                && Session::clips (audio).size() == 2 && (juce::int64) Session::clips (audio)[1][ids::offset] == 100);
         app.execute ("pl 1");
-        check ("pl 1 again: back as it was", ! audio.hasProperty (ids::playlist) && (juce::int64) Session::clips (audio)[1][ids::offset] == pass + 100);
+        check ("pl 1 again: back as it was", ! audio.hasProperty (ids::playlist) && Session::clips (audio).size() == 2
+                                                 && (juce::int64) Session::clips (audio)[1][ids::offset] == pass + 100);
         app.execute ("pl new");
         check ("pl new: an empty main named .02", Session::clips (audio).empty() && Session::mainPlaylistName (audio).endsWith (".02")
                                                      && Session::playlists (audio).size() == 2);

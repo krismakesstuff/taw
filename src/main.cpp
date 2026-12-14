@@ -2359,6 +2359,16 @@ int main (int argc, char** argv)
         // An edit, then "don't save".
         {
             auto app = open();
+
+            // Last-saved bounces bar 1 to the end of the last clip: a session with nothing on its
+            // tracks' mains (only on playlists, say) has nothing to bounce, and can't test it.
+            if (app->session == nullptr || app->session->contentEnd() <= 0)
+            {
+                std::printf ("FAILED  %s has nothing to bounce (no clips on its tracks' mains): give --savetest a session that plays\n",
+                             source.getFileName().toRawUTF8());
+                return 1;
+            }
+
             check (! app->unsaved, "freshly opened: nothing unsaved");
             const auto before = sessionFile.getLastModificationTime();
             std::printf ("       %s\n", app->execute ("bpm " + juce::String (bpm0 + 7)).message.toRawUTF8());
@@ -2422,7 +2432,8 @@ int main (int argc, char** argv)
             check (key (taw::Key::Tab, false) == Area::templates, "tab: round to the new session");
             check (key (taw::Key::Tab, false, true) == Area::bounces, "shift+tab: back to bounces");
             check (key (taw::Key::Tab, false, true) == Area::sessions, "shift+tab: sessions");
-            check (key (taw::Key::Right, false) == Area::sessions, "right stays in the area");
+            // Left and right step between areas too (nothing playing, so they don't seek).
+            check (key (taw::Key::Right, false) == Area::bounces && key (taw::Key::Left, false) == Area::sessions, "right and left: between areas");
 
             // The name is a text field: typing from a list starts it, the arrows move in it.
             type ("big song");
@@ -2473,13 +2484,23 @@ int main (int argc, char** argv)
 
             app->playBounce (mp3);
 
-            while (! app->bouncePlayer->loaded.load())
-                juce::Thread::sleep (10);
+            // With no audio device there's nothing to play it through: taw says so and plays nothing.
+            if (app->engine.devices().getCurrentAudioDevice() == nullptr)
+            {
+                check (app->bouncePlayer == nullptr && app->messageIsError && app->message.contains ("no audio device"),
+                       "no audio device: says so, nothing plays");
+                std::printf ("       %s\n", app->message.toRawUTF8());
+            }
+            else
+            {
+                while (app->bouncePlayer != nullptr && ! app->bouncePlayer->loaded.load())
+                    juce::Thread::sleep (10);
 
-            app->pollBackgroundBounces();
-            check (app->bouncePlayer != nullptr && app->bounceLengthSeconds() > 1.0, "it plays");
-            std::printf ("       %.1f s long\n", app->bounceLengthSeconds());
-            app->stopBounce();
+                app->pollBackgroundBounces();
+                check (app->bouncePlayer != nullptr && app->bounceLengthSeconds() > 1.0, "it plays");
+                std::printf ("       %.1f s long\n", app->bounceLengthSeconds());
+                app->stopBounce();
+            }
         }
 
         // "Save only": session.json, no bounce.

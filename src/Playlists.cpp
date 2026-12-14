@@ -361,6 +361,7 @@ juce::ValueTree App::takePlaylist (juce::ValueTree track, juce::ValueTree take)
 
     p.appendChild (take, nullptr); // on top: it plays over what was there
     track.appendChild (p, um());
+    layOver (take); // and cuts what it covers out of the copies, as on the main (an audio take)
     return p;
 }
 

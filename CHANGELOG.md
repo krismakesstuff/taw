@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Loop recording: each earlier pass on its playlist now cuts what it covers out of the main's
+  clips copied there, as the last pass does on the main (a clip under it no longer lay hidden
+  in the playlist, to come back when that playlist was made the main).
+
 - Pasting text: commands and paths pasted into taw land on the line you're typing in, at its
   cursor: the command line (a marker's name and `save as` too), the session screen's name, its
   `:` line and ctrl+l's folder, the hub page's line, the plugin / bus / automation pickers'

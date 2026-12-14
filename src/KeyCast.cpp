@@ -5,6 +5,8 @@
  #include <windows.h>
 #endif
 
+#include "ViewClose.h"
+
 namespace taw
 {
 juce::String KeyCastLog::name (const Key& k)
@@ -232,11 +234,15 @@ struct KeyCast::Impl
         }
 
         // Windows: never activated, so clicking or dragging it leaves the keyboard in the terminal.
+        // Its close button hides it; a close from outside (taskkill) quits taw (ViewClose.h).
         void noActivate()
         {
 #if JUCE_WINDOWS
             if (auto* hwnd = (HWND) getWindowHandle())
+            {
                 SetWindowLongPtrW (hwnd, GWL_EXSTYLE, GetWindowLongPtrW (hwnd, GWL_EXSTYLE) | WS_EX_NOACTIVATE | WS_EX_APPWINDOW);
+                watchViewClose (hwnd);
+            }
 #endif
         }
 

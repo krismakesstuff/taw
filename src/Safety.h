@@ -31,6 +31,7 @@ void rememberConsole (const termios&);
 // terminal window (SIGHUP) or SIGTERM asks the app to quit; nothing needs to wait.
 void installCloseHandler();
 bool closeRequested();
+void requestClose(); // the same, from inside taw: a view window closed from outside (taskkill)
 void shutdownComplete();
 
 // This process's id, and whether a pid is a taw that's running (not a reused pid).

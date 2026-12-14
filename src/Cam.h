@@ -53,8 +53,19 @@ private:
 
 class CamPool;
 
+// A tile's name label, in its picture's top-left corner: the font (scaled with the tile), the
+// dark box and the text's place in it. The box is as wide as the text as drawn (measured the
+// way Graphics::drawText lays it out, rounded up), cut short only by the place's own width.
+struct CamLabel
+{
+    juce::Font font { juce::FontOptions() };
+    juce::Rectangle<int> box, text;
+};
+CamLabel camLabel (const juce::String& name, juce::Rectangle<int> place);
+
 // The cam window: one window for screen recordings of taw, a view only (on top, never takes
-// the keyboard, sized by dragging; its close button hides it). Two modes:
+// the keyboard, sized by dragging; its close button hides it, a close from
+// outside such as taskkill quits taw: ViewClose.h). Two modes:
 // - live ("taw cam"): the camera, one picture, mirrored and filling as set.
 // - playback ("taw cams"): a grid of tiles, each a track's take cam as it plays (the pictures
 //   come from a CamPool), its name in its corner and room for words under it; or the live

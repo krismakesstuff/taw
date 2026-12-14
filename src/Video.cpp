@@ -10,6 +10,8 @@
  #include <dlfcn.h>
 #endif
 
+#include "ViewClose.h"
+
 #if TAW_VIDEO
 JUCE_BEGIN_IGNORE_WARNINGS_MSVC (4244 4996)
 extern "C"
@@ -784,11 +786,15 @@ struct VideoPlayer::Impl final : private juce::Thread
         }
 
         // Windows: never activated, so clicking or dragging it leaves the keyboard in the terminal.
+        // Its close button hides it; a close from outside (taskkill) quits taw (ViewClose.h).
         void noActivate()
         {
 #if JUCE_WINDOWS
             if (auto* hwnd = (HWND) getWindowHandle())
+            {
                 SetWindowLongPtrW (hwnd, GWL_EXSTYLE, GetWindowLongPtrW (hwnd, GWL_EXSTYLE) | WS_EX_NOACTIVATE | WS_EX_APPWINDOW);
+                watchViewClose (hwnd);
+            }
 #endif
         }
 

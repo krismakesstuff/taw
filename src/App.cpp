@@ -3256,8 +3256,9 @@ void App::syncVideo()
     c.lateBy = mixLatency + outputLatency;
     c.playFrom = playFrom;
 
-    // Its close button hides it until "video" or the next open. Not saved: Windows closes every
-    // window this way on shutdown (and taskkill), which mustn't turn the picture off for good.
+    // Its close button hides it until "video" or the next open. Not saved, so a close that
+    // isn't really the user's never turns the picture off for good (a close from outside, as
+    // taskkill sends, quits taw instead: ViewClose.h).
     if (video->takeCloseRequest())
         videoClosed = true;
 

@@ -439,6 +439,7 @@ void setEmergencySave (void (*save) (void*), void* context)
 }
 
 bool closeRequested() { return closing.load(); }
+void requestClose() { closing = true; }
 
 void startRunMarker()
 {

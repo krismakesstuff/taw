@@ -314,7 +314,8 @@ no tile.
 ### The cams window
 
 One window: today's `Cam` window, grown playback modes. Still a view only (never activated,
-ignores keys, `WS_EX_NOACTIVATE`; its close button hides it until `cam`), resizable by
+ignores keys, `WS_EX_NOACTIVATE`; its close button hides it until `cam`, a close from outside
+such as taskkill quits taw), resizable by
 dragging, always on top as now, its place and size in settings.json. Make it as big as wanted
 for the recording, or maximise it on a second screen.
 

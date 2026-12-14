@@ -239,8 +239,8 @@ void App::layOutCams()
     {
         juce::StringArray names;
 
-        for (auto i : armed)
-            names.add (session->track (i)[ids::name].toString());
+        for (auto i : armed) // as the playback tiles name them: "1 Vocal", "3 Bass, 4 Keys"
+            names.add (trackLabel (i) + " " + session->track (i)[ids::name].toString());
 
         const auto& c = cells[cell++];
         tiles.push_back ({ {}, names.isEmpty() ? juce::String ("live") : names.joinIntoString (", "), c.area, c.picture, c.caption, true, recording && camRec != nullptr });
@@ -630,6 +630,13 @@ Result App::camNudge (const juce::String& amount)
     auto text = amount.removeCharacters (" ").toLowerCase();
     double seconds = 0.0;
 
+    if (text.isEmpty()) // what the take's nudged by now
+    {
+        const auto total = -readCamSidecar (camSidecarFile (session->folder(), clip[ids::file].toString())).nudge * 1000.0;
+        return Result::good ("cam nudge " + juce::String (total >= 0 ? "+" : "") + juce::String (total, 0) + " ms on " + clip[ids::file].toString().fromLastOccurrenceOf ("/", false, false)
+                             + L" \x00b7 cam nudge +1f, -2f (frames) or +30ms \x00b7 + shows the picture later");
+    }
+
     if (text.endsWith ("ms"))
         seconds = text.dropLastCharacters (2).getDoubleValue() / 1000.0;
     else if (text.endsWith ("f"))
@@ -832,6 +839,9 @@ Result App::camCommand (const juce::String& rest, const std::vector<int>& target
     if (first == "size")
     {
         const int size = arg.getIntValue();
+
+        if (arg.isEmpty())
+            return Result::good ("cam size " + juce::String (camSize) + L"p \x00b7 cam size 360, 720 or 1080 (the camera's picture, for the takes to come)");
 
         if (size != 360 && size != 720 && size != 1080)
             return Result::fail ("cam size " + juce::String (camSize) + L" \x00b7 cam size 360, 720 or 1080 (the camera's picture, for the takes to come)");

@@ -17,6 +17,10 @@
   and `cam clean up yes` puts them in the recycle bin. Windows only for now. The track shows a
   C after R I S M while capture is on (two-row tracks). `cam` alone is still the live camera.
 
+- `taskkill` (without /F) quits taw in one go when taw cams, the video or the keycast window
+  is open: those windows sit on top, so the close went to them and only hid them. Their own
+  close button still just hides them.
+
 - Pasting text: commands and paths pasted into taw land on the line you're typing in, at its
   cursor: the command line (a marker's name and `save as` too), the session screen's name, its
   `:` line and ctrl+l's folder, the hub page's line, the plugin / bus / automation pickers'

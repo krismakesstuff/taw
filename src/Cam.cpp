@@ -8,6 +8,8 @@
  #include <windows.h>
 #endif
 
+#include "ViewClose.h"
+
 namespace taw
 {
 //==============================================================================
@@ -130,6 +132,24 @@ int CamSource::frames() const
 juce::CameraDevice* CamSource::camera() { return impl->camera.get(); }
 
 //==============================================================================
+CamLabel camLabel (const juce::String& name, juce::Rectangle<int> place)
+{
+    CamLabel l;
+    const int fontH = juce::jlimit (11, 22, place.getHeight() / 14);
+    const int pad = fontH / 2;
+    l.font = juce::Font (juce::FontOptions ((float) fontH, juce::Font::bold));
+
+    // drawText lays a line out word-wrapped to its width, one line, an ellipsis for what's left:
+    // a hair short and the last word goes, so the width is drawText's own measure, rounded up,
+    // and a pixel spare.
+    const int textW = (int) std::ceil (juce::GlyphArrangement::getStringWidth (l.font, name)) + 1;
+    const int boxW = juce::jmax (0, juce::jmin (textW + 2 * pad, place.getWidth() - 8));
+    l.box = { place.getX() + 4, place.getY() + 4, boxW, juce::roundToInt (fontH * 1.4f) };
+    l.text = l.box.reduced (pad, 0);
+    return l;
+}
+
+//==============================================================================
 struct Cam::Impl
 {
     // Everything the window shows, in one paint: the live picture, or the tiles.
@@ -195,15 +215,12 @@ struct Cam::Impl
                 }
 
                 // The track's name, small, in the picture's top-left corner.
-                const auto fontH = (float) juce::jlimit (11, 22, place.getHeight() / 14);
-                const juce::Font font (juce::FontOptions (fontH, juce::Font::bold));
-                const auto textW = juce::roundToInt (juce::TextLayout::getStringWidth (font, t.name)) + (int) fontH;
-                const auto label = juce::Rectangle<int> (place.getX() + 4, place.getY() + 4, juce::jmin (textW, place.getWidth() - 8), (int) (fontH * 1.4f));
+                const auto label = camLabel (t.name, place);
                 g.setColour (juce::Colours::black.withAlpha (0.55f));
-                g.fillRoundedRectangle (label.toFloat(), 3.0f);
+                g.fillRoundedRectangle (label.box.toFloat(), 3.0f);
                 g.setColour (juce::Colours::white);
-                g.setFont (font);
-                g.drawText (t.name, label.reduced ((int) (fontH / 2), 0), juce::Justification::centredLeft, true);
+                g.setFont (label.font);
+                g.drawText (t.name, label.text, juce::Justification::centredLeft, true);
             }
         }
 
@@ -242,11 +259,15 @@ struct Cam::Impl
         void closeButtonPressed() override { closeRequested = true; }
 
         // Windows: never activated, so clicking or dragging it leaves the keyboard in the terminal.
+        // Its close button hides it; a close from outside (taskkill) quits taw (ViewClose.h).
         void noActivate()
         {
 #if JUCE_WINDOWS
             if (auto* hwnd = (HWND) getWindowHandle())
+            {
                 SetWindowLongPtrW (hwnd, GWL_EXSTYLE, GetWindowLongPtrW (hwnd, GWL_EXSTYLE) | WS_EX_NOACTIVATE | WS_EX_APPWINDOW);
+                watchViewClose (hwnd);
+            }
 #endif
         }
 

@@ -185,6 +185,53 @@ int camGridTest()
         check ("2 tiles: no empty cells", camGrid (2, { 0, 0, 1000, 1000 }, 0).size() == 2 && camGridColumns (2, 1000, 1000, 0) <= 2);
     }
 
+    {
+        // Tile labels: laid out as drawText lays them (one line, word-wrapped, an ellipsis for
+        // what doesn't fit), a name is cut only when its tile is too narrow for it. (Measured a
+        // hair short, the last word went: "1 Vo..." in a 1280-wide tile.)
+        auto drawn = [] (const CamLabel& l, const juce::String& name)
+        {
+            juce::GlyphArrangement a;
+            a.addCurtailedLineOfText (l.font, name, 0.0f, 0.0f, (float) l.text.getWidth(), true);
+            juce::String s;
+            for (int i = 0; i < a.getNumGlyphs(); ++i)
+                s << juce::String::charToString (a.getGlyph (i).getCharacter());
+            return s;
+        };
+
+        const juce::StringArray names { "1 Vocal", "2 Guitar", "3 Bass", "4 Keys", "12 Lead vocal double", "2.3 Ab", "1 Vocal, 2 Guitar, 3 Bass, 4 Keys" };
+        bool whole = true, inside = true, cutWhenNarrow = false;
+        juce::String firstCut;
+
+        for (int h = 40; h <= 1200; h += 7)
+            for (const auto& name : names)
+            {
+                const juce::Rectangle<int> wide (10, 20, 4000, h);
+                const auto l = camLabel (name, wide);
+                const auto shown = drawn (l, name);
+
+                if (shown != name && firstCut.isEmpty())
+                    firstCut = name + " at " + juce::String (h) + " high: \"" + shown + "\"";
+
+                whole = whole && shown == name;
+                inside = inside && wide.contains (l.box) && l.box.contains (l.text);
+
+                const juce::Rectangle<int> narrow (10, 20, 60, h); // too narrow for most of them
+                const auto n = camLabel (name, narrow);
+                inside = inside && narrow.contains (n.box) && n.box.getRight() <= narrow.getRight() - 4;
+                cutWhenNarrow = cutWhenNarrow || drawn (n, name) != name;
+            }
+
+        check ("tile labels: whole at every tile height when there's room (" + (firstCut.isEmpty() ? juce::String ("none cut") : firstCut) + ")", whole);
+        check ("...in their tile's corner, cut only to the tile's width", inside && cutWhenNarrow);
+
+        const auto cells = camGrid (1, { 0, 0, 1280, 640 }, 0);
+        juce::StringArray shown;
+        for (const auto& name : { "1 Vocal", "2 Guitar", "3 Bass", "4 Keys" })
+            shown.add (drawn (camLabel (name, cells[0].area), name));
+        check ("...one tile in a 1280x640 window: " + shown.joinIntoString (", "), shown.joinIntoString (", ") == "1 Vocal, 2 Guitar, 3 Bass, 4 Keys");
+    }
+
     std::cout << (check.failures == 0 ? "all ok" : "FAILURES") << std::endl;
     return check.failures;
 }
@@ -507,6 +554,8 @@ struct CamTest
             const auto r = again->camNudge ("+3f");
             const auto sc = readCamSidecar (camSidecarFile (dir, "audio/01-Vox-take.wav"));
             check ("cam nudge +3f: the take's picture 3 frames later", r.ok && std::abs (sc.nudge + 0.1) < 1.0e-6);
+            const auto asked = again->camNudge ({});
+            check ("cam nudge alone: the take's nudge, as a reply (" + asked.message + ")", asked.ok && asked.message.startsWith ("cam nudge +100 ms"));
             reopened.setMap (again->buildCamMap());
             again->camSidecarCache.clear();
             reopened.setMap (again->buildCamMap());
@@ -588,6 +637,47 @@ struct CamTest
             a.session->tree().setProperty (ids::camPlayback, "t999", nullptr);
             frame (2);
             check ("named tracks with no cams: the live tile", tileKeys() == "live");
+
+            // The live tile names the armed tracks as the playback tiles do: number and name.
+            {
+                auto label = [&] (int i) { return a.trackLabel (i) + " " + a.session->track (i)[ids::name].toString(); };
+                auto liveName = [&]
+                {
+                    for (const auto& t : a.cam.tiles())
+                        if (t.live)
+                            return t.name;
+                    return juce::String ("(no live tile)");
+                };
+
+                const juce::var wasCapture[] { a.session->track (0)[ids::camCapture], a.session->track (1)[ids::camCapture] };
+                a.session->track (0).setProperty (ids::camCapture, true, nullptr);
+                a.session->track (0).setProperty (ids::armed, true, nullptr);
+                frame (2);
+                check ("the live tile, track 1 armed: \"" + liveName() + "\"", liveName() == label (0) && liveName().startsWith ("1 "));
+
+                a.session->track (1).setProperty (ids::camCapture, true, nullptr);
+                a.session->track (1).setProperty (ids::armed, true, nullptr);
+                frame (2);
+                check ("...tracks 1 and 2 armed: \"" + liveName() + "\"", liveName() == label (0) + ", " + label (1));
+
+                for (int i : { 0, 1 })
+                {
+                    a.session->track (i).removeProperty (ids::armed, nullptr);
+                    a.session->track (i).setProperty (ids::camCapture, wasCapture[i], nullptr);
+                }
+
+                frame (2);
+            }
+
+            // Settings asked with no value say it, as a reply, not an error.
+            {
+                const auto size = a.camCommand ("size", {});
+                check ("cam size alone: its value, not an error (" + size.message + ")", size.ok && size.message.startsWith ("cam size " + juce::String (a.camSize)));
+                check ("...cam size 500: an error", ! a.camCommand ("size 500", {}).ok);
+                const auto max = a.camCommand ("max", {});
+                const auto late = a.camCommand ("late", {});
+                check ("cam max, cam late alone: replies", max.ok && late.ok);
+            }
 
             a.cam.hide();
             frame();

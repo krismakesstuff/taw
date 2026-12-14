@@ -488,5 +488,5 @@ Open:
   playing). Loading them on another thread is a bigger change, for everyone's plugins.
 - The tempo request isn't on disk: quitting taw before opening the session forgets it (the
   agent's next `set_tempo` asks again).
-- `--savetest` crashes after "right stays in the area" on this machine, with and without these
-  changes (it isn't in CI): worth a look on its own.
+- `--savetest` crashed after "right stays in the area" (the test was behind left/right moving
+  between areas, and with no audio device read a player that wasn't made): fixed in 722d863.

@@ -1472,6 +1472,9 @@ int main (int argc, char** argv)
         check ("the playlist is the main as it was plus pass 1",
                audioLists.size() == 1 && Session::clips (audioLists[0]).size() == 2 && (juce::int64) Session::clips (audioLists[0])[1][ids::offset] == 100
                    && (juce::int64) Session::clips (audioLists[0])[1][ids::start] == 0 && (juce::int64) Session::clips (audioLists[0])[1][ids::length] == pass);
+        check ("...pass 1 cutting what it covers there too", audioLists.size() == 1 && Session::clips (audioLists[0]).size() == 2
+                                                                && (juce::int64) Session::clips (audioLists[0])[0][ids::start] == pass
+                                                                && (juce::int64) Session::clips (audioLists[0])[0][ids::length] == 10);
         check ("pass 2 on the main, from the loop's start", mainClips.size() == 2 && (juce::int64) mainClips[1][ids::offset] == pass + 100
                                                                && (juce::int64) mainClips[1][ids::start] == 0 && (juce::int64) mainClips[1][ids::length] == pass);
         check ("named after the track", audioLists.size() == 1 && audioLists[0][ids::name].toString() == audio[ids::name].toString() + ".01");

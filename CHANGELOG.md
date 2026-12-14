@@ -17,6 +17,10 @@
   and `cam clean up yes` puts them in the recycle bin. Windows only for now. The track shows a
   C after R I S M while capture is on (two-row tracks). `cam` alone is still the live camera.
 
+- Loop recording: each earlier pass on its playlist now cuts what it covers out of the main's
+  clips copied there, as the last pass does on the main (a clip under it no longer lay hidden
+  in the playlist, to come back when that playlist was made the main).
+
 - `taskkill` (without /F) quits taw in one go when taw cams, the video or the keycast window
   is open: those windows sit on top, so the close went to them and only hid them. Their own
   close button still just hides them.

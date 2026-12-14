@@ -712,8 +712,8 @@ Result App::camDisk (bool cleanUp, bool sure)
     if (! folder.isDirectory())
         return Result::good (L"no cams in this session \x00b7 capture on a track records them");
 
-    // The take files every session file here uses: what's open (undo history aside), what's
-    // saved, and unsaved work.
+    // The take files every session file here uses (save as puts several in one folder, all
+    // sharing cams\): what's open (undo history aside), and each one's saved file and unsaved work.
     std::set<juce::String> usedAudio;
     std::function<void (const juce::ValueTree&)> walkTree = [&] (const juce::ValueTree& n)
     {
@@ -725,9 +725,15 @@ Result App::camDisk (bool cleanUp, bool sure)
     };
     walkTree (session->tree());
 
-    for (const auto& f : { session->folder().getChildFile ("session.json"), session->workFolder().getChildFile ("session.json") })
-        if (f.existsAsFile())
-            walkTree (varToTree (juce::JSON::parse (f)));
+    auto everyFile = Session::allIn (session->folder());
+
+    if (std::find (everyFile.begin(), everyFile.end(), session->location()) == everyFile.end())
+        everyFile.push_back (session->location()); // not saved yet
+
+    for (const auto& where : everyFile)
+        for (const auto& f : { Session::fileOf (where), Session::ownFolderOf (where).getChildFile ("unsaved").getChildFile ("session.json") })
+            if (f.existsAsFile())
+                walkTree (varToTree (juce::JSON::parse (f)));
 
     std::set<juce::String> usedVideos, recordingNow;
 

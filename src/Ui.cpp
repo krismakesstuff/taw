@@ -2710,6 +2710,19 @@ void Ui::drawBottom (App& app)
                          colour::text, -1, false, std::max (0, w - x - 4));
     }
 
+    // copy session in the background: its bar (a copy moves taw into it once it's done).
+    if (const auto* c = app.copyJob.get(); c != nullptr && ! c->isDone())
+    {
+        constexpr int barW = 12;
+        const auto p = juce::jlimit (0.0f, 1.0f, c->progress());
+        const auto filled = juce::roundToInt (p * barW);
+        x = canvas.text (x, cmdY, c->zip ? L" \x2193 ZIPPING " : L" \x2193 COPYING ", 231, colour::marker, true);
+        x = canvas.text (x, cmdY, juce::String::repeatedString (juce::String (L"\x2588"), filled), colour::marker, -1);
+        x = canvas.text (x, cmdY, juce::String::repeatedString (juce::String (L"\x2591"), barW - filled), colour::faint, -1);
+        x = canvas.text (x + 1, cmdY, juce::String (juce::roundToInt (p * 100.0f)) + "%  " + c->destination().getFileName() + " ",
+                         colour::text, -1, false, std::max (0, w - x - 4));
+    }
+
     {
         if (app.namingMarker.isValid())
             x = canvas.text (x, cmdY, " name marker " + app.namingMarker[ids::name].toString() + " ", 231, colour::marker, true);
@@ -4210,7 +4223,11 @@ void Ui::drawTemplatePicker (App& app)
             if (sel)
                 canvas.put (leftX, row, L'\x25b8', focused ? colour::accent : colour::faint, bg);
 
-            canvas.text (leftX + 2, row, padRight (dir.getFileName(), nameW), colour::text, bg, sel && focused, nameW);
+            // A session file of several in a folder: its folder's name too (Song \x00b7 Song 2).
+            const auto shown = dir.hasFileExtension ("zip") ? dir.getFileName()
+                               : Session::isNamedFile (dir) ? dir.getParentDirectory().getFileName() + L" \x00b7 " + Session::nameOf (dir)
+                                                            : Session::nameOf (dir);
+            canvas.text (leftX + 2, row, padRight (shown, nameW), colour::text, bg, sel && focused, nameW);
 
             // Its size at a glance: tracks, tempo, plugins, length.
             if (i < (int) app.recentSummaries.size() && app.recentSummaries[(size_t) i].ok && metaW > 0)
@@ -4239,7 +4256,7 @@ void Ui::drawTemplatePicker (App& app)
                 canvas.text (leftX + 3 + nameW, row, meta, sel && focused ? colour::dim : colour::faint, bg, false, metaW);
             }
 
-            canvas.text (leftX + 3 + nameW + metaW, row, agoText (dir.getChildFile ("session.json").getLastModificationTime()), colour::dim, bg, false,
+            canvas.text (leftX + 3 + nameW + metaW, row, agoText (Session::savedAt (dir)), colour::dim, bg, false,
                          ageW);
         }
     }

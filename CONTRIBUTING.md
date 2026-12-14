@@ -36,6 +36,8 @@ taw --livetest
 taw --cliptest
 taw --paralleltest
 taw --saveastest out
+taw --copysessiontest out
+taw --ziptest out
 taw --pastetest out
 taw --bouncetest out        (MP3 needs ffmpeg)
 taw --videoreloadtest out   (its session part needs ffmpeg)

@@ -541,12 +541,37 @@ struct CamTest
             // cam disk / clean up: the unused video listed, deleted only when asked.
             const auto stray = cams.getChildFile ("20200101-000000.mkv");
             stray.replaceWithText ("x");
+
+            // Another session file in the folder (save as) uses a video the open one doesn't;
+            // and its unsaved changes use one more. Neither is cleaned up.
+            auto usesVideo = [&] (const juce::String& audio, const juce::String& videoName)
+            {
+                cams.getChildFile (videoName).replaceWithText ("y");
+                CamSidecar sc;
+                sc.audio = audio.fromLastOccurrenceOf ("/", false, false);
+                sc.video = videoName;
+                sc.ok = true;
+                writeCamSidecar (camSidecarFile (dir, audio), sc);
+                juce::ValueTree t (ids::SESSION);
+                juce::ValueTree track (ids::TRACK);
+                track.appendChild (Session::makeClip (audio, 0, 0, 100), nullptr);
+                t.appendChild (track, nullptr);
+                return juce::JSON::toString (treeToVar (t));
+            };
+            dir.getChildFile ("other take.session.json").replaceWithText (usesVideo ("audio/99-Other.wav", "20200102-000000.mkv"));
+            dir.getChildFile ("other take.session").getChildFile ("unsaved").createDirectory();
+            dir.getChildFile ("other take.session").getChildFile ("unsaved").getChildFile ("session.json").replaceWithText (usesVideo ("audio/98-Work.wav", "20200103-000000.mkv"));
+
             const auto disk = again->camDisk (false, false);
-            check ("cam disk: counts the videos and the one no take uses: " + disk.message, disk.ok && disk.message.contains ("2 videos") && disk.message.contains ("1 no take uses"));
+            check ("cam disk: counts the videos and the one no take uses: " + disk.message, disk.ok && disk.message.contains ("4 videos") && disk.message.contains ("1 no take uses"));
             const auto list = again->camDisk (true, false);
             check ("cam clean up: lists it, deletes nothing", list.message.contains ("20200101-000000.mkv") && stray.existsAsFile() && video.existsAsFile());
             again->camDisk (true, true);
             check ("cam clean up yes: only the unused one goes", ! stray.existsAsFile() && video.existsAsFile());
+            check ("...not the videos another session file here uses, saved or unsaved",
+                   cams.getChildFile ("20200102-000000.mkv").existsAsFile() && cams.getChildFile ("20200103-000000.mkv").existsAsFile());
+            dir.getChildFile ("other take.session.json").deleteFile();
+            dir.getChildFile ("other take.session").deleteRecursively();
 
             // cam nudge on the take under the cursor: every clip of it moves.
             again->focusTrack (0);

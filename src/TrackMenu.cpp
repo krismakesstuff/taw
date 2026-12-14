@@ -127,7 +127,7 @@ Result App::duplicateTracks (std::vector<int> tracks, bool withClips)
         auto rel = juce::String();
 
         for (int n = 1; rel.isEmpty() || reserved.contains (rel); ++n)
-            rel = newPluginStateFile (n > 1 ? base + "_" + juce::String (n) : base).getRelativePathFrom (session->folder()).replaceCharacter ('\\', '/');
+            rel = newPluginStateFile (n > 1 ? base + "_" + juce::String (n) : base).getRelativePathFrom (session->ownFolder()).replaceCharacter ('\\', '/');
 
         reserved.add (rel);
         node.setProperty (ids::pluginState, rel, nullptr);

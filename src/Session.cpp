@@ -9,13 +9,13 @@ static void migrateTakesToClips (juce::ValueTree& session);
 static void migrateNotesToMidiClips (juce::ValueTree& session);
 static void wrapLooseHits (juce::ValueTree& session);
 
-// Every open copies session.json into backups\ as it was on disk, keeping the newest few, so
-// a bad save never leaves you without the version you opened.
-static void backUp (const juce::File& dir)
+// Every open copies the session file into backups\ (in its own folder) as it was on disk,
+// keeping the newest few, so a bad save never leaves you without the version you opened.
+static void backUp (const juce::File& location)
 {
     constexpr int keep = 10;
-    const auto source = dir.getChildFile ("session.json");
-    const auto folder = dir.getChildFile ("backups");
+    const auto source = Session::fileOf (location);
+    const auto folder = Session::ownFolderOf (location).getChildFile ("backups");
 
     if (! source.existsAsFile() || ! folder.createDirectory())
         return;
@@ -152,15 +152,91 @@ static void applyDefaults (juce::ValueTree& s)
 }
 
 //==============================================================================
-// The session lock: <session>/.taw-lock names the taw that has it open (pid, computer, since
-// when), so two taws never save over each other. A lock whose taw is gone (it crashed) is
-// taken over. One from another computer (a shared or synced folder) can't be checked, so it
-// stands until it's removed.
-static juce::File lockFile (const juce::File& dir) { return dir.getChildFile (".taw-lock"); }
-
-static bool takeLock (const juce::File& dir, juce::String& error)
+// Where sessions are (Session.h): a location is a folder (its session.json) or a
+// <name>.session.json beside one.
+bool Session::isNamedFile (const juce::File& f)
 {
-    const auto file = lockFile (dir);
+    const auto n = f.getFileName();
+    return n.length() > (int) std::strlen (fileSuffix) && n.endsWithIgnoreCase (fileSuffix) && ! f.isDirectory();
+}
+
+juce::File Session::locate (const juce::File& f)
+{
+    return f.getFileName().equalsIgnoreCase ("session.json") ? f.getParentDirectory() : f;
+}
+
+juce::File Session::fileOf (const juce::File& location)
+{
+    const auto l = locate (location);
+    return isNamedFile (l) ? l : l.getChildFile ("session.json");
+}
+
+juce::File Session::folderOf (const juce::File& location)
+{
+    const auto l = locate (location);
+    return isNamedFile (l) ? l.getParentDirectory() : l;
+}
+
+juce::String Session::nameOf (const juce::File& location)
+{
+    const auto l = locate (location);
+    return isNamedFile (l) ? l.getFileName().dropLastCharacters ((int) std::strlen (fileSuffix)) : l.getFileName();
+}
+
+juce::File Session::ownFolderOf (const juce::File& location)
+{
+    const auto l = locate (location);
+    return isNamedFile (l) ? l.getParentDirectory().getChildFile (nameOf (l) + ".session") : l;
+}
+
+juce::File Session::locationIn (const juce::File& folder, const juce::String& name)
+{
+    return name == folder.getFileName() ? folder : folder.getChildFile (name + fileSuffix);
+}
+
+std::vector<juce::File> Session::allIn (const juce::File& folder)
+{
+    std::vector<juce::File> out;
+
+    if (existsIn (folder))
+        out.push_back (folder);
+
+    auto named = folder.findChildFiles (juce::File::findFiles, false, juce::String ("*") + fileSuffix);
+    named.sort();
+
+    for (const auto& f : named)
+        if (isNamedFile (f))
+            out.push_back (f);
+
+    return out;
+}
+
+juce::File Session::find (const juce::File& cwd, const juce::String& what)
+{
+    if (what.isEmpty())
+        return {};
+
+    if (const auto target = cwd.getChildFile (what); existsIn (target))
+        return locate (target);
+
+    if (const auto named = cwd.getChildFile (what + fileSuffix); existsIn (named))
+        return named;
+
+    return {};
+}
+
+//==============================================================================
+// The session lock: .taw-lock in the session file's own folder names the taw that has it open
+// (pid, computer, since when), so two taws never save over each other. Two session files in
+// one folder have a lock each. A lock whose taw is gone (it crashed) is taken over. One from
+// another computer (a shared or synced folder) can't be checked, so it stands until it's
+// removed.
+static juce::File lockFile (const juce::File& ownFolder) { return ownFolder.getChildFile (".taw-lock"); }
+
+static bool takeLock (const juce::File& location, juce::String& error)
+{
+    const auto file = lockFile (Session::ownFolderOf (location));
+    const auto name = Session::nameOf (location);
     const auto host = juce::SystemStats::getComputerName(); // for people; it can change with the network
     const auto machine = juce::SystemStats::getUniqueDeviceID();
 
@@ -172,17 +248,19 @@ static bool takeLock (const juce::File& dir, juce::String& error)
 
         if (lock["machine"].toString() != machine)
         {
-            error = dir.getFileName() + L" is open in taw on " + lock["host"].toString() + " (since " + since
+            error = name + L" is open in taw on " + lock["host"].toString() + " (since " + since
                     + L") \x00b7 if it isn't any more, delete " + file.getFullPathName();
             return false;
         }
 
         if (pid != safety::thisProcess() && safety::tawRunning (pid))
         {
-            error = dir.getFileName() + " is open in another taw (pid " + juce::String (pid) + ", since " + since + ")";
+            error = name + " is open in another taw (pid " + juce::String (pid) + ", since " + since + ")";
             return false;
         }
     }
+
+    file.getParentDirectory().createDirectory(); // <name>.session\, the first time
 
     auto* o = new juce::DynamicObject();
     o->setProperty ("pid", (juce::int64) safety::thisProcess());
@@ -202,19 +280,22 @@ static bool takeLock (const juce::File& dir, juce::String& error)
 Session::~Session()
 {
     // Only this taw's own lock: one taken over since (this one hung, say) isn't ours to remove.
-    if (const auto file = lockFile (dir); (juce::uint32) (juce::int64) juce::JSON::parse (file)["pid"] == safety::thisProcess())
+    if (const auto file = lockFile (ownFolder()); (juce::uint32) (juce::int64) juce::JSON::parse (file)["pid"] == safety::thisProcess())
         file.deleteFile();
 }
 
-bool Session::moveTo (const juce::File& newDir, juce::String& error)
+bool Session::moveTo (const juce::File& newLocation, juce::String& error)
 {
-    if (! takeLock (newDir, error))
+    const auto to = locate (newLocation);
+
+    if (! takeLock (to, error))
         return false;
 
-    if (const auto file = lockFile (dir); newDir != dir && (juce::uint32) (juce::int64) juce::JSON::parse (file)["pid"] == safety::thisProcess())
+    if (const auto file = lockFile (ownFolder()); ownFolderOf (to) != ownFolder() && (juce::uint32) (juce::int64) juce::JSON::parse (file)["pid"] == safety::thisProcess())
         file.deleteFile();
 
-    dir = newDir;
+    loc = to;
+    dir = folderOf (to);
     return true;
 }
 
@@ -275,19 +356,22 @@ static juce::ValueTree readSessionFile (const juce::File& file, juce::String& er
     return tree;
 }
 
-std::unique_ptr<Session> Session::load (const juce::File& dir, juce::String& error)
+std::unique_ptr<Session> Session::load (const juce::File& where, juce::String& error)
 {
+    const auto location = locate (where);
+    const auto dir = folderOf (location), own = ownFolderOf (location);
+
     // Before anything is read or repaired: another taw may be saving it.
-    if (existsIn (dir) && ! takeLock (dir, error))
+    if (existsIn (location) && ! takeLock (location, error))
         return {};
 
-    const auto file = dir.getChildFile ("session.json");
+    const auto file = fileOf (location);
     auto tree = readSessionFile (file, error);
     juce::String note;
     bool recovered = false;
 
     // Unsaved changes left behind (a crash, or the window closed on them): open those.
-    if (const auto work = dir.getChildFile ("unsaved"); work.isDirectory())
+    if (const auto work = own.getChildFile ("unsaved"); work.isDirectory())
     {
         const auto workFile = work.getChildFile ("session.json");
         juce::String ignored;
@@ -319,7 +403,7 @@ std::unique_ptr<Session> Session::load (const juce::File& dir, juce::String& err
     if (! tree.isValid())
     {
         // Damaged: open the newest backup that reads, and keep the damaged file beside it.
-        auto backups = dir.getChildFile ("backups").findChildFiles (juce::File::findFiles, false, "session-*.json");
+        auto backups = own.getChildFile ("backups").findChildFiles (juce::File::findFiles, false, "session-*.json");
         std::sort (backups.begin(), backups.end(), [] (const juce::File& a, const juce::File& b) { return a.getFileName() > b.getFileName(); });
 
         for (const auto& b : backups)
@@ -328,7 +412,7 @@ std::unique_ptr<Session> Session::load (const juce::File& dir, juce::String& err
 
             if (tree = readSessionFile (b, ignored); tree.isValid())
             {
-                const auto kept = dir.getChildFile ("session.json.damaged-" + juce::Time::getCurrentTime().formatted ("%Y%m%d-%H%M%S"));
+                const auto kept = dir.getChildFile (file.getFileName() + ".damaged-" + juce::Time::getCurrentTime().formatted ("%Y%m%d-%H%M%S"));
                 file.moveFileTo (kept);
                 b.copyFileTo (file);
                 note = error + L" \x2014 opened the backup from " + b.getLastModificationTime().formatted ("%d %b %H:%M")
@@ -339,10 +423,14 @@ std::unique_ptr<Session> Session::load (const juce::File& dir, juce::String& err
 
         if (! tree.isValid())
         {
-            lockFile (dir).deleteFile(); // not opened after all
+            lockFile (own).deleteFile(); // not opened after all
             return {};
         }
     }
+
+    // A named session file is called what its file is (renamed in the file explorer, say).
+    if (isNamedFile (location))
+        tree.setProperty (ids::name, nameOf (location), nullptr);
 
     if ((int) tree.getProperty (ids::version, 1) < 2)
         migrateTakesToClips (tree);
@@ -356,20 +444,20 @@ std::unique_ptr<Session> Session::load (const juce::File& dir, juce::String& err
     dir.getChildFile ("audio").createDirectory();
 
     if (note.isEmpty() || recovered)
-        backUp (dir);
+        backUp (location);
 
-    std::unique_ptr<Session> s (new Session (dir, tree));
+    std::unique_ptr<Session> s (new Session (location, tree));
     s->giveTrackIds(); // sessions before track ids get them now
     s->loadNote = note;
     s->recovered = recovered;
     return s;
 }
 
-Session::Summary Session::summarise (const juce::File& dir)
+Session::Summary Session::summarise (const juce::File& location)
 {
     Summary s;
     juce::String error;
-    const auto tree = readSessionFile (dir.getChildFile ("session.json"), error);
+    const auto tree = readSessionFile (fileOf (location), error);
 
     if (! tree.isValid())
         return s;
@@ -410,7 +498,7 @@ Session::Summary Session::summarise (const juce::File& dir)
 bool Session::save() const
 {
     const auto json = juce::JSON::toString (treeToVar (state), juce::JSON::FormatOptions{}.withSpacing (juce::JSON::Spacing::multiLine));
-    return dir.getChildFile ("session.json").replaceWithText (json + "\n");
+    return file().replaceWithText (json + "\n");
 }
 
 bool Session::saveWork() const
@@ -1083,7 +1171,7 @@ std::vector<juce::File> loadRecentSessions()
         if (auto* list = parsed.getArray())
             for (const auto& v : *list)
                 if (const juce::File f (v.toString()); Session::existsIn (f))
-                    out.push_back (f);
+                    out.push_back (Session::locate (f));
 
     return out;
 }
@@ -1092,16 +1180,17 @@ static bool recentEnabled = false;
 
 void enableRecentSessions() { recentEnabled = true; }
 
-void rememberSession (const juce::File& folder)
+void rememberSession (const juce::File& location)
 {
     // Test and headless runs (--exec on a scratch copy, say) must never show up in the list.
     if (! recentEnabled)
         return;
 
     constexpr size_t maxRecent = 12;
+    const auto where = Session::locate (location);
     auto recent = loadRecentSessions();
-    recent.erase (std::remove (recent.begin(), recent.end(), folder), recent.end());
-    recent.insert (recent.begin(), folder);
+    recent.erase (std::remove (recent.begin(), recent.end(), where), recent.end());
+    recent.insert (recent.begin(), where);
 
     if (recent.size() > maxRecent)
         recent.resize (maxRecent);

@@ -525,7 +525,7 @@ directly. Windows first.
 | 1 | **One track, record and play back, pinned.** `CamSource`; `capture` (`cam capture`); the camera opens on arm; `CamRecorder` from `record()` and punch; `startTicks`; the sidecar; `cam playback` puts the window in playback for that track, a single tile (the grid's layout code from the start, with one tile), its name on it, decoded through one `VideoDecoder` on one thread, as `VideoPlayer` does, with a clock that maps `heard` through the track's clips (the message thread reopens the decoder when the clip under the playhead changes video: a short stall, accepted here) | a take on one track plays back with its picture in step, and stays in step through a trim, a move, a separate, a copy, `ctrl+p` and switching back, a loop record of three passes, undo, closing and reopening, and a crash mid-take |
 | 2 | **The grid.** `CamMap` / `TrackTimeline`, tiles coming and going with the takes (decoders opened ahead, no flicker), the grid for any count, resizing, the decode pool, scaling to tiles, the decoder opened ahead of a change, `cam max`, poster frames, the (empty) caption area and `cam words`, the live tile for armed tracks, `cam playback` for selected tracks and `cam playback all`, muted tracks and clips without tiles, the `C` flag (shown, not a key) | 8 tracks recorded together (one camera, one video) play back as 8 tiles in one window, resized freely, CPU and memory within the tables above |
 | 3 | **Sync, disk, the proxy.** `cam late`, `cam nudge`, `cam sync`; `cam disk`; `cam clean up`; free-space warning; consolidate's cam; `cam size 1080`; the 360p proxy if phase 0 or 2 asks | a clap lands on the frame; a consolidated clip shows its picture |
-| 3b | **Save as in the same folder, and copy session** (their own piece of work, any time; take cams don't wait for it): save as writes a new session file beside the old one, sharing `audio\` and `cams\`; the session screen, `recent.json`, `unsaved\`, the lock, plugin states, credits and backups go per session file; copy session makes a new folder with real copies, in the background with a progress bar | save as is instant and both files open with every take and cam; a copied session shares no file with the original |
+| 3b | **Save as in the same folder, and copy session** (built 2026-12-14, with zips; see Built below. their own piece of work, any time; take cams don't wait for it): save as writes a new session file beside the old one, sharing `audio\` and `cams\`; the session screen, `recent.json`, `unsaved\`, the lock, plugin states, credits and backups go per session file; copy session makes a new folder with real copies, in the background with a progress bar | save as is instant and both files open with every take and cam; a copied session shares no file with the original |
 | 4 | **Phone takes.** `/clock`, `/take`, `firstPerf`, `phone cam`, the sidecar after the import | a phone take with a count-in plays back with the PC camera's picture within a frame or two |
 | 5 | **Captions and performance**, with the words plan: `setCaption` from the words made by `words <tracks>`, painted in each tile's caption area. Then, if phase 0 or 2 asks: Media Foundation capture on Windows (the camera's own timestamps, MJPEG or NV12 without JUCE's RGB24 conversion), hardware decode, NVENC | the screen recording: the session, the cams window with a tile per track and its words, as it plays |
 | 6 | **Bounce the cams** (later; answered 2026-12-12): `bounce cams` (a typed command, like the rest) renders the cams grid, its tiles, names and word captions, with the mix as an MP4, through `Bounce` and `VideoMuxer` (x264, AAC; it reads its picture from a file today, so it gains a way to be fed painted frames), over the selection or the session. What it needs: the grid painted offline at a fixed size and frame rate (say 1920x1080 at 30 fps, set on the command), not the window's; each output frame n drawn at range start + n frames from the same `CamMap` / `TrackTimeline` mapping and `CamGrid` layout the window uses, decoding each tile's frame exactly (`VideoDecoder::seek`, as `bv` does for the scoring video), never the live decode pool's thinned frames; tiles coming and going as in playback; captions from the words at each frame's time; muted tracks and clips as in playback; its own decoders, so it can run beside playback | an MP4 whose every frame matches what the window shows at that time, frame for frame, with the mix |
@@ -583,8 +583,7 @@ What they decided:
   Anything else renders a 30 fps video of what played, black where no cam did, on a thread
   ("taw cam render"); quitting before it's done drops it (the clip then has no cam).
 - **`cam clean up`** asks by listing; `cam clean up yes` deletes, to the recycle bin. It reads
-  the open session, `session.json` and `unsaved\`; with 3b's several session files a folder, it
-  will need to read them all.
+  the open session and every session file in the folder with its `unsaved\` (3b, below).
 - **No mark on clips that have a cam** yet (only the track's C flag).
 
 Checks:
@@ -602,6 +601,35 @@ Checks:
   record: no more than without cams.
 - Close test processes with taskkill without /F. Never touch the user's running taw; build and
   test Debug while the Release taw.exe is open.
+
+### Built: 3b (2026-12-14)
+
+**Save as, copy session and zip.** As in docs/design.md (Saving): a folder holds
+`session.json` and any `<name>.session.json` files beside it, sharing its media; each file's
+own things (lock, `unsaved\`, `plugins\`, credits, `history.log`, `backups\`, the take
+journal) live in its own folder, the session folder itself for `session.json` (so existing
+sessions are unchanged) and `<name>.session\` for the others. A session is named by its
+location (the folder, or the named file). `save as` writes a named file beside the old one;
+`copy session <name>` copies into a new folder in the background (`SessionCopyJob`,
+`src/SessionCopy.cpp`) and moves in when done; `copy session zip` writes a self-contained
+zip (externals gathered, paths relative, forward slashes) and stays; opening a zip unpacks it
+(zip-slip refused, absolute paths from the other machine found by their tail).
+
+- Save as takes a plain name only; a path is refused with a pointer to `copy session`.
+- Bounces, backups, the lock and other session files never go into a copy or a zip.
+- `sampleFrom` (where a sample was taken from, shown by the browser) is left as it is: nothing
+  plays from it.
+- JUCE's zip writer has no zip64 (under 4 GB, refused above) and holds each entry in memory
+  while writing it. Unpacking runs on the message thread (a wait screen, UNPACKING).
+- The macOS side of zips (unpacking a Windows-made zip there, and the other way) is checked
+  only by the simulated Windows paths in `--ziptest`, not on a Mac.
+
+Checks: `--saveastest` (several files per folder: refusals, own folders, locks and unsaved per
+file, two open at once, `taw <name>`), `--copysessiontest` (real copies, a take added while it
+copies, exclusions, a cancel, a named file's copy), `--ziptest` (externals gathered, relative
+paths, a fresh unpack opens with audio, cams and samples intact and a missing plugin listed, a
+hand-made Windows zip, zip-slip refused), and `--camtakestest`'s clean up with two session
+files.
 
 ## Open questions for the user
 

@@ -365,7 +365,7 @@ juce::var toolList()
   "name": "open_session",
   "description": "Open an existing session in taw: by its folder, or its name (as list_sessions gives it). Asks the user as new_session does when another session is open.",
   "inputSchema": { "type": "object", "properties": {
-    "session": { "type": "string", "description": "Its folder (a full path) or its name." } }, "required": ["session"] }
+    "session": { "type": "string", "description": "Its name, or session from list_sessions (a full path: its folder, or its session file when save as put several in one folder)." } }, "required": ["session"] }
 }
 ])JSON");
 
@@ -382,7 +382,7 @@ juce::var toolList()
 
             if (auto* props = t["inputSchema"]["properties"].getDynamicObject())
                 props->setProperty ("session", object ({ { "type", "string" },
-                                                         { "description", "Another session than the open one: its folder (a full path) or its name as list_sessions gives it. "
+                                                         { "description", "Another session than the open one: its name or session as list_sessions gives it (a full path: its folder, or its session file). "
                                                                           "Left out: the session open in taw. A session that isn't open is edited in the background: its edits go into "
                                                                           "its unsaved changes (never session.json) for the user to keep or drop when they open it; no track is locked "
                                                                           "there (nobody's cursor is in it), and when the user opens it the work carries on live, under the usual rules." } }));

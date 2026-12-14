@@ -83,6 +83,8 @@ target_sources(taw PRIVATE
     src/Inserts.cpp
     src/AlsImport.cpp
     src/SessionScreen.cpp
+    src/SessionCopy.cpp
+    src/SessionCopyTests.cpp
     src/RenderPool.cpp
     src/SystemStats.cpp
     src/AutomationEdit.cpp

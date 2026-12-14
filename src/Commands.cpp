@@ -132,7 +132,7 @@ namespace
 const char* const verbs[] = { "r", "rec", "play", "stop", "mark", "click", "c", "l", "loop", "b", "bounce", "bounces", "import", "imp", "undo", "redo", "dev", "panel", "buffer", "buf",
                               "help", "q", "quit", "exit", "save", "cons", "consolidate", "sep", "separate", "split", "bpm", "grid", "height", "light", "dark", "grey", "gray", "project", "settings", "sig", "snap", "lat", "add", "new",
                               "a", "arm", "m", "mute", "s", "solo", "mon", "x", "i", "in", "v", "vol", "n", "name",
-                              "sample", "audio", "remove", "rm", "pat", "sel", "copy", "cut", "paste", "dup", "repeat", "again", "del", "close",
+                              "sample", "audio", "remove", "rm", "pat", "sel", "copy", "cut", "paste", "dup", "repeat", "again", "del", "close", "open",
                               "inst", "ed", "edit", "scan", "midi", "stats", "phone", "fill",
                               "bus", "out", ">", "send", "io", "count", "fx", "ins",
                               "pan", "mono", "stereo", "lowlat", "noise", "follow", "browse", "index", "library", "video", "keycast", "cam", "capture", "credits", "bv", "lane", "pt", "map", "unmap", "aw", "auto", "hub", "pl", "clip", "xfade", "declick", "kit", "note", "choke", "pad" };
@@ -870,7 +870,7 @@ Result App::setLoop (const juce::String& argIn)
 Result App::executeAppLevel (const juce::String& line)
 {
     const auto trimmed = line.trim();
-    const auto needsSession = Result::fail (trimmed + L" needs a session open \x00b7 here: help, phone, index, library, scan, agents, hub, keycast, cam, dark|light|grey, dev, q");
+    const auto needsSession = Result::fail (trimmed + L" needs a session open \x00b7 here: help, open <x.zip>, phone, index, library, scan, agents, hub, keycast, cam, dark|light|grey, dev, q");
     Parsed p;
 
     // A track number ("3 v -6") fails to parse with no tracks: that's a session's command too.
@@ -888,6 +888,26 @@ Result App::executeAppLevel (const juce::String& line)
     if (v == "keycast")            return keycastCommand (p.rest.trim());
     if (v == "cam")                return camCommand (p.rest.trim());
     if (v == "phone")              return p.rest.trim().isEmpty() ? startPhoneSession() : Result::fail (L"phone starts a new session with the phone link on");
+
+    // open D:\x\Song.zip (unpacked into the sessions folder, then opened), or a session's folder or file.
+    if (v == "open")
+    {
+        const juce::File f (expandHome (p.rest.trim().unquoted()));
+
+        if (p.rest.trim().isEmpty() || ! juce::File::isAbsolutePath (f.getFullPathName()))
+            return Result::fail (L"open <the full path of a session's .zip, folder or file>");
+
+        if (f.hasFileExtension ("zip") && f.existsAsFile())
+            return openSessionZip (f);
+
+        if (Session::existsIn (f))
+        {
+            startOpening (Session::locate (f));
+            return Result::good();
+        }
+
+        return Result::fail ("no session or .zip at " + f.getFullPathName());
+    }
     if (v == "q" || v == "quit" || v == "exit") { quit(); return Result::good(); }
 
     if (v == "light" || v == "dark" || v == "grey" || v == "gray")
@@ -1293,6 +1313,9 @@ Result App::execute (const juce::String& line)
     if (v == "clip")    { if (p.hasSelector && ! p.tracks.empty()) focusTrack (p.tracks.front()); return clipCommand (p.args); }
     if (v == "xfade")   { if (p.hasSelector && ! p.tracks.empty()) focusTrack (p.tracks.front()); return crossfadeCommand (p.args); }
     if (v == "declick") return setDeclick (p.args[0]);
+    // "copy session Song copy" (a new folder), "copy session zip" (one .zip, for another machine).
+    if (v == "copy" && p.args[0].equalsIgnoreCase ("session") && ! p.hasSelector)
+        return copySession (p.rest.trim().substring (7));
     if (v == "copy")  return copySelection (p.hasSelector ? p.tracks : defaultTargets());
     if (v == "cut")   return cutSelection (p.hasSelector ? p.tracks : defaultTargets());
     if (v == "del")   return deleteSelection (p.hasSelector ? p.tracks : defaultTargets());

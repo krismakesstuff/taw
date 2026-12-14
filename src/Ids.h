@@ -54,6 +54,8 @@ TAW_ID (videoOffset)  // ...frames it's shown late (negative: early), for a scre
 TAW_ID (videoShown)   // ...its window is open
 TAW_ID (videoWindow)  // ...where the window was (JUCE's window state string)
 TAW_ID (videoFollow)  // ...switch to a newer version of it (name_v002.mp4) when one is rendered
+TAW_ID (camCapture)   // TRACK: records the camera with its takes (capture); the cams are in cams\, not here
+TAW_ID (camPlayback)  // SESSION: the track uids "cam playback" named, space-separated
 
 TAW_ID (kind)         // TRACK: "audio" (default) | "sample" | "instrument" | "bus". Never "type": that key is the node type in JSON.
 TAW_ID (busId)        // bus track: what outputs and sends call it (stays put when tracks move or get renamed)

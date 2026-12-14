@@ -1,6 +1,7 @@
 # Plan: take cams
 
-Status (2026-12-12): planned, nothing built. Branch to make: `take-cams`.
+Status (2026-12-13): phases 0 to 3 built on branch `take-cams` (see "Built" under Phases for
+the numbers and what differs from this plan). 3b, 4, 5 and 6 are still to do.
 
 Written so another agent can pick it up. Read `docs/design.md` first (Threads, Session on disk,
 Recording, Editing, Playlists, Video, Keycast, Saving), `docs/plan-audio-hub.md` for how plans
@@ -527,6 +528,63 @@ directly. Windows first.
 | 4 | **Phone takes.** `/clock`, `/take`, `firstPerf`, `phone cam`, the sidecar after the import | a phone take with a count-in plays back with the PC camera's picture within a frame or two |
 | 5 | **Captions and performance**, with the words plan: `setCaption` from the words made by `words <tracks>`, painted in each tile's caption area. Then, if phase 0 or 2 asks: Media Foundation capture on Windows (the camera's own timestamps, MJPEG or NV12 without JUCE's RGB24 conversion), hardware decode, NVENC | the screen recording: the session, the cams window with a tile per track and its words, as it plays |
 | 6 | **Bounce the cams** (later; answered 2026-12-12): `bounce cams` (a typed command, like the rest) renders the cams grid, its tiles, names and word captions, with the mix as an MP4, through `Bounce` and `VideoMuxer` (x264, AAC; it reads its picture from a file today, so it gains a way to be fed painted frames), over the selection or the session. What it needs: the grid painted offline at a fixed size and frame rate (say 1920x1080 at 30 fps, set on the command), not the window's; each output frame n drawn at range start + n frames from the same `CamMap` / `TrackTimeline` mapping and `CamGrid` layout the window uses, decoding each tile's frame exactly (`VideoDecoder::seek`, as `bv` does for the scoring video), never the live decode pool's thinned frames; tiles coming and going as in playback; captions from the words at each frame's time; muted tracks and clips as in playback; its own decoders, so it can run beside playback | an MP4 whose every frame matches what the window shows at that time, frame for frame, with the mix |
+
+### Built (2026-12-13)
+
+**Phase 0, the spike** (`taw --camtest`, Debug build, the Creative Live! Cam Sync V3 on the
+user's i9-9900K; CPU is taw's whole process, so Debug JUCE's own overhead is in it and Release
+will be lower; memory is the whole process, ~200 MB of it Debug taw before any cam):
+
+| | 360p | 720p | 1080p |
+|---|---|---|---|
+| the camera gave | 1280x720 (it has no 640x360; the recorder scales down) | 1280x720 | 1920x1080 |
+| frame rate, frames apart | 30.0 fps, 33.2 ms | 30.0 fps, 33.3 ms | 30.0 fps, 33.2 ms |
+| arrival jitter (worst gap) | 4.4 ms (48 ms) | 4.7 ms (48 ms) | 4.4 ms (48 ms) |
+| opening the camera | 2.9 s (the first open) | 1.1 s | 1.1 s |
+| capture only, CPU | 21% of a core | 22% | 44% |
+| recording 10 s: frames, dropped | 305, 0 | 305, 0 | 304, 0 |
+| disk | 4 MB a minute | 24 MB a minute | 49 MB a minute |
+| capture + encode, CPU | 32% of a core | 50% | 118% |
+
+| Decoding a 720p cam, 1920x1080 grid | pictures a second per tile (of 30) | CPU | memory (process) |
+|---|---|---|---|
+| 4 tiles, 2 threads | 29.5 | 35% of a core | 218 MB |
+| 9 tiles, 2 threads | 26.7 | 119% | 247 MB |
+| 9 tiles, 3 threads | 27.3 | 125% | 248 MB |
+| 16 tiles, 2 threads | 20.7 | 148% | 286 MB |
+| 16 tiles, 4 threads | 23.5 | 155% | 287 MB |
+
+What they decided:
+- **JUCE's DirectShow path is enough:** a steady 30 fps at 720p and 1080p, ~4.5 ms jitter. Media
+  Foundation capture stays in phase 5.
+- **Defaults kept:** `cam size 720`, x264 `veryfast`, two decode threads (a third or fourth adds
+  little), `cam late` 100 ms until the clap calibration is done with the user at the camera.
+- **No proxy:** a decoder costs ~5-6 MB a tile (the plan guessed 7-9), so 9 or 16 tiles of 720p
+  fit; the 360p proxy isn't built.
+- 720p takes a little more disk than guessed (24 MB a minute against 11-22: the scene decides);
+  1080p capture and encode is over a core in Debug, so it's for a solo or a few tiles, as
+  planned.
+- Still needs the user: the camera's latency (a clap with a take, `cam sync`, `cam nudge`, `cam
+  sync keep`).
+
+**Phases 1 to 3** are in, as designed, with these differences (the simplest option each time):
+- **The decode pool from the start:** phase 1's single-decoder tile was skipped; one tile is
+  the pool with one tile.
+- **The pool takes the tiles in turn**, not "the one most behind", and doesn't halve the frame
+  rate when it falls behind (the spike shows 9 tiles keep up). Frames thin out instead.
+- **No poster frames:** a tile keeps its last picture until the new one is decoded, so a loop's
+  wrap or a seek shows the last picture for a moment, never black. No slide animation.
+- **The take journal doesn't name the video:** the sidecar is written as soon as the take's
+  first sample and the camera's first frame are in, so a crash mid-take finds it beside the
+  recovered take file.
+- **Consolidate:** "one take's video throughout" is "one video with one mapping over every piece
+  with a cam"; the range's quiet ends (no clip) then show that take's camera too, not black.
+  Anything else renders a 30 fps video of what played, black where no cam did, on a thread
+  ("taw cam render"); quitting before it's done drops it (the clip then has no cam).
+- **`cam clean up`** asks by listing; `cam clean up yes` deletes, to the recycle bin. It reads
+  the open session, `session.json` and `unsaved\`; with 3b's several session files a folder, it
+  will need to read them all.
+- **No mark on clips that have a cam** yet (only the track's C flag).
 
 Checks:
 - `--camtakestest` (no camera, runs with the other self-tests): frames made up with known

@@ -135,7 +135,7 @@ const char* const verbs[] = { "r", "rec", "play", "stop", "mark", "click", "c", 
                               "sample", "audio", "remove", "rm", "pat", "sel", "copy", "cut", "paste", "dup", "repeat", "again", "del", "close",
                               "inst", "ed", "edit", "scan", "midi", "stats", "phone", "fill",
                               "bus", "out", ">", "send", "io", "count", "fx", "ins",
-                              "pan", "mono", "stereo", "lowlat", "noise", "follow", "browse", "index", "library", "video", "keycast", "cam", "credits", "bv", "lane", "pt", "map", "unmap", "aw", "auto", "hub", "pl", "clip", "xfade", "declick", "kit", "note", "choke", "pad" };
+                              "pan", "mono", "stereo", "lowlat", "noise", "follow", "browse", "index", "library", "video", "keycast", "cam", "capture", "credits", "bv", "lane", "pt", "map", "unmap", "aw", "auto", "hub", "pl", "clip", "xfade", "declick", "kit", "note", "choke", "pad" };
 
 // Splits "i2" into verb "i" + argument "2". The longest known verb wins ("mon" over "m").
 // Letters directly after a verb only count as an argument for names, click modes and bounce
@@ -1040,7 +1040,8 @@ Result App::execute (const juce::String& line)
     if (v == "video")              return videoCommand (p.args, p.rest.trim());
     if (v == "credits")            return creditsCommand();
     if (v == "keycast")            return keycastCommand (p.rest.trim());
-    if (v == "cam")                return camCommand (p.rest.trim());
+    if (v == "cam")                return camCommand (p.rest.trim(), p.hasSelector ? p.tracks : defaultTargets());
+    if (v == "capture")            return camCapture (p.hasSelector ? p.tracks : defaultTargets());
     if (v == "import" || v == "imp")
         return startImport (splitPaths (p.rest), p.hasSelector && ! p.tracks.empty() ? p.tracks.front() : -1);
     if (v == "undo")               return undoEdit();

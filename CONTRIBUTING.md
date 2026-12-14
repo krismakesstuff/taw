@@ -39,6 +39,8 @@ taw --saveastest out
 taw --pastetest out
 taw --bouncetest out        (MP3 needs ffmpeg)
 taw --videoreloadtest out   (its session part needs ffmpeg)
+taw --camgridtest
+taw --camtakestest out      (needs ffmpeg)
 taw --keytest               (macOS)
 ```
 

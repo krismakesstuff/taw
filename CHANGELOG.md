@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- Take cams: `capture` on a track (or `2 capture`, `cam capture`) records your camera with its
+  takes, for screen recordings with the players in them. One video per record pass, shared by
+  every track recorded together, in the session's `cams` folder beside `audio`, kept whether or
+  not you save, like the takes. `cam playback` turns the cam window into a grid playing the
+  selected tracks' cams as their takes play; `cam playback all`, every track's. A tile for each
+  track playing a take, named, in track order, coming and going as takes start and stop (`cam
+  max 9` at most); a muted track or muted clip shows none. The picture stays with its take
+  through trims, moves, separates, copies, playlists, loop passes, undo and reopening. While a
+  track with capture on is armed, one tile shows you live, red while it records. `cam size
+  360|720|1080` (720 unless changed), `cam nudge +1f` / `-2f` / `+30ms` moves a take's picture
+  later or earlier, `cam late 120` is the camera's delay, and `cam sync` (with a clap) helps
+  measure it. Consolidating takes the cams along. `cam disk` says what the cams take; `cam clean up` lists the videos no take uses
+  and `cam clean up yes` puts them in the recycle bin. Windows only for now. The track shows a
+  C after R I S M while capture is on (two-row tracks). `cam` alone is still the live camera.
+
 - Pasting text: commands and paths pasted into taw land on the line you're typing in, at its
   cursor: the command line (a marker's name and `save as` too), the session screen's name, its
   `:` line and ctrl+l's folder, the hub page's line, the plugin / bus / automation pickers'

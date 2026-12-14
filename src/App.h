@@ -16,6 +16,7 @@
 #include "Plugins.h"
 #include "Console.h"
 #include "Cam.h"
+#include "CamTakes.h"
 #include "Credits.h"
 #include "KeyCast.h"
 #include "Session.h"
@@ -65,6 +66,8 @@ struct LiveTake
     std::vector<WavePoint> overview;
     juce::int64 start = -1;
     bool finishing = false;
+    std::shared_ptr<CamRecorder> cam; // the pass's video, when the track captures the camera
+    bool camWritten = false;           // ...its sidecar is written
 };
 
 struct DeviceChoice
@@ -1227,13 +1230,81 @@ public:
     Result keycastCommand (const juce::String& rest);
     void syncKeycast();
 
-    // Cam (Cam.h): a window showing a camera, live, for screen recordings. "cam" shows or hides
-    // it; which camera, its look and its place are kept in settings.json. Never shown by itself:
-    // the camera is only on after "cam".
-    Cam cam;
+    // Cam (Cam.h, CamTakes.h): the one camera and the cam window, for screen recordings. Live
+    // ("cam"): the camera, one picture. Playback ("cam playback", "cam playback all"): a grid
+    // of the take cams as they play, a tile per track playing one. Tracks with capture on
+    // record the camera with their takes (one video per record pass, a sidecar per take file
+    // in cams\). The window is never shown by itself; the camera is on while the window shows
+    // it live or a track with capture on is armed. Its settings are in settings.json.
+    CamSource camSource;
+    Cam cam { camSource };
     juce::String camDevice;                // settings.json: the camera chosen (empty: the first)
     bool camMirror = true, camFill = true; // settings.json
-    Result camCommand (const juce::String& rest);
+    enum class CamMode { live, playback, all };
+    CamMode camMode = CamMode::live; // settings.json
+    int camSize = 720;               // settings.json: the capture's height, 360 | 720 | 1080
+    int camMax = 9;                  // settings.json: tiles at most
+    bool camWords = false;           // settings.json: room for words under each tile
+    int camThreads = 2;              // settings.json: the decode pool's threads
+    std::map<juce::String, int> camLateMs; // settings.json: each camera's latency, ms (default 100)
+    Result camCommand (const juce::String& rest, const std::vector<int>& targets = {});
+    Result camCapture (const std::vector<int>& tracks); // "capture": toggles camCapture
+
+    // Take cams' playback: the map of what plays with a cam (rebuilt with the graph), the
+    // decode pool (while the window shows playback), the tiles showing.
+    std::shared_ptr<const CamMap> camMap;
+    bool camMapDirty = true;
+    std::unique_ptr<CamPool> camPool;
+    std::vector<juce::String> camShown;     // track uids with a tile, in order
+    double camPendingSince = 0.0;           // a change of tiles waiting to be batched (ms; 0 none)
+    juce::String camLeftOut;                // the tracks over cam max, last said
+    std::shared_ptr<const CamMap> buildCamMap();
+    CamSidecar camSidecarFor (const juce::String& audioPath); // cached by the file's time
+    std::map<juce::String, std::pair<juce::int64, CamSidecar>> camSidecarCache;
+    std::vector<int> camCaptureArmed() const;  // armed audio tracks with capture on
+    void layOutCams();                          // the tiles for now, the pool's wants
+    juce::int64 camHeard();                     // the decode threads' clock: the timeline position heard
+    struct CamClock
+    {
+        std::atomic<juce::int64> lateBy { 0 }, playFrom { 0 };
+    };
+    CamClock camClock;
+
+    // Take cams' recording.
+    struct CamFeed final : CamSource::Listener
+    {
+        void camFrame (const juce::Image& image, juce::int64 ticks) override
+        {
+            const std::lock_guard<std::mutex> l (lock);
+            if (recorder != nullptr)
+                recorder->push (image, ticks);
+        }
+        void set (std::shared_ptr<CamRecorder> r)
+        {
+            const std::lock_guard<std::mutex> l (lock);
+            recorder = std::move (r);
+        }
+        std::mutex lock;
+        std::shared_ptr<CamRecorder> recorder;
+    };
+    CamFeed camFeed;
+    std::shared_ptr<CamRecorder> camRec;                    // this pass's video (none: not capturing)
+    std::vector<std::shared_ptr<CamRecorder>> camFinishing; // passes still being written
+    juce::String camOpenFailed;                             // the camera that wouldn't open (not tried every frame)
+    double camLateFor (const juce::String& camera) const;   // seconds
+    void startCamRecording (const std::vector<int>& audioTracks);
+    void stopCamRecording();
+    void writeCamSidecar (LiveTake&);
+    Result camNudge (const juce::String& amount);
+    Result camSync (const juce::String& what);
+    Result camDisk (bool cleanUp, bool sure);
+    juce::ValueTree camClipAtCursor (juce::String& error); // the take clip under the cursor on the focused track
+
+    // Consolidate's cam: the new file's sidecar, pointing at the take's video when the range is
+    // one video throughout, else a video rendered of what played, in the background. Returns
+    // what to add to consolidate's message (empty: no cam there).
+    juce::String consolidateCam (const juce::ValueTree& holder, juce::int64 from, juce::int64 to, const juce::File& audio);
+    std::vector<std::unique_ptr<CamRenderJob>> camRenders;
 
     // Credits (Credits.h): who made what, kept on the session's own nodes. "credits" writes
     // credits.txt; every bounce gets one beside it.
@@ -1447,6 +1518,7 @@ private:
     // Reads the system clipboard (Console::getClipboardText); tests put their own here.
     std::function<juce::String()> readClipboard = [] { return juce::String::fromUTF8 (Console::getClipboardText().c_str()); };
     friend struct PasteTest; // taw --pastetest
+    friend struct CamTest;   // taw --camtakestest
     void updateMeters (double dt);
     void keepInView (juce::int64 pos);
 

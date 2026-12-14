@@ -21,6 +21,7 @@ extern "C"
 JUCE_END_IGNORE_WARNINGS_MSVC
 #endif
 
+#include <array>
 #include <cmath>
 #include <cstring>
 
@@ -103,6 +104,7 @@ struct VideoDecoder::Impl
     AVFrame* current = nullptr; // the frame showing
     AVFrame* next = nullptr;    // the one after it, decoded already
     SwsContext* scaler = nullptr;
+    std::array<int, 7> scalerColour {}; // the colour space (and sizes) the scaler was last set up for
     bool haveCurrent = false, haveNext = false;
     bool inputDone = false, endOfStream = false;
     double timeBase = 0.0;  // seconds per timestamp tick
@@ -220,7 +222,7 @@ struct VideoDecoder::Impl
 VideoDecoder::VideoDecoder() = default;
 VideoDecoder::~VideoDecoder() = default;
 
-bool VideoDecoder::open (const juce::File& file, juce::String& error)
+bool VideoDecoder::open (const juce::File& file, juce::String& error, int threads)
 {
     impl.reset();
     videoInfo = {};
@@ -261,8 +263,8 @@ bool VideoDecoder::open (const juce::File& file, juce::String& error)
 
     // Frame threads: more frames a second, and a few frames' delay that only a seek notices.
     // Two at most: more crowd the cores the audio needs (a picture to score to is small work).
-    d->codec->thread_count = 2;
-    d->codec->thread_type = FF_THREAD_FRAME | FF_THREAD_SLICE;
+    d->codec->thread_count = juce::jlimit (1, 2, threads);
+    d->codec->thread_type = threads > 1 ? FF_THREAD_FRAME | FF_THREAD_SLICE : 0;
 
     if (avcodec_open2 (d->codec, decoder, nullptr) < 0)
         return fail ("can't decode");
@@ -347,16 +349,24 @@ void VideoDecoder::render (juce::Image& into, int w, int h)
     if (into.getWidth() != w || into.getHeight() != h || into.getFormat() != juce::Image::ARGB)
         into = juce::Image (juce::Image::ARGB, w, h, false, juce::SoftwareImageType());
 
+    auto* const was = d.scaler;
     d.scaler = sws_getCachedContext (d.scaler, f->width, f->height, (AVPixelFormat) f->format, w, h, AV_PIX_FMT_BGRA,
                                      SWS_BILINEAR, nullptr, nullptr, nullptr);
 
     if (d.scaler == nullptr)
         return;
 
-    // HD is BT.709 even when the file doesn't say (swscale would assume SD's BT.601).
+    // HD is BT.709 even when the file doesn't say (swscale would assume SD's BT.601). Only when
+    // it changes: setting it rebuilds the scaler's tables, a cost every frame of every cam tile.
     const int space = f->colorspace != AVCOL_SPC_UNSPECIFIED ? (int) f->colorspace : (f->height >= 720 ? SWS_CS_ITU709 : SWS_CS_ITU601);
-    sws_setColorspaceDetails (d.scaler, sws_getCoefficients (space), f->color_range == AVCOL_RANGE_JPEG ? 1 : 0,
-                              sws_getCoefficients (SWS_CS_DEFAULT), 1, 0, 1 << 16, 1 << 16);
+    const std::array<int, 7> colour { space, f->color_range == AVCOL_RANGE_JPEG ? 1 : 0, w, h, f->width, f->height, f->format };
+
+    if (d.scaler != was || colour != d.scalerColour)
+    {
+        sws_setColorspaceDetails (d.scaler, sws_getCoefficients (space), f->color_range == AVCOL_RANGE_JPEG ? 1 : 0,
+                                  sws_getCoefficients (SWS_CS_DEFAULT), 1, 0, 1 << 16, 1 << 16);
+        d.scalerColour = colour;
+    }
 
     // JUCE's ARGB is B, G, R, A in memory.
     juce::Image::BitmapData out (into, juce::Image::BitmapData::writeOnly);
@@ -668,7 +678,7 @@ bool VideoMuxer::finish()
 struct VideoDecoder::Impl {};
 VideoDecoder::VideoDecoder() = default;
 VideoDecoder::~VideoDecoder() = default;
-bool VideoDecoder::open (const juce::File&, juce::String& error) { return videoAvailable (error); }
+bool VideoDecoder::open (const juce::File&, juce::String& error, int) { return videoAvailable (error); }
 juce::int64 VideoDecoder::seek (double) { return -1; }
 void VideoDecoder::render (juce::Image&, int, int) {}
 const AVFrame* VideoDecoder::frame() const { return nullptr; }

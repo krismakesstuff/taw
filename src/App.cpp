@@ -130,6 +130,15 @@ App::~App()
     backgroundBounces.clear(); // quitting anyway: an unfinished last-saved is dropped (the old one stays)
     releaseSession();
 
+    // The cams: the pool's threads read the engine; a pass still being written is finished.
+    camPool.reset();
+    camFeed.set (nullptr);
+    camSource.removeListener (&camFeed);
+    camSource.close();
+
+    for (auto& r : camFinishing)
+        r->waitUntilFinished();
+
     if (background)
         return; // the emergency save and the settings are the live taw's
 
@@ -1657,6 +1666,8 @@ Result App::startRecorders (const std::vector<int>& armedTracks)
     for (auto& s : started)
         live.push_back (std::move (s));
 
+    startCamRecording (tracks); // the camera with the takes of tracks with capture on
+
     midiRecordTracks.clear();
     heldNotes.clear();
     midiPassClips.clear();
@@ -1697,6 +1708,7 @@ void App::stopRecorders()
     loopRecording = false;
     midiRecordTracks.clear();
     recording = false;
+    stopCamRecording();
     rebuildGraph(); // a graph without the recorders; once it's live they get closed
     engine.finishRecorders (std::move (recs));
 }
@@ -1715,6 +1727,8 @@ void App::drainLiveOverviews()
             l.start = l.recorder->startSample.load();
             started = started || l.start >= 0;
         }
+
+        writeCamSidecar (l); // once the take's first sample and the camera's first frame are in
     }
 
     if (started)
@@ -1838,12 +1852,17 @@ void App::collectFinishedTakes()
             continue;
         }
 
+        for (auto& l : live)
+            if (l.recorder->file == f.file)
+                writeCamSidecar (l);
+
         live.erase (std::remove_if (live.begin(), live.end(), [&] (const auto& l) { return l.recorder->file == f.file; }),
                     live.end());
 
         if (f.length <= 0 || f.start < 0)
         {
             f.file.deleteFile();
+            camSidecarFile (session->folder(), f.file.getFileName()).deleteFile(); // the video stays: other tracks' takes may share it
             writeTakeJournal();
             continue;
         }
@@ -2062,6 +2081,8 @@ void App::rebuildGraph()
 {
     if (session == nullptr)
         return;
+
+    camMapDirty = true; // what plays may have changed: the take cams' map too
 
     engine.setGraph (buildGraph());
     syncControlMap();
@@ -4191,6 +4212,17 @@ void App::loadSettings()
         cam.setMirror (camMirror);
         cam.setFill (camFill);
         cam.restoreWindowState (c["window"].toString());
+        const auto m = c["mode"].toString();
+        camMode = m == "playback" ? CamMode::playback : m == "all" ? CamMode::all : CamMode::live;
+        cam.setMode (camMode == CamMode::live ? Cam::Mode::live : Cam::Mode::playback);
+        camSize = juce::jlimit (360, 1080, (int) c.getProperty ("size", 720));
+        camMax = juce::jlimit (1, 16, (int) c.getProperty ("max", 9));
+        camWords = (bool) c.getProperty ("words", false);
+        camThreads = juce::jlimit (1, 8, (int) c.getProperty ("threads", 2));
+
+        if (const auto* late = c["late"].getDynamicObject())
+            for (const auto& p : late->getProperties())
+                camLateMs[p.name.toString()] = (int) p.value;
     }
 }
 
@@ -4236,6 +4268,17 @@ void App::saveSettings() const
     c->setProperty ("mirror", camMirror);
     c->setProperty ("fill", camFill);
     c->setProperty ("window", cam.windowState());
+    c->setProperty ("mode", camMode == CamMode::playback ? "playback" : camMode == CamMode::all ? "all" : "live");
+    c->setProperty ("size", camSize);
+    c->setProperty ("max", camMax);
+    c->setProperty ("words", camWords);
+    c->setProperty ("threads", camThreads);
+    auto* late = new juce::DynamicObject();
+
+    for (const auto& [camera, ms] : camLateMs)
+        late->setProperty (camera, ms);
+
+    c->setProperty ("late", juce::var (late));
     o->setProperty ("cam", juce::var (c));
     const juce::var mine (o);
 
@@ -4365,100 +4408,6 @@ Result App::creditsCommand (bool reveal)
         file.revealToUser();
 
     return Result::good (Credits::summary (session->tree()) + L" \x00b7 " + file.getFullPathName());
-}
-
-// Cam: its close button lets the camera go; a new picture is drawn once a frame.
-void App::syncCam()
-{
-    if (cam.takeCloseRequest())
-    {
-        cam.hide();
-        saveSettings(); // where its window was
-    }
-
-    cam.tick();
-
-    // It's only a view: the keyboard stays with taw.
-    if (cam.hasKeyboard())
-        console.focusTerminal();
-}
-
-// cam               show / hide the camera's window
-// cam list          the cameras attached
-// cam 2, cam logi   that camera (its number in the list, or part of its name)
-// cam mirror        left and right swapped, or not
-// cam fill | fit    the picture fills the window (cropped), or all of it shows
-Result App::camCommand (const juce::String& rest)
-{
-    if (! interactive)
-        return Result::fail ("cam needs taw's screen");
-
-    const auto first = rest.toLowerCase();
-    const auto names = Cam::devices();
-
-    auto show = [this] (const juce::String& said) -> Result
-    {
-        if (const auto error = cam.show (camDevice); error.isNotEmpty())
-            return Result::fail (error);
-
-        saveSettings();
-        return Result::good (said.isNotEmpty() ? said : "cam: " + cam.device() + L" \x00b7 drag its corner to size it \x00b7 cam list, mirror, fill|fit");
-    };
-
-    if (first.isEmpty() || first == "on" || first == "off")
-    {
-        if (first == "off" || (first.isEmpty() && cam.isVisible()))
-        {
-            cam.hide();
-            saveSettings();
-            return Result::good (L"cam hidden, the camera is off \x00b7 cam shows it");
-        }
-
-        return show ({});
-    }
-
-    if (first == "list")
-    {
-        if (names.isEmpty())
-            return Result::fail ("no camera found");
-
-        juce::StringArray lines;
-
-        for (int i = 0; i < names.size(); ++i)
-            lines.add (juce::String (i + 1) + " " + names[i] + (names[i] == cam.device() ? " (on)" : ""));
-
-        return Result::good ("cameras: " + lines.joinIntoString (juce::String (L" \x00b7 ")));
-    }
-
-    if (first == "mirror")
-    {
-        camMirror = ! camMirror;
-        cam.setMirror (camMirror);
-        return show (camMirror ? "cam mirrored" : "cam not mirrored");
-    }
-
-    if (first == "fill" || first == "fit")
-    {
-        camFill = first == "fill";
-        cam.setFill (camFill);
-        return show (camFill ? "cam fills its window (cropped to it)" : "cam shows the whole picture");
-    }
-
-    // A camera: its number in the list, or part of its name.
-    int index = -1;
-
-    if (rest.containsOnly ("0123456789"))
-        index = rest.getIntValue() - 1;
-    else
-        for (int i = 0; i < names.size() && index < 0; ++i)
-            if (names[i].containsIgnoreCase (rest))
-                index = i;
-
-    if (! juce::isPositiveAndBelow (index, names.size()))
-        return Result::fail ("no camera " + rest + L" \x00b7 cam list shows them \x00b7 cam mirror, fill, fit, off");
-
-    camDevice = names[index];
-    return show ({});
 }
 
 // The markers row: the arrows (and tab) go marker to marker, selecting the one they land on and

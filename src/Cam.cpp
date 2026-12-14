@@ -1,4 +1,5 @@
 #include "Cam.h"
+#include "CamTakes.h"
 
 #include <juce_video/juce_video.h>
 
@@ -9,64 +10,201 @@
 
 namespace taw
 {
+//==============================================================================
+struct CamSource::Impl final : juce::CameraDevice::Listener
+{
+    ~Impl() { close(); }
+
+    void imageReceived (const juce::Image& image) override // the camera's thread
+    {
+        const auto ticks = juce::Time::getHighResolutionTicks();
+
+        {
+            const juce::ScopedLock sl (imageLock);
+            last = image; // JUCE makes a new image for every frame: holding it is safe
+            ++count;
+        }
+
+        const juce::ScopedLock sl (listenerLock);
+
+        for (auto* l : listeners)
+            l->camFrame (image, ticks);
+    }
+
+    void close()
+    {
+        if (camera != nullptr)
+        {
+#if ! JUCE_MAC
+            camera->removeListener (this);
+#endif
+            camera.reset();
+        }
+
+        const juce::ScopedLock sl (imageLock);
+        last = {};
+        count = 0;
+    }
+
+    juce::CriticalSection imageLock, listenerLock;
+    juce::Image last;
+    int count = 0;
+    juce::Array<CamSource::Listener*> listeners;
+    std::unique_ptr<juce::CameraDevice> camera;
+};
+
+CamSource::CamSource() : impl (std::make_unique<Impl>()) {}
+CamSource::~CamSource() = default;
+
+juce::StringArray CamSource::devices() { return juce::CameraDevice::getAvailableDevices(); }
+
+juce::String CamSource::open (const juce::String& device, int maxW, int maxH)
+{
+    const auto names = devices();
+
+    if (names.isEmpty())
+        return "no camera found";
+
+    const auto index = juce::jmax (0, names.indexOf (device));
+
+    if (impl->camera != nullptr && openName == names[index] && openW == maxW && openH == maxH)
+        return {};
+
+    close();
+
+    // The biggest size the camera offers up to the one asked for (JUCE picks by area). A camera
+    // with nothing that small (some start at 640x480) opens bigger, and the recorder scales down.
+    for (const auto& size : { juce::Point<int> (maxW, maxH), juce::Point<int> (1280, 720), juce::Point<int> (1920, 1080), juce::Point<int> (4096, 2160) })
+    {
+        if (size.x < maxW || impl->camera != nullptr)
+            continue;
+
+        impl->camera.reset (juce::CameraDevice::openDevice (index, 160, 120, size.x, size.y));
+    }
+
+    if (impl->camera == nullptr)
+        return "couldn't open " + names[index] + L" \x00b7 is another app using it?";
+
+#if ! JUCE_MAC
+    impl->camera->addListener (impl.get());
+#endif
+    openName = names[index];
+    openW = maxW;
+    openH = maxH;
+    return {};
+}
+
+void CamSource::close()
+{
+    impl->close();
+    openName = {};
+    openW = openH = 0;
+}
+
+bool CamSource::isOpen() const { return impl->camera != nullptr; }
+
+void CamSource::addListener (Listener* l)
+{
+    const juce::ScopedLock sl (impl->listenerLock);
+    impl->listeners.addIfNotAlreadyThere (l);
+}
+
+void CamSource::removeListener (Listener* l)
+{
+    const juce::ScopedLock sl (impl->listenerLock);
+    impl->listeners.removeAllInstancesOf (l);
+}
+
+juce::Image CamSource::latest() const
+{
+    const juce::ScopedLock sl (impl->imageLock);
+    return impl->last;
+}
+
+int CamSource::frames() const
+{
+    const juce::ScopedLock sl (impl->imageLock);
+    return impl->count;
+}
+
+juce::CameraDevice* CamSource::camera() { return impl->camera.get(); }
+
+//==============================================================================
 struct Cam::Impl
 {
-    // The picture. Windows: every frame comes from the camera's thread and is drawn here, so it
-    // can be mirrored and cropped (JUCE's own viewer draws 15 a second at most). macOS: JUCE's
-    // viewer, the system's preview layer (frames one at a time are slow there), as it comes.
-    struct View final : juce::Component,
-                        juce::CameraDevice::Listener
+    // Everything the window shows, in one paint: the live picture, or the tiles.
+    struct View final : juce::Component
     {
-        View()
+        explicit View (Cam& o) : owner (o)
         {
             setOpaque (true);
             setWantsKeyboardFocus (false);
             setMouseClickGrabsKeyboardFocus (false);
         }
 
-        void imageReceived (const juce::Image& image) override // the camera's thread
+        // An image into a place, filling it (cropped) or fitted, mirrored or not.
+        void drawPicture (juce::Graphics& g, const juce::Image& image, juce::Rectangle<int> place, bool mirrored)
         {
-            const juce::ScopedLock sl (lock);
-            latest = image;
-            fresh = true;
-            ++count;
-        }
+            if (! image.isValid() || place.isEmpty())
+                return;
 
-        juce::Image picture() const
-        {
-            const juce::ScopedLock sl (lock);
-            return latest;
-        }
+            juce::Graphics::ScopedSaveState s (g);
+            g.reduceClipRegion (place);
+            const auto area = place.toFloat();
+            const auto sx = area.getWidth() / (float) image.getWidth();
+            const auto sy = area.getHeight() / (float) image.getHeight();
+            const auto scale = owner.fill ? juce::jmax (sx, sy) : juce::jmin (sx, sy);
+            const auto w = (float) image.getWidth() * scale, h = (float) image.getHeight() * scale;
+            auto to = juce::AffineTransform::scale (scale).translated (area.getCentreX() - w / 2.0f, area.getCentreY() - h / 2.0f);
 
-        void clear()
-        {
-            const juce::ScopedLock sl (lock);
-            latest = {};
-            fresh = false;
+            if (mirrored)
+                to = to.followedBy (juce::AffineTransform::scale (-1.0f, 1.0f).translated (area.getX() * 2.0f + area.getWidth(), 0.0f));
+
+            g.setImageResamplingQuality (juce::Graphics::mediumResamplingQuality);
+            g.drawImageTransformed (image, to);
         }
 
         void paint (juce::Graphics& g) override
         {
             g.fillAll (juce::Colours::black);
 
-            const auto image = picture();
+            if (owner.currentMode == Mode::live)
+            {
+                if (native == nullptr)
+                    drawPicture (g, owner.source.latest(), getLocalBounds(), owner.mirror);
 
-            if (! image.isValid())
                 return;
+            }
 
-            const auto area = getLocalBounds().toFloat();
-            const auto sx = area.getWidth() / (float) image.getWidth();
-            const auto sy = area.getHeight() / (float) image.getHeight();
-            const auto scale = fill ? juce::jmax (sx, sy) : juce::jmin (sx, sy);
-            const auto w = (float) image.getWidth() * scale, h = (float) image.getHeight() * scale;
+            for (const auto& t : owner.tileList)
+            {
+                if (! g.clipRegionIntersects (t.area))
+                    continue;
 
-            auto to = juce::AffineTransform::scale (scale).translated (area.getCentreX() - w / 2.0f, area.getCentreY() - h / 2.0f);
+                const auto place = owner.fill ? t.area : t.picture;
 
-            if (mirror)
-                to = to.followedBy (juce::AffineTransform::scale (-1.0f, 1.0f).translated (area.getWidth(), 0.0f));
+                if (t.live)
+                    drawPicture (g, owner.source.latest(), place, owner.mirror);
+                else if (owner.pool != nullptr)
+                    drawPicture (g, owner.pool->picture (t.key), place, owner.mirror);
 
-            g.setImageResamplingQuality (juce::Graphics::mediumResamplingQuality);
-            g.drawImageTransformed (image, to);
+                if (t.recording)
+                {
+                    g.setColour (juce::Colour (0xffe03030));
+                    g.drawRect (place, juce::jmax (2, place.getHeight() / 90));
+                }
+
+                // The track's name, small, in the picture's top-left corner.
+                const auto fontH = (float) juce::jlimit (11, 22, place.getHeight() / 14);
+                const juce::Font font (juce::FontOptions (fontH, juce::Font::bold));
+                const auto textW = juce::roundToInt (juce::TextLayout::getStringWidth (font, t.name)) + (int) fontH;
+                const auto label = juce::Rectangle<int> (place.getX() + 4, place.getY() + 4, juce::jmin (textW, place.getWidth() - 8), (int) (fontH * 1.4f));
+                g.setColour (juce::Colours::black.withAlpha (0.55f));
+                g.fillRoundedRectangle (label.toFloat(), 3.0f);
+                g.setColour (juce::Colours::white);
+                g.setFont (font);
+                g.drawText (t.name, label.reduced ((int) (fontH / 2), 0), juce::Justification::centredLeft, true);
+            }
         }
 
         void resized() override
@@ -75,16 +213,10 @@ struct Cam::Impl
                 native->setBounds (getLocalBounds());
         }
 
-        juce::CriticalSection lock;
-        juce::Image latest;
-        std::atomic<bool> fresh { false };
-        std::atomic<int> count { 0 }; // pictures so far
-        bool mirror = true, fill = true;
-        std::unique_ptr<juce::Component> native; // macOS: JUCE's viewer
+        Cam& owner;
+        std::unique_ptr<juce::Component> native; // macOS live: JUCE's viewer
     };
 
-    // Like the keycast window: a normal window (move it, size it) that never takes the keyboard.
-    // On top, so it stays in the recording over the terminal.
     struct Window final : juce::DocumentWindow
     {
         explicit Window (View& content)
@@ -121,108 +253,142 @@ struct Cam::Impl
         bool closeRequested = false;
     };
 
-    ~Impl() { close(); }
-
-    void close()
-    {
-        if (camera != nullptr)
-        {
-#if JUCE_MAC
-            view.native.reset();
-#else
-            camera->removeListener (&view);
-#endif
-            camera.reset();
-        }
-
-        view.clear();
-    }
-
-    bool open (int index)
-    {
-        close();
-
-        // Up to 1080p: the window is small, and a bigger picture only costs.
-        camera.reset (juce::CameraDevice::openDevice (index, 320, 240, 1920, 1080));
-
-        if (camera == nullptr)
-            return false;
-
-#if JUCE_MAC
-        view.native.reset (camera->createViewerComponent());
-        view.addAndMakeVisible (*view.native);
-        view.resized();
-#else
-        camera->addListener (&view);
-#endif
-        return true;
-    }
+    explicit Impl (Cam& o) : view (o) {}
 
     View view;
     Window window { view };
-    std::unique_ptr<juce::CameraDevice> camera;
+    int lastFrames = -1;
+    std::vector<int> lastSerials;
 };
 
-Cam::Cam() = default;
+Cam::Cam (CamSource& s) : source (s) {}
 Cam::~Cam() = default;
 
-juce::StringArray Cam::devices() { return juce::CameraDevice::getAvailableDevices(); }
-
-juce::String Cam::show (const juce::String& device)
+void Cam::make()
 {
-    const auto names = devices();
+    if (impl != nullptr)
+        return;
 
-    if (names.isEmpty())
-        return "no camera found";
+    impl = std::make_unique<Impl> (*this);
 
-    const auto index = juce::jmax (0, names.indexOf (device));
+    if (savedState.isNotEmpty())
+        impl->window.restoreWindowStateFromString (savedState);
 
-    if (impl == nullptr)
-    {
-        impl = std::make_unique<Impl>();
-        impl->view.mirror = mirror;
-        impl->view.fill = fill;
+    setMode (currentMode);
+}
 
-        if (savedState.isNotEmpty())
-            impl->window.restoreWindowStateFromString (savedState);
-    }
-
-    if (openName != names[index] || impl->camera == nullptr)
-    {
-        openName = {};
-
-        if (! impl->open (index))
-        {
-            impl->window.setVisible (false);
-            return "couldn't open " + names[index] + L" \x00b7 is another app using it?";
-        }
-
-        openName = names[index];
-    }
-
+void Cam::show()
+{
+    make();
     impl->window.noActivate();
     impl->window.setVisible (true);
-    return {};
 }
 
 void Cam::hide()
 {
-    if (impl == nullptr)
-        return;
-
-    impl->window.setVisible (false);
-    impl->close();
-    openName = {};
+    if (impl != nullptr)
+        impl->window.setVisible (false);
 }
 
 bool Cam::isVisible() const { return impl != nullptr && impl->window.isVisible(); }
 bool Cam::hasKeyboard() const { return isVisible() && impl->window.isActiveWindow(); }
 bool Cam::takeCloseRequest() { return impl != nullptr && std::exchange (impl->window.closeRequested, false); }
 
+void Cam::setMode (Mode m)
+{
+    currentMode = m;
+
+    if (impl == nullptr)
+        return;
+
+    impl->window.setName (m == Mode::live ? "taw cam" : "taw cams");
+
+#if JUCE_MAC
+    // macOS live: the system's preview layer (frames one at a time are slow there).
+    if (m == Mode::live && source.camera() != nullptr)
+    {
+        if (impl->view.native == nullptr)
+        {
+            impl->view.native.reset (source.camera()->createViewerComponent());
+            impl->view.addAndMakeVisible (*impl->view.native);
+            impl->view.resized();
+        }
+    }
+    else
+    {
+        impl->view.native.reset();
+    }
+#endif
+
+    impl->view.repaint();
+}
+
+void Cam::setTiles (std::vector<Tile> t, const CamPool* p)
+{
+    const bool same = p == pool && t.size() == tileList.size()
+                      && std::equal (t.begin(), t.end(), tileList.begin(), [] (const Tile& a, const Tile& b)
+                                     { return a.key == b.key && a.name == b.name && a.area == b.area && a.picture == b.picture
+                                              && a.live == b.live && a.recording == b.recording; });
+    tileList = std::move (t);
+    pool = p;
+
+    if (! same && impl != nullptr)
+    {
+        impl->lastSerials.assign (tileList.size(), -2);
+        impl->view.repaint(); // a new layout: every tile at its new place, in one paint
+    }
+}
+
 void Cam::tick()
 {
-    if (isVisible() && impl->view.fresh.exchange (false))
-        impl->view.repaint();
+    if (! isVisible())
+        return;
+
+    const auto frames = source.frames();
+    const bool newFrame = frames != impl->lastFrames;
+    impl->lastFrames = frames;
+
+    if (currentMode == Mode::live)
+    {
+        if (newFrame)
+            impl->view.repaint();
+
+        return;
+    }
+
+    // Only the tiles whose picture changed.
+    impl->lastSerials.resize (tileList.size(), -2);
+
+    for (size_t i = 0; i < tileList.size(); ++i)
+    {
+        const auto& t = tileList[i];
+
+        if (t.live)
+        {
+            if (newFrame)
+                impl->view.repaint (t.area);
+
+            continue;
+        }
+
+        const auto s = pool != nullptr ? pool->serial (t.key) : -1;
+
+        if (s != impl->lastSerials[i])
+        {
+            impl->lastSerials[i] = s;
+            impl->view.repaint (t.area);
+        }
+    }
+}
+
+juce::Rectangle<int> Cam::contentArea() const
+{
+    return impl != nullptr ? impl->view.getLocalBounds() : juce::Rectangle<int>();
+}
+
+double Cam::scale() const
+{
+    return impl != nullptr ? (double) juce::Component::getApproximateScaleFactorForComponent (&impl->view) : 1.0;
 }
 
 void Cam::setMirror (bool on)
@@ -230,10 +396,7 @@ void Cam::setMirror (bool on)
     mirror = on;
 
     if (impl != nullptr)
-    {
-        impl->view.mirror = on;
         impl->view.repaint();
-    }
 }
 
 void Cam::setFill (bool on)
@@ -241,15 +404,16 @@ void Cam::setFill (bool on)
     fill = on;
 
     if (impl != nullptr)
-    {
-        impl->view.fill = on;
         impl->view.repaint();
-    }
 }
 
-int Cam::pictures() const { return impl != nullptr ? impl->view.count.load() : 0; }
-bool Cam::hasPicture() const { return impl != nullptr && impl->view.picture().isValid(); }
-juce::Rectangle<int> Cam::pictureSize() const { return impl != nullptr ? impl->view.picture().getBounds() : juce::Rectangle<int>(); }
+juce::Image Cam::snapshot()
+{
+    if (impl == nullptr || impl->view.getWidth() <= 0 || impl->view.getHeight() <= 0)
+        return {};
+
+    return impl->view.createComponentSnapshot (impl->view.getLocalBounds(), true, 1.0f);
+}
 
 juce::String Cam::windowState() const
 {

@@ -33,8 +33,11 @@ public:
     VideoDecoder();
     ~VideoDecoder();
 
-    bool open (const juce::File&, juce::String& error);
+    // threads: FFmpeg's decoding threads (2 for the video; 1 for a cam tile, where many decode
+    // at once and each thread would copy the decoder's state).
+    bool open (const juce::File&, juce::String& error, int threads = 2);
     const VideoInfo& info() const { return videoInfo; }
+    bool isOpen() const { return impl != nullptr; }
 
     // Positions on the frame showing at `seconds` (0 = the start of the first frame) and returns
     // its number (from its timestamp), or -1 before the start, past the end, or on an error.

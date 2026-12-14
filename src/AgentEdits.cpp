@@ -114,7 +114,7 @@ juce::ValueTree clipOf (const juce::ValueTree& node)
 const juce::StringArray& usersOnly()
 {
     static const juce::StringArray verbs { "save", "saveas", "close", "q", "quit", "exit", "play", "stop", "rec", "undo", "redo", "dev", "panel", "buffer", "buf",
-                                           "b", "bounce", "bv", "bounces", "hub", "scan", "midi", "crashtest", "keycast", "cam", "credits", "video",
+                                           "b", "bounce", "bv", "bounces", "hub", "scan", "midi", "crashtest", "keycast", "credits", "video",
                                            "help", "?", "project", "settings", "stats", "browse", "index", "io", "fill", "light",
                                            "dark", "grey", "gray", "noise", "follow", "ed", "map", "unmap", "aw", "auto", "copy", "cut", "paste", "sel",
                                            "agents" };
@@ -1080,6 +1080,12 @@ struct AgentTools
 
         if (shape.verb.isEmpty())
             return Answer::fail ("invalid", "a bare track number focuses that track, and the focus is the user's");
+
+        // The cam: agents may turn capture on and off and switch the window's modes; the
+        // camera's own settings (latency, nudge, size, clean up) are the user's.
+        if (shape.verb == "cam" && ! shape.args.isEmpty() && shape.args[0].toLowerCase() != "capture" && shape.args[0].toLowerCase() != "playback"
+            && shape.args[0].toLowerCase() != "on" && shape.args[0].toLowerCase() != "off")
+            return Answer::fail ("invalid", "cam " + shape.args[0] + " is left to the user (agents can use capture, cam, cam playback, cam playback all)");
 
         if (usersOnly().contains (shape.verb))
             return Answer::fail ("invalid", shape.verb.quoted() + " is left to the user (agents can't save, play, undo, bounce, open windows or use the clipboard)");

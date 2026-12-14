@@ -629,6 +629,69 @@ juce::ValueTree Session::makeClip (const juce::String& file, juce::int64 start, 
     return c;
 }
 
+std::vector<Session::TimelineSegment> Session::timeline (const juce::ValueTree& clipHolder)
+{
+    std::vector<TimelineSegment> out; // kept in time order, never overlapping
+
+    for (const auto& c : clips (clipHolder))
+    {
+        const auto from = (juce::int64) c[ids::start], length = (juce::int64) c[ids::length];
+
+        if (length <= 0)
+            continue;
+
+        const auto to = from + length;
+        std::vector<TimelineSegment> next;
+        next.reserve (out.size() + 2);
+
+        // What's under it is cut away where it lies; it goes in at its place.
+        bool placed = false;
+
+        for (const auto& s : out)
+        {
+            if (! placed && s.from >= from)
+            {
+                next.push_back ({ from, to, c[ids::file].toString(), (juce::int64) c[ids::offset], (bool) c[ids::clipMute], c });
+                placed = true;
+            }
+
+            if (s.to <= from || s.from >= to)
+            {
+                next.push_back (s);
+                continue;
+            }
+
+            if (s.from < from) // its part before
+            {
+                auto before = s;
+                before.to = from;
+                next.push_back (before);
+
+                if (! placed)
+                {
+                    next.push_back ({ from, to, c[ids::file].toString(), (juce::int64) c[ids::offset], (bool) c[ids::clipMute], c });
+                    placed = true;
+                }
+            }
+
+            if (s.to > to) // its part after
+            {
+                auto after = s;
+                after.fileAt += to - s.from;
+                after.from = to;
+                next.push_back (after);
+            }
+        }
+
+        if (! placed)
+            next.push_back ({ from, to, c[ids::file].toString(), (juce::int64) c[ids::offset], (bool) c[ids::clipMute], c });
+
+        out = std::move (next);
+    }
+
+    return out;
+}
+
 std::vector<juce::ValueTree> Session::playlists (const juce::ValueTree& track)
 {
     std::vector<juce::ValueTree> out;

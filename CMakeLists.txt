@@ -65,6 +65,9 @@ target_sources(taw PRIVATE
     src/Browser.cpp
     src/BrowserWindow.cpp
     src/Cam.cpp
+    src/CamTakes.cpp
+    src/Cams.cpp
+    src/CamTests.cpp
     src/Import.cpp
     src/Library.cpp
     src/LiveKeys.cpp

@@ -1324,6 +1324,94 @@ every session.
   shrinks. Its close button hides it until `keycast` (not saved, like the video's).
   `--keycasttest` checks names, grouping, fading and colours.
 
+## Cam
+
+One camera and one window for screen recordings of taw (`Cam.h`, `CamTakes.h`, `Cams.cpp`;
+`docs/plan-take-cams.md` has the whole design and what's still to come). `cam` shows the camera
+live, the user's own face while they work. Tracks with capture on record the camera with their
+takes, and the same window plays those cams back as a grid, a tile per track playing a take.
+
+- **The camera (`CamSource`):** a webcam opens once (DirectShow devices are exclusive), so the
+  window's live picture and the take recorder listen to the one source. Each frame is stamped
+  with `Time::getHighResolutionTicks` (QPC) as it arrives, on the camera's thread. It's opened
+  at `cam size` (640x360, 1280x720 or 1920x1080: the biggest the camera offers up to that) while
+  the window shows it live, while an armed track has capture on, or while a take records it, and
+  closed otherwise. Opening takes the camera 0.5 to 2 s, and the screen waits for it. macOS
+  shows JUCE's viewer live; take cams are Windows-only so far.
+- **Window (`Cam`):** a view only, like the keycast window: on top, never activated, ignores
+  keys, sized by dragging, its close button hides it. Its place, mode (`live`, `playback`,
+  `all`) and look are in settings.json (`cam`); it's only ever shown by a `cam` command. Live
+  ("taw cam") draws the latest frame, mirrored and filled as set. Playback ("taw cams") draws
+  tiles in one paint, each from the picture the decode pool left; a tile whose picture changed
+  is repainted alone. A tile: the picture (fill or fit), the track's number and name in its top
+  left corner, and with `cam words` a caption area under it, blank until the words exist.
+- **Capture:** `capture` (or `cam capture`) toggles `camCapture` on the tracks (audio tracks
+  only). `startRecorders` starts one `CamRecorder` per record pass (a punch is a pass) when any
+  track recorded has capture on, written to `cams\<stamp>.mkv`, shared by every track of that
+  pass. The camera's thread converts each frame to YUV into a ring of 30 frames and returns; the
+  encoder thread ("taw cam rec", low priority) encodes with x264 (`veryfast`, CRF 23, maxrate 3
+  Mbit/s at 720p, 1.5 at 360p, 6 at 1080p, `zerolatency`: no B-frames, no lookahead; a keyframe
+  a second) into Matroska with millisecond timestamps, each frame its own arrival time (a
+  camera that drops to 15 fps in poor light is kept as it was). Clusters of a second, flushed
+  as written, so a file never finished (a crash) plays up to there. A full ring drops frames
+  and counts them. A pass that never had a frame leaves no file.
+- **Sidecars (`cams\<take file>.json`):** a cam belongs to the take file, not the clip:
+  `{audio, video, at, nudge, camera, late}`, `at` the video's seconds at the file's first
+  sample. The audio thread stores `Recorder::startTicks` (QPC) beside `startSample`; once that
+  and the camera's first frame are known, `at = (startTicks - input latency) - (first frame -
+  late)`. Written at once, not into `unsaved\`, kept whether the session is saved or not, never
+  an undo step; so a crash mid-take leaves the sidecar beside the recovered take. A take
+  thrown away (nothing captured) takes its sidecar with it. Old taw ignores `cams\`.
+- **Playback:** `video seconds = at + nudge + (clip.offset + heard - clip.start) / rate`, so
+  trims, moves, separates, copies, playlists, loop passes and undo need nothing: the picture is
+  where the clip's window into its file is. `Session::timeline` is what plays on a track when
+  (later clips over earlier, a muted clip covering what's under it with silence), the words'
+  lookup will use it too. `buildCamMap` turns it into a `CamMap` (per track: the stretches with
+  a cam, their video and `at`, the track's mute, solo and mute automation) on the message thread
+  after each graph rebuild, from the main playlist or the soloed lane, and hands it whole to the
+  decode pool.
+- **Tiles:** `cam playback` (the selected tracks, kept as `camPlayback` uids on the session) or
+  `cam playback all`. A tile for each of those tracks with a cam take playing at `heard`, in
+  track order, `cam max` at most (default 9; the message line names the ones left out). Muted,
+  soloed out, or a muted clip: no tile. While rolling, `layOutCams` looks 100 ms ahead and holds
+  a change for up to 100 ms, so takes starting or stopping together make one re-layout; a track
+  with less than half a second between two takes keeps its tile through the gap. A track whose
+  take starts within a second is decoded ahead at its start, at the size it'll have, so it
+  appears with a picture. A tile keeps its last picture until the new one is decoded, so a seek
+  or a loop's wrap never flashes black. One live tile (red-edged while recording, named for the
+  tracks) while armed tracks have capture on, or when none of the tracks asked for has a cam.
+- **The grid (`camGrid`):** for n tiles, every column count, the cell less the caption area
+  fitted at 16:9; the biggest picture wins, ties to fewer empty cells, the last row centred,
+  4-pixel black gaps. `--camgridtest`.
+- **Decoding (`CamPool`):** a picture per tile, scaled straight to the tile's size in physical
+  pixels (filling: the cover size, cropped when drawn), so the pictures together are never
+  bigger than the window. Two shared threads ("taw cams", low priority; `threads` in settings)
+  take turns at the tiles; each tile's `VideoDecoder` has one FFmpeg thread (frame threads
+  would copy its state). A tile keeps its decoder while its clips come from one video, and a
+  second decoder opens the next video within a second ahead of the change. The clock is the
+  video window's (playhead less delay compensation and output latency; stopped: the cursor), so
+  picture and sound of a take meet with nothing more.
+- **Sync:** `cam late 120` is the camera's latency (ms, per camera name, default 100); `cam
+  nudge +2f` / `-1f` / `+30ms` moves the picture of the take under the cursor later (+) or
+  earlier, every clip of it, in its sidecar. `cam sync` puts the cursor on the take's loudest
+  moment (a clap), to nudge the picture to; `cam sync keep` keeps late + nudge as that camera's
+  latency for takes to come.
+- **Disk:** `cam disk` counts the videos and the ones no take uses (dropped and cancelled
+  takes); `cam clean up` lists those, `cam clean up yes` puts them (and their sidecars) in the
+  recycle bin. A video is used when a take file named in the open session, `session.json` or
+  `unsaved\` has a sidecar naming it. Before recording a cam, under 2 GB free on the drive says
+  so (and records anyway).
+- **Consolidate:** the new file gets a cam too (the video follows the audio). When the range's
+  pieces with a cam are all one video with one mapping (a trim, pieces of one pass), its sidecar
+  points at that video with `at` moved; otherwise a `CamRenderJob` ("taw cam render", low
+  priority) renders what played, 30 fps, black where no cam did, to `cams\<new file>.mkv`, and
+  writes the sidecar when it's done.
+- **Agents:** may run `capture`, `cam capture`, `cam`, `cam playback (all)`; the rest of `cam`
+  is the user's.
+- `--camtakestest` (no camera) records made-up numbered frames through `CamRecorder` and
+  checks which frame shows through every edit; `--camtest` is the spike's numbers on a real
+  camera.
+
 ## Hub
 
 The audio hub (`docs/plan-audio-hub.md`; macOS so far): one background taw that owns the

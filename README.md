@@ -234,6 +234,23 @@ from the first track gets you there, where the arrows step a frame (ctrl a secon
 scrub) and clicking or dragging along it scrubs the picture. On macOS video needs Homebrew's
 ffmpeg (`brew install ffmpeg`) when taw is built.
 
+## Cams
+
+For screen recordings of taw with the players in them. `cam` opens a window showing your
+camera, live (`cam list`, `cam 2` to pick another, `cam mirror`, `cam fill` / `cam fit`).
+`capture` on a track (or `2 capture`, `1-3 capture`) records the camera with its takes: one
+video per record pass, shared by every track recorded in it, kept in the session's `cams`
+folder. `cam playback` turns the window into a grid that plays back the selected tracks' cams
+as their takes play, and `cam playback all` every track's: a tile for each track playing a
+take, named, coming and going as the takes start and stop, in track order. The picture stays
+with its take through trims, moves, copies, playlists and loop passes; a muted track or clip
+shows none, and consolidating takes it along. Make the window as big as you like, or put it on a screen of its own. While a track
+with capture on is armed, one tile shows you live. `cam size 360|720|1080` sets the picture
+(720 unless you change it), `cam max 9` the tiles at most, `cam nudge +1f` moves a take's
+picture a frame later if it's out (`cam sync` helps measure the camera's delay with a clap),
+`cam disk` says what the cams take, and `cam clean up` offers to delete the ones no take uses.
+Windows only for now.
+
 ## Agents
 
 taw is also an MCP server, so an AI agent (Claude Code, or any MCP client) can work in the

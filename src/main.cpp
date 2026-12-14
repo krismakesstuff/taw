@@ -1,6 +1,7 @@
 #include "App.h"
 #include "AlsImport.h"
 #include "Bounce.h"
+#include "CamTests.h"
 #include "Hum.h"
 #include "Import.h"
 #include "Library.h"
@@ -4670,37 +4671,22 @@ int main (int argc, char** argv)
         return failures;
     }
 
-    // taw --camtest   open the first camera (or the one named), wait for a picture and say its
-    // size. Turns the camera on for a moment; nothing is kept.
+    // taw --camtest [camera]   phase 0 of take cams: the camera's real frame rate and jitter at
+    // 360p, 720p and 1080p, 10 s recorded to MKV, and 9 and 16 tiles decoded at once, with
+    // taw's CPU and memory. Turns the camera on for a while; the scratch videos go in the temp
+    // folder. No camera: the decoding part, on a made-up video.
     if (args[0] == "--camtest")
-    {
-        const auto names = taw::Cam::devices();
-        std::cout << names.size() << " camera(s): " << names.joinIntoString (", ") << std::endl;
+        return taw::camSpike (args.size() > 1 ? args[1] : juce::String(), juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("taw-camtest"));
 
-        if (names.isEmpty())
-            return 0;
+    // taw --camgridtest   the cams window's grid for 1 to 16 tiles, no window.
+    if (args[0] == "--camgridtest")
+        return taw::camGridTest();
 
-        taw::Cam cam;
-
-        if (const auto error = cam.show (args.size() > 1 ? args[1] : juce::String()); error.isNotEmpty())
-        {
-            std::cout << "FAIL  " << error << std::endl;
-            return 1;
-        }
-
-        for (int i = 0; i < 100 && ! cam.hasPicture(); ++i)
-            juce::MessageManager::getInstance()->runDispatchLoopUntil (50);
-
-        const auto size = cam.pictureSize();
-        std::cout << (cam.hasPicture() ? "ok    " : "FAIL  no picture from ") << cam.device() << " " << size.getWidth() << "x" << size.getHeight() << std::endl;
-        cam.tick();
-        const auto before = cam.pictures();
-        juce::MessageManager::getInstance()->runDispatchLoopUntil (2000);
-        std::cout << "      " << (cam.pictures() - before) / 2 << " pictures a second" << std::endl;
-        const bool ok = cam.hasPicture();
-        cam.hide();
-        return ok ? 0 : 1;
-    }
+    // taw --camtakestest <dir>   take cams without a camera: made-up frames recorded to an MKV,
+    // and a session in <dir> (made, then deleted) whose takes show the right frame through
+    // trims, moves, separates, copies, playlists, loop passes, mutes, undo and reopening.
+    if (args[0] == "--camtakestest" && args.size() >= 2)
+        return taw::camTakesTest (juce::File::getCurrentWorkingDirectory().getChildFile (args[1]));
 
     // taw --keycasttest   check what the keycast window shows for keys: names, typing as
     // words, repeats counted, fading, and the colours its command takes.

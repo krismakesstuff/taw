@@ -753,9 +753,10 @@ Result App::consolidate (const std::vector<int>& tracks)
         }
 
         writer.reset();
+        const auto camNote = consolidateCam (holder, a, b, file); // the video follows the audio
         clearRange (t, range);
         holder.appendChild (Session::makeClip (file.getRelativePathFrom (session->folder()).replaceCharacter ('\\', '/'), a, 0, b - a), um());
-        made.add (label);
+        made.add (label + (camNote.isNotEmpty() ? " (" + camNote + ")" : juce::String()));
     }
 
     if (made.isEmpty())

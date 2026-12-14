@@ -80,6 +80,20 @@ public:
     static juce::ValueTree lastClip (const juce::ValueTree& track);
     static juce::ValueTree makeClip (const juce::String& file, juce::int64 start, juce::int64 offset, juce::int64 length);
 
+    // What plays on a track (or a playlist) when: its audio clips with later ones over earlier
+    // ones where they overlap (as renderClips plays them), cut into pieces that don't overlap,
+    // in time order. A muted clip still covers what's under it (muted: it plays silence). The
+    // take cams use it to find a track's picture; the words will, to find its word.
+    struct TimelineSegment
+    {
+        juce::int64 from = 0, to = 0; // timeline, samples
+        juce::String file;            // as the clip names it
+        juce::int64 fileAt = 0;       // the file's sample at from
+        bool muted = false;
+        juce::ValueTree clip;
+    };
+    static std::vector<TimelineSegment> timeline (const juce::ValueTree& clipHolder);
+
     // Sample tracks: the track plays its sample once per HIT. Hits live in HITCLIPs, which work
     // like MIDI clips (below): a window onto the hits inside, so a loop moves, copies and trims
     // as one thing. A hit's beat is in its clip's content.

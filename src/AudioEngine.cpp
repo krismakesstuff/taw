@@ -681,7 +681,10 @@ void AudioEngine::finishTrack (int t, const Block& b, float* mixL, float* mixR, 
         const float* srcs[2] = { input != nullptr ? input : silence, inputR != nullptr ? inputR : silence };
 
         if (rec.startSample.load (std::memory_order_relaxed) < 0)
+        {
+            rec.startTicks.store (juce::Time::getHighResolutionTicks()); // one QPC read: real-time safe
             rec.startSample.store (b.pos);
+        }
 
         if (! rec.writer->write (srcs, n))
             rec.droppedBlocks.fetch_add (1);

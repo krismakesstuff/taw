@@ -1788,6 +1788,11 @@ void Ui::drawTimeline (App& app)
         flag (flagX + 2, t[ids::solo], L'S', colour::play);
         flag (flagX + 3, app.currentValue (t, "mute") >= 0.5, L'M', app.isAutomated (t, "mute") ? colour::note : colour::meterYellow);
 
+        // C: capture, the camera recorded with its takes (red while it records one). Typed
+        // commands only, so it's only shown; where the row has room (two rows a track).
+        if (twoRows && Session::isAudioTrack (t))
+            flag (flagX + 4, t[ids::camCapture], L'C', app.recording && (bool) t[ids::armed] && app.camRec != nullptr ? colour::rec : colour::wave);
+
         const bool sampleTrack = Session::isSampleTrack (t);
         const bool instrumentTrack = Session::isInstrumentTrack (t);
         const bool busTrack = Session::isBusTrack (t);
@@ -3010,6 +3015,10 @@ void Ui::drawHelp (App& app)
         { L"recordings from a phone", L"phone" },
                 { L"keys window (recording)", L"keycast" },
                 { L"camera window (recording)", L"cam" },
+                { L"record the camera with takes", L"capture" },
+                { L"the takes' cams, as they play", L"cam playback (all)" },
+                { L"cams: tiles, size, sync", L"cam max  size  nudge" },
+                { L"what the cams take on disk", L"cam disk  clean up" },
                 { L"who made what (a file)", L"credits" } } },
 #if TAW_HUB
             { L"HUB", {

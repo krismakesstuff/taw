@@ -47,6 +47,7 @@ struct Recorder
     std::unique_ptr<juce::AudioFormatWriter::ThreadedWriter> writer;
 
     std::atomic<juce::int64> startSample { -1 }; // playhead when the first sample was written
+    std::atomic<juce::int64> startTicks { 0 };   // ...and the high-resolution clock then (take cams line up on it)
     std::atomic<juce::int64> samplesWritten { 0 };
     std::atomic<int> droppedBlocks { 0 };
 

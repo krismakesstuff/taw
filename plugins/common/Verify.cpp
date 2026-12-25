@@ -5,6 +5,8 @@
 // (its class ID is this plugin's), and that the sound's settings change to the preset's, and
 // are the same again after another preset's been loaded.
 
+#include "Settle.h"
+
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <algorithm>
@@ -20,12 +22,7 @@ bool same (const std::vector<float>& a, const std::vector<float>& b)
     return std::equal (a.begin(), a.end(), b.begin(), b.end(), [] (float x, float y) { return std::abs (x - y) < 1.0e-6f; });
 }
 
-// Lets the messages waiting (a plugin telling its host about changes) be delivered.
-void settle (int ms)
-{
-    juce::Timer::callAfterDelay (ms, [] { juce::MessageManager::getInstance()->stopDispatchLoop(); });
-    juce::MessageManager::getInstance()->runDispatchLoop();
-}
+using taw::stock::settle; // so a plugin telling its host about changes is heard
 
 std::vector<float> values (juce::AudioPluginInstance& p)
 {

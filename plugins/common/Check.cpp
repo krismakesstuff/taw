@@ -6,6 +6,7 @@
 //                             OpenPresets file, from presets.json and presets.descriptions.json
 
 #include "../../src/ParamLanguage.h"
+#include "Settle.h"
 #include "StockEditor.h"
 #include "Tester.h"
 
@@ -658,8 +659,7 @@ int main (int argc, char** argv)
         }
 
         const std::unique_ptr<juce::AudioProcessorEditor> editor (rig->createEditor());
-        juce::Timer::callAfterDelay (300, [] { juce::MessageManager::getInstance()->stopDispatchLoop(); });
-        juce::MessageManager::getInstance()->runDispatchLoop();
+        settle (300);
         const auto file = here.getChildFile (args[1]);
         file.deleteFile();
         juce::FileOutputStream out (file);

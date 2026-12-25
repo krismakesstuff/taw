@@ -1,5 +1,6 @@
 #include "Display.h"
 #include "Dsp.h"
+#include "Settle.h"
 #include "Tester.h"
 
 #include <functional>
@@ -359,8 +360,7 @@ void latency (Tester& t)
         t.near (rig->getLatencySamples(), before, 0.0, "from another thread, nothing is reported there");
         const auto in = noise (48000.0, 0.1, -12.0f);
         t.check (same (rig.runAligned (in), 0, in, 0, in.getNumSamples()), "nor done");
-        juce::Timer::callAfterDelay (400, [] { juce::MessageManager::getInstance()->stopDispatchLoop(); });
-        juce::MessageManager::getInstance()->runDispatchLoop();
+        settle (400);
         t.near (rig->getLatencySamples(), 534, 0.0, "the message thread reports it soon after");
         rig->reset();
         t.check (same (rig.runAligned (in), 0, in, 0, in.getNumSamples()), "and then it's done");

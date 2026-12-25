@@ -7,10 +7,19 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
+#include <vector>
 
 namespace
 {
+// The same settings, give or take a float's rounding on the way through real units and back.
+bool same (const std::vector<float>& a, const std::vector<float>& b)
+{
+    return std::equal (a.begin(), a.end(), b.begin(), b.end(), [] (float x, float y) { return std::abs (x - y) < 1.0e-6f; });
+}
+
 // Lets the messages waiting (a plugin telling its host about changes) be delivered.
 void settle (int ms)
 {
@@ -76,13 +85,13 @@ int main (int argc, char** argv)
             else if (pass == 0)
             {
                 for (const auto& other : first)
-                    if (other == now)
+                    if (same (other, now))
                         std::printf ("FAILED: %s: the same settings as another preset\n", p["id"].toString().toRawUTF8()), ++failures;
 
                 first.push_back (now);
                 ++loaded;
             }
-            else if (first[(size_t) i] != now)
+            else if (! same (first[(size_t) i], now))
                 std::printf ("FAILED: %s: different the second time\n", p["id"].toString().toRawUTF8()), ++failures;
         }
 

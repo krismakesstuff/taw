@@ -79,6 +79,16 @@ std::optional<float> Param::value (const juce::String& typedIn) const
             if (choices[i].equalsIgnoreCase (typed))
                 return (float) i;
 
+        // Note values said in full: "1/8 dotted" is 1/8d.
+        if (const auto note = typed.replace (" dotted", "d").replace (" triplet", "t"); note != typed)
+            return value (note);
+
+        // The same number, whole: "1" is "1 ms", not "10 ms".
+        if (const auto n = lang::number (typed))
+            for (int i = 0; i < choices.size(); ++i)
+                if (const auto c = lang::number (choices[i]); c && juce::exactlyEqual (*c, *n))
+                    return (float) i;
+
         int found = -1, count = 0;
 
         for (int i = 0; i < choices.size(); ++i)

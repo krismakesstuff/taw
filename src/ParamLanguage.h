@@ -3,6 +3,7 @@
 #include <juce_core/juce_core.h>
 
 #include <algorithm>
+#include <array>
 #include <optional>
 #include <vector>
 
@@ -62,8 +63,8 @@ inline std::vector<Piece> pieces (const juce::String& line)
 }
 
 // How well the first n pieces typed name this: 0 not at all; 1 each starts a word of the name, in
-// order; 2 they are whole words of it; 3 they are all of it. The name's numbers must be whole
-// ("band 1" isn't Band 12).
+// order; 2 and that's every word of it ("b1" is Band 1 before it's Band 1 Freq); 3 they are whole
+// words of it; 4 they are all of it. The name's numbers must be whole ("band 1" isn't Band 12).
 inline int rank (const std::vector<Piece>& typed, size_t n, const std::vector<Piece>& name)
 {
     size_t at = 0;
@@ -84,7 +85,7 @@ inline int rank (const std::vector<Piece>& typed, size_t n, const std::vector<Pi
         ++at;
     }
 
-    return ! whole ? 1 : n == name.size() ? 3 : 2;
+    return (whole ? 3 : 1) + (n == name.size() ? 1 : 0);
 }
 } // namespace detail
 
@@ -93,10 +94,15 @@ inline int rank (const std::vector<Piece>& typed, size_t n, const std::vector<Pi
 inline Match match (const std::vector<Named>& params, const juce::String& line)
 {
     const auto typed = detail::pieces (line);
-    std::vector<std::pair<std::vector<detail::Piece>, std::vector<detail::Piece>>> names;
+    std::vector<std::array<std::vector<detail::Piece>, 3>> names;
+
+    // A switch's id can end in "_on" (b1_on, Band 1). That word is left for the value, so "b1 on"
+    // turns it on rather than asking after it.
+    const auto isSwitch = [] (const Named& p) { return p.id.endsWith ("_on"); };
 
     for (const auto& p : params)
-        names.push_back ({ detail::pieces (p.id), detail::pieces (p.name) });
+        names.push_back ({ detail::pieces (isSwitch (p) ? p.id.dropLastCharacters (3) : p.id), detail::pieces (p.name),
+                           detail::pieces (p.name.removeCharacters ("-/")) }); // "predelay" for Pre-delay
 
     std::vector<int> several;
 
@@ -110,7 +116,7 @@ inline Match match (const std::vector<Named>& params, const juce::String& line)
 
         for (size_t i = 0; i < names.size(); ++i)
         {
-            const auto r = std::max (detail::rank (typed, n, names[i].first), detail::rank (typed, n, names[i].second));
+            const auto r = std::max ({ detail::rank (typed, n, names[i][0]), detail::rank (typed, n, names[i][1]), detail::rank (typed, n, names[i][2]) });
 
             if (r > best)
                 found.clear(), best = r;
@@ -125,6 +131,17 @@ inline Match match (const std::vector<Named>& params, const juce::String& line)
 
             if (rest.startsWithChar ('=') || rest.startsWithChar (':'))
                 rest = rest.substring (1);
+
+            // "b1_on off", "b1_on = 1": the id in full, then a value.
+            if (isSwitch (params[(size_t) found.front()]))
+            {
+                const auto after = rest.trimCharactersAtStart ("_ ");
+
+                if (after.equalsIgnoreCase ("on"))
+                    rest = after;
+                else if (after.startsWithIgnoreCase ("on") && ! juce::CharacterFunctions::isLetterOrDigit (after[2]))
+                    rest = after.substring (3).trimCharactersAtStart ("=: ");
+            }
 
             return { found.front(), rest.trim(), {} };
         }

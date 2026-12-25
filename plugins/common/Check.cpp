@@ -434,6 +434,15 @@ void checkLanguage (Tester& t)
     for (const auto& p : rig->params())
     {
         t.check (rig->run (p.name).ok, p.name + " alone says what it is");
+
+        if (p.kind == Param::Kind::toggle)
+            for (const auto& typed : { p.name, p.id })
+                for (const bool on : { true, false })
+                {
+                    rig->run (typed + (on ? " on" : " off"));
+                    t.check ((rig->get (rig->indexOf (p.id)) >= 0.5f) == on, typed.quoted() + (on ? " on" : " off") + " switches it");
+                }
+
         t.check (rig->run (p.name + " down").ok && rig->run (p.name + " up").ok, p.name + " goes up and down");
     }
 }

@@ -1,0 +1,28 @@
+{
+  "presets": [
+    { "id": "vocal-clarity", "name": "Vocal Clarity", "category": "Vocals",
+      "values": { "lc_on": "on", "lc_freq": 90, "lc_slope": "24", "b1_type": "bell", "b1_freq": 250, "b1_gain": -3, "b1_q": 1, "b2_freq": 900, "b2_gain": -1, "b2_q": 1, "b3_freq": 3500, "b3_gain": 2.5, "b3_q": 0.9, "b4_freq": 10000, "b4_gain": 3 } },
+    { "id": "vocal-warm", "name": "Warm Vocal", "category": "Vocals",
+      "values": { "lc_on": "on", "lc_freq": 70, "lc_slope": "12", "b1_freq": 200, "b1_gain": 2.5, "b2_freq": 500, "b2_gain": -1.5, "b2_q": 1, "b3_freq": 3200, "b3_gain": -2.5, "b3_q": 1.2, "b4_freq": 9000, "b4_gain": -1 } },
+    { "id": "kick-punch", "name": "Kick Punch", "category": "Drums",
+      "values": { "lc_on": "on", "lc_freq": 30, "lc_slope": "24", "b1_type": "bell", "b1_freq": 60, "b1_gain": 4, "b1_q": 1.2, "b2_freq": 350, "b2_gain": -6, "b2_q": 1, "b3_freq": 3500, "b3_gain": 4, "b3_q": 1.2, "b4_freq": 10000, "b4_gain": -2 } },
+    { "id": "snare-snap", "name": "Snare Snap", "category": "Drums",
+      "values": { "lc_on": "on", "lc_freq": 100, "lc_slope": "24", "b1_type": "bell", "b1_freq": 200, "b1_gain": 3, "b1_q": 1.4, "b2_freq": 550, "b2_gain": -4, "b2_q": 1.4, "b3_freq": 5000, "b3_gain": 3.5, "b3_q": 0.9, "b4_freq": 11000, "b4_gain": 2 } },
+    { "id": "overhead-air", "name": "Overhead Air", "category": "Drums",
+      "values": { "lc_on": "on", "lc_freq": 300, "lc_slope": "24", "b2_freq": 600, "b2_gain": -2, "b2_q": 0.9, "b3_freq": 3500, "b3_gain": -1.5, "b3_q": 1, "b4_freq": 10000, "b4_gain": 3.5 } },
+    { "id": "bass-definition", "name": "Bass Definition", "category": "Bass",
+      "values": { "lc_on": "on", "lc_freq": 30, "lc_slope": "24", "b1_freq": 80, "b1_gain": 2, "b2_freq": 250, "b2_gain": -3, "b2_q": 1, "b3_freq": 900, "b3_gain": 3.5, "b3_q": 1, "b4_freq": 5000, "b4_gain": -2 } },
+    { "id": "guitar-in-the-mix", "name": "Guitar in the Mix", "category": "Guitar",
+      "values": { "lc_on": "on", "lc_freq": 100, "lc_slope": "24", "b1_freq": 200, "b1_gain": -1.5, "b2_freq": 400, "b2_gain": -2.5, "b2_q": 1, "b3_freq": 2500, "b3_gain": 3, "b3_q": 1, "hc_on": "on", "hc_freq": 9000, "hc_slope": "24" } },
+    { "id": "mix-bus-polish", "name": "Mix Bus Polish", "category": "Mix Bus",
+      "values": { "lc_on": "on", "lc_freq": 22, "lc_slope": "12", "b1_freq": 80, "b1_gain": 1, "b2_freq": 300, "b2_gain": -1, "b2_q": 0.6, "b3_freq": 2500, "b3_gain": 0.5, "b3_q": 0.6, "b4_freq": 11000, "b4_gain": 1.5 } },
+    { "id": "rumble-cut", "name": "Rumble Cut", "category": "Problem Solving",
+      "values": { "lc_on": "on", "lc_freq": 45, "lc_slope": "48" } },
+    { "id": "mud-cut", "name": "Mud Cut", "category": "Problem Solving",
+      "values": { "b2_freq": 280, "b2_gain": -5, "b2_q": 0.9 } },
+    { "id": "tame-harshness", "name": "Tame Harshness", "category": "Problem Solving",
+      "values": { "b3_freq": 3200, "b3_gain": -4, "b3_q": 1.4, "b4_type": "bell", "b4_freq": 7000, "b4_gain": -3, "b4_q": 2 } },
+    { "id": "telephone", "name": "Telephone", "category": "Effects",
+      "values": { "lc_on": "on", "lc_freq": 400, "lc_slope": "48", "b3_freq": 1500, "b3_gain": 5, "b3_q": 1, "hc_on": "on", "hc_freq": 3200, "hc_slope": "48", "output": 2 } }
+  ]
+}

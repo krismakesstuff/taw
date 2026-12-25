@@ -1,0 +1,138 @@
+{
+  "small-room": {
+    "description": "Very short room, mostly early reflections, with softened highs and a slightly narrowed image. Puts a dry, close recording in a small space without an audible tail.",
+    "tags": [
+      "guitar",
+      "room",
+      "short",
+      "natural"
+    ],
+    "source": "audio",
+    "reviewed": false
+  },
+  "drum-room": {
+    "description": "Short room of about 0.7 seconds with strong early reflections; the lows die away faster than the mids. Suits drum kits and percussion that need space without a boomy tail.",
+    "tags": [
+      "drums",
+      "room",
+      "short",
+      "punchy"
+    ],
+    "source": "audio",
+    "reviewed": false
+  },
+  "ambience": {
+    "description": "Quarter-second burst of dense early reflections with bright highs, no low end and almost no tail. Adds width and air to close-miked percussion, guitar or dialogue.",
+    "tags": [
+      "drums",
+      "ambience",
+      "short",
+      "bright",
+      "wide"
+    ],
+    "source": "audio",
+    "reviewed": false
+  },
+  "chamber": {
+    "description": "Medium-short reverb of a little over a second, with reflections and tail about evenly heard and gently softened highs. Suits vocals, strings and acoustic guitar.",
+    "tags": [
+      "vocal",
+      "chamber",
+      "medium",
+      "smooth"
+    ],
+    "source": "audio",
+    "reviewed": false
+  },
+  "medium-hall": {
+    "description": "Hall of just over two seconds after a 20 ms pre-delay, with highs that fade about twice as fast as the mids. Suits strings, piano and ballad vocals.",
+    "tags": [
+      "strings",
+      "hall",
+      "medium",
+      "natural"
+    ],
+    "source": "audio",
+    "reviewed": false
+  },
+  "large-hall": {
+    "description": "Long, wide hall of about four and a half seconds that swells in slowly and darkens as it fades. Suits orchestral parts, choirs and sparse piano.",
+    "tags": [
+      "orchestral",
+      "hall",
+      "long",
+      "warm"
+    ],
+    "source": "audio",
+    "reviewed": false
+  },
+  "bright-plate": {
+    "description": "Dense plate-like tail of under two seconds with no separate early reflections, thin lows and highs that last nearly as long as the mids. Suits snare, percussion and vocals that need to stay bright.",
+    "tags": [
+      "snare",
+      "plate",
+      "medium",
+      "bright"
+    ],
+    "source": "audio",
+    "reviewed": false
+  },
+  "vocal-plate": {
+    "description": "Smooth plate-like tail of about one and a half seconds, held back by a 45 ms pre-delay so the words stay clear, with the lows cut below 250 Hz. Suits lead vocals.",
+    "tags": [
+      "vocal",
+      "plate",
+      "medium",
+      "smooth",
+      "clear"
+    ],
+    "source": "audio",
+    "reviewed": false
+  },
+  "pad-wash": {
+    "description": "Slow-building tail of about 14 seconds with audible pitch movement, thinned lows and highs that fade early, mixed evenly with the dry sound. Suits pads, drones and held chords.",
+    "tags": [
+      "pad",
+      "long",
+      "modulated",
+      "wide",
+      "slow-attack"
+    ],
+    "source": "audio",
+    "reviewed": false
+  },
+  "dark-cavern": {
+    "description": "Six-second tail cut above 2.5 kHz, with lows that last longest, after a 60 ms pre-delay. Suits sound effects, low drones and distant percussion.",
+    "tags": [
+      "fx",
+      "long",
+      "dark",
+      "distant"
+    ],
+    "source": "audio",
+    "reviewed": false
+  },
+  "hall-send": {
+    "description": "Hall of about two and a half seconds with no dry signal, for a reverb bus fed by sends. Lows are cut below 200 Hz so several tracks can share it without mud.",
+    "tags": [
+      "bus",
+      "send",
+      "hall",
+      "wet-only"
+    ],
+    "source": "audio",
+    "reviewed": false
+  },
+  "room-send": {
+    "description": "Short room of 0.6 seconds with strong early reflections and no dry signal, for a reverb bus fed by sends. Suits placing drums, guitars and backing vocals in one space.",
+    "tags": [
+      "bus",
+      "send",
+      "room",
+      "short",
+      "wet-only"
+    ],
+    "source": "audio",
+    "reviewed": false
+  }
+}

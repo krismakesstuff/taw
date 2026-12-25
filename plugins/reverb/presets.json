@@ -1,0 +1,16 @@
+{
+  "presets": [
+    { "id": "small-room", "name": "Small Room", "category": "Rooms", "values": { "predelay": 0, "size": 18, "decay": 0.35, "early": 80, "mod": 10, "low_cut": 120, "high_cut": 9000, "low_damp": 1.3, "high_damp": 2, "width": 80, "mix": 20 } },
+    { "id": "drum-room", "name": "Drum Room", "category": "Rooms", "values": { "predelay": 4, "size": 35, "decay": 0.7, "early": 90, "mod": 0, "low_cut": 150, "high_cut": 10000, "low_damp": 2, "high_damp": 1.6, "width": 100, "mix": 22 } },
+    { "id": "ambience", "name": "Ambience", "category": "Rooms", "values": { "predelay": 0, "size": 45, "decay": 0.25, "early": 100, "mod": 0, "low_cut": 200, "high_cut": 14000, "low_damp": 1, "high_damp": 1.2, "width": 100, "mix": 25 } },
+    { "id": "chamber", "name": "Chamber", "category": "Chambers", "values": { "predelay": 12, "size": 50, "decay": 1.3, "early": 60, "mod": 15, "low_cut": 100, "high_cut": 9000, "low_damp": 1.4, "high_damp": 2, "width": 90, "mix": 24 } },
+    { "id": "medium-hall", "name": "Medium Hall", "category": "Halls", "values": { "predelay": 20, "size": 100, "decay": 2.2, "early": 45, "mod": 20, "low_cut": 80, "high_cut": 11000, "low_damp": 1.2, "high_damp": 2.5, "width": 100, "mix": 25 } },
+    { "id": "large-hall", "name": "Large Hall", "category": "Halls", "values": { "predelay": 35, "size": 170, "decay": 4.5, "early": 35, "mod": 25, "low_cut": 60, "high_cut": 9000, "low_damp": 1.1, "high_damp": 3, "width": 100, "mix": 28 } },
+    { "id": "bright-plate", "name": "Bright Plate", "category": "Plates", "values": { "predelay": 0, "size": 40, "decay": 1.8, "early": 0, "mod": 30, "low_cut": 180, "high_cut": 18000, "low_damp": 2.5, "high_damp": 1.2, "width": 100, "mix": 22 } },
+    { "id": "vocal-plate", "name": "Vocal Plate", "category": "Plates", "values": { "predelay": 45, "size": 55, "decay": 1.6, "early": 10, "mod": 25, "low_cut": 250, "high_cut": 10000, "low_damp": 2, "high_damp": 1.8, "width": 100, "mix": 18 } },
+    { "id": "pad-wash", "name": "Pad Wash", "category": "Long", "values": { "predelay": 30, "size": 180, "decay": 14, "early": 0, "mod": 70, "low_cut": 150, "high_cut": 8000, "low_damp": 2, "high_damp": 3, "width": 100, "mix": 50 } },
+    { "id": "dark-cavern", "name": "Dark Cavern", "category": "Long", "values": { "predelay": 60, "size": 200, "decay": 6, "early": 30, "mod": 15, "low_cut": 30, "high_cut": 2500, "low_damp": 1, "high_damp": 4, "width": 100, "mix": 30 } },
+    { "id": "hall-send", "name": "Hall Send", "category": "Sends", "values": { "predelay": 25, "size": 110, "decay": 2.5, "early": 35, "mod": 20, "low_cut": 200, "high_cut": 9000, "low_damp": 1.3, "high_damp": 2.2, "width": 100, "mix": 100 } },
+    { "id": "room-send", "name": "Room Send", "category": "Sends", "values": { "predelay": 5, "size": 28, "decay": 0.6, "early": 75, "mod": 5, "low_cut": 180, "high_cut": 10000, "low_damp": 1.5, "high_damp": 1.8, "width": 100, "mix": 100 } }
+  ]
+}

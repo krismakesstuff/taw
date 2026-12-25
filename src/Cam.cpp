@@ -9,6 +9,30 @@
 
 namespace taw
 {
+#if ! (JUCE_WINDOWS || JUCE_MAC)
+// JUCE opens cameras on Windows and macOS only: elsewhere there's no window, and it says so.
+struct Cam::Impl
+{
+};
+
+Cam::Cam() = default;
+Cam::~Cam() = default;
+
+juce::StringArray Cam::devices() { return {}; }
+juce::String Cam::show (const juce::String&) { return "the camera window is for Windows and macOS only"; }
+void Cam::hide() {}
+bool Cam::isVisible() const { return false; }
+bool Cam::hasKeyboard() const { return false; }
+bool Cam::takeCloseRequest() { return false; }
+void Cam::tick() {}
+void Cam::setMirror (bool on) { mirror = on; }
+void Cam::setFill (bool on) { fill = on; }
+int Cam::pictures() const { return 0; }
+bool Cam::hasPicture() const { return false; }
+juce::Rectangle<int> Cam::pictureSize() const { return {}; }
+juce::String Cam::windowState() const { return savedState; }
+void Cam::restoreWindowState (const juce::String& s) { savedState = s; }
+#else
 struct Cam::Impl
 {
     // The picture. Windows: every frame comes from the camera's thread and is drawn here, so it
@@ -263,4 +287,5 @@ void Cam::restoreWindowState (const juce::String& s)
     if (impl != nullptr && s.isNotEmpty())
         impl->window.restoreWindowStateFromString (s);
 }
+#endif
 } // namespace taw

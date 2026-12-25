@@ -1,0 +1,57 @@
+{
+  "presets": [
+    { "id": "round-bass", "name": "Round Bass", "category": "Bass", "values": {
+      "a_wave": "triangle", "a_partials": 9, "a_tilt": 5, "a_level": -7, "b_wave": "sine", "b_level": -14,
+      "brightness": 35, "bright_env": 65, "br_d": 260, "br_s": 5, "amp_a": 3, "amp_d": 500, "amp_s": 75, "amp_r": 90, "voices": 1, "vel": 50 } },
+    { "id": "sliding-saw-bass", "name": "Sliding Saw Bass", "category": "Bass", "values": {
+      "a_wave": "saw", "a_partials": 40, "a_level": -5, "b_wave": "square", "b_partials": 12, "b_coarse": -12, "b_level": -12,
+      "brightness": 42, "bright_env": 50, "br_a": 2, "br_d": 380, "br_s": 15, "br_r": 120, "amp_a": 2, "amp_d": 400, "amp_s": 80, "amp_r": 100, "voices": 1, "glide": 70, "vel": 60 } },
+    { "id": "warm-pad", "name": "Warm Pad", "category": "Pads", "values": {
+      "a_wave": "saw", "a_partials": 24, "a_tilt": -2, "a_level": -8, "b_wave": "triangle", "b_partials": 16, "b_coarse": 12, "b_fine": 4, "b_level": -16,
+      "brightness": 45, "bright_env": 25, "br_a": 1800, "br_d": 3000, "br_s": 40, "br_r": 1500, "amp_a": 900, "amp_d": 1500, "amp_s": 85, "amp_r": 1800,
+      "unison": 4, "detune": 11, "spread": 85, "vel": 40 } },
+    { "id": "hollow-pad", "name": "Hollow Pad", "category": "Pads", "values": {
+      "a_wave": "square", "a_partials": 15, "a_level": -9, "b_wave": "saw", "b_partials": 20, "b_oddeven": 90, "b_level": -18,
+      "brightness": 50, "lfo_dest": "brightness", "lfo_rate": 0.18, "lfo_depth": 45, "amp_a": 1400, "amp_d": 1000, "amp_s": 90, "amp_r": 2200,
+      "unison": 3, "detune": 8, "spread": 100, "vel": 30 } },
+    { "id": "soft-lead", "name": "Soft Lead", "category": "Leads", "values": {
+      "a_wave": "triangle", "a_partials": 21, "a_tilt": 4, "a_level": -5, "b_wave": "sine", "b_coarse": 12, "b_level": -20,
+      "brightness": 70, "lfo_rate": 5.2, "lfo_depth": 6, "amp_a": 25, "amp_d": 400, "amp_s": 85, "amp_r": 160, "voices": 1, "glide": 90, "vel": 50 } },
+    { "id": "wide-saw-lead", "name": "Wide Saw Lead", "category": "Leads", "values": {
+      "a_wave": "saw", "a_partials": 64, "a_level": -9, "b_wave": "saw", "b_partials": 48, "b_coarse": 12, "b_fine": -5, "b_level": -16,
+      "brightness": 92, "amp_a": 4, "amp_d": 300, "amp_s": 85, "amp_r": 220, "unison": 4, "detune": 18, "spread": 90, "voices": 6, "vel": 50 } },
+    { "id": "short-pluck", "name": "Short Pluck", "category": "Plucks", "values": {
+      "a_wave": "saw", "a_partials": 32, "a_level": -5, "brightness": 8, "bright_env": 80, "br_a": 0, "br_d": 260, "br_s": 0, "br_r": 200,
+      "amp_a": 1, "amp_d": 650, "amp_s": 0, "amp_r": 300, "unison": 2, "detune": 6, "spread": 60, "vel": 75 } },
+    { "id": "thumb-tines", "name": "Thumb Tines", "category": "Plucks", "values": {
+      "a_wave": "sine", "a_level": -4, "b_wave": "bell", "b_partials": 12, "b_coarse": 24, "b_stretch": 35, "b_level": -17,
+      "brightness": 10, "bright_env": 80, "br_a": 0, "br_d": 160, "br_s": 0, "br_r": 150, "amp_a": 1, "amp_d": 1100, "amp_s": 0, "amp_r": 450, "vel": 80 } },
+    { "id": "tine-keys", "name": "Tine Keys", "category": "Keys", "values": {
+      "a_wave": "triangle", "a_partials": 7, "a_tilt": 2, "a_level": -5, "b_wave": "sine", "b_coarse": 24, "b_fine": 3, "b_level": -21,
+      "brightness": 35, "bright_env": 55, "br_a": 0, "br_d": 700, "br_s": 10, "br_r": 200, "amp_a": 2, "amp_d": 3500, "amp_s": 15, "amp_r": 260,
+      "lfo_dest": "level", "lfo_rate": 4.5, "lfo_depth": 22, "voices": 12, "vel": 85 } },
+    { "id": "stretched-keys", "name": "Stretched Keys", "category": "Keys", "values": {
+      "a_wave": "saw", "a_partials": 40, "a_tilt": -3, "a_stretch": 0.8, "a_level": -4, "b_wave": "pulse 25%", "b_partials": 24, "b_tilt": -2, "b_stretch": 1, "b_fine": 3, "b_level": -12,
+      "brightness": 35, "bright_env": 60, "br_a": 0, "br_d": 900, "br_s": 5, "br_r": 150, "amp_a": 1, "amp_d": 4500, "amp_s": 0, "amp_r": 220, "voices": 16, "vel": 90 } },
+    { "id": "drawbar-organ", "name": "Drawbar Organ", "category": "Organs", "values": {
+      "a_wave": "organ", "a_partials": 16, "a_level": -10, "b_wave": "sine", "b_coarse": -12, "b_level": -17,
+      "amp_a": 3, "amp_d": 100, "amp_s": 100, "amp_r": 40, "lfo_dest": "pitch", "lfo_rate": 6.3, "lfo_depth": 3, "voices": 16, "vel": 0 } },
+    { "id": "tower-bell", "name": "Tower Bell", "category": "Bells", "values": {
+      "a_wave": "bell", "a_partials": 40, "a_level": -7, "b_wave": "sine", "b_coarse": -12, "b_level": -16,
+      "brightness": 20, "bright_env": 80, "br_a": 0, "br_d": 3500, "br_s": 0, "br_r": 3000, "amp_a": 1, "amp_d": 8000, "amp_s": 0, "amp_r": 5000, "voices": 12, "vel": 70 } },
+    { "id": "small-chime", "name": "Small Chime", "category": "Bells", "values": {
+      "a_wave": "bell", "a_partials": 8, "a_tilt": -3, "a_stretch": 45, "a_coarse": 12, "a_level": -6, "b_wave": "sine", "b_coarse": 12, "b_fine": 5, "b_level": -14,
+      "brightness": 55, "bright_env": 45, "br_a": 0, "br_d": 900, "br_s": 0, "br_r": 900, "amp_a": 1, "amp_d": 2600, "amp_s": 0, "amp_r": 1800, "spread": 80, "voices": 12, "vel": 70 } },
+    { "id": "ah-voices", "name": "Ah Voices", "category": "Choirs", "values": {
+      "a_wave": "vocal", "a_partials": 48, "a_level": -8, "b_wave": "vocal", "b_partials": 32, "b_coarse": 12, "b_fine": 6, "b_level": -19,
+      "brightness": 80, "lfo_rate": 4.8, "lfo_depth": 5, "amp_a": 280, "amp_d": 800, "amp_s": 90, "amp_r": 650, "unison": 4, "detune": 14, "spread": 90, "vel": 40 } },
+    { "id": "slow-drone", "name": "Slow Drone", "category": "Drones", "values": {
+      "a_wave": "saw", "a_partials": 48, "a_oddeven": -40, "a_coarse": -12, "a_level": -11, "b_wave": "organ", "b_partials": 16, "b_stretch": -1.5, "b_fine": 4, "b_level": -17,
+      "brightness": 45, "lfo_dest": "brightness", "lfo_rate": 0.07, "lfo_depth": 70, "amp_a": 3000, "amp_d": 2000, "amp_s": 90, "amp_r": 5000,
+      "unison": 4, "detune": 7, "spread": 100, "vel": 20 } },
+    { "id": "metal-swell", "name": "Metal Swell", "category": "FX", "values": {
+      "a_wave": "bell", "a_partials": 64, "a_tilt": 3, "a_stretch": -60, "a_level": -10, "b_wave": "saw", "b_partials": 48, "b_tilt": 3, "b_stretch": 80, "b_level": -14,
+      "brightness": 0, "bright_env": 100, "br_a": 3500, "br_d": 3000, "br_s": 20, "br_r": 2500, "amp_a": 2500, "amp_d": 2000, "amp_s": 80, "amp_r": 3500,
+      "lfo_dest": "level", "lfo_rate": 9, "lfo_depth": 40, "unison": 3, "detune": 45, "spread": 100, "vel": 20 } }
+  ]
+}

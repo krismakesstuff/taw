@@ -1,0 +1,537 @@
+{
+  "openpresets": "0.1",
+  "plugin": {
+    "name": "taw Additive",
+    "vendor": "taw",
+    "version": "1.0.0",
+    "ids": {
+      "vst3": "ABCDEF019182FAEB5461776154774164"
+    }
+  },
+  "presets": [
+    {
+      "id": "round-bass",
+      "name": "Round Bass",
+      "author": "taw",
+      "category": "Bass",
+      "description": "Round bass, nearly all fundamental, with a few odd harmonics at the front of each note that settle within a quarter of a second. One note at a time; suits simple, sustained lines.",
+      "tags": [
+        "bass",
+        "round",
+        "sub",
+        "mono"
+      ],
+      "source": "audio",
+      "reviewed": false,
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Bass/Round Bass.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Bass",
+            "Round Bass"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sliding-saw-bass",
+      "name": "Sliding Saw Bass",
+      "author": "taw",
+      "category": "Bass",
+      "description": "Saw bass over a square an octave down, brightest at the start of each note and darker as it holds. Plays one note at a time and slides from each to the next.",
+      "tags": [
+        "bass",
+        "saw",
+        "glide",
+        "mono"
+      ],
+      "source": "audio",
+      "reviewed": false,
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Bass/Sliding Saw Bass.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Bass",
+            "Sliding Saw Bass"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "warm-pad",
+      "name": "Warm Pad",
+      "author": "taw",
+      "category": "Pads",
+      "description": "Dark, wide pad that swells over about a second, brightens a little and fades slowly after release. Suits sustained chords.",
+      "tags": [
+        "pad",
+        "warm",
+        "wide",
+        "slow-attack"
+      ],
+      "source": "audio",
+      "reviewed": false,
+      "macros": [
+        {
+          "name": "Brightness",
+          "effect": "Opens or closes the upper partials"
+        }
+      ],
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Pads/Warm Pad.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Pads",
+            "Warm Pad"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "hollow-pad",
+      "name": "Hollow Pad",
+      "author": "taw",
+      "category": "Pads",
+      "description": "Hollow, square-like pad across the full stereo width, with a slow brightening and darkening every five to six seconds. Long attack and release for held chords.",
+      "tags": [
+        "pad",
+        "hollow",
+        "wide",
+        "slow-attack",
+        "evolving"
+      ],
+      "source": "audio",
+      "reviewed": false,
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Pads/Hollow Pad.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Pads",
+            "Hollow Pad"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "soft-lead",
+      "name": "Soft Lead",
+      "author": "taw",
+      "category": "Leads",
+      "description": "Soft triangle lead with light vibrato and a short slide between notes. Plays one note at a time; suits slow melodies.",
+      "tags": [
+        "lead",
+        "soft",
+        "vibrato",
+        "glide",
+        "mono"
+      ],
+      "source": "audio",
+      "reviewed": false,
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Leads/Soft Lead.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Leads",
+            "Soft Lead"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "wide-saw-lead",
+      "name": "Wide Saw Lead",
+      "author": "taw",
+      "category": "Leads",
+      "description": "Bright detuned saws spread across the stereo field, with a second set an octave up. Quick attack and steady level, for melodies and chords.",
+      "tags": [
+        "lead",
+        "bright",
+        "wide",
+        "detuned"
+      ],
+      "source": "audio",
+      "reviewed": false,
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Leads/Wide Saw Lead.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Leads",
+            "Wide Saw Lead"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "short-pluck",
+      "name": "Short Pluck",
+      "author": "taw",
+      "category": "Plucks",
+      "description": "Short pluck that starts bright, darkens in about a quarter of a second and is gone in under a second, even with the key held. Suits arpeggios and rhythmic parts.",
+      "tags": [
+        "pluck",
+        "short",
+        "bright",
+        "detuned"
+      ],
+      "source": "audio",
+      "reviewed": false,
+      "macros": [
+        {
+          "name": "Brightness Decay",
+          "effect": "How long each note stays bright"
+        }
+      ],
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Plucks/Short Pluck.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Plucks",
+            "Short Pluck"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "thumb-tines",
+      "name": "Thumb Tines",
+      "author": "taw",
+      "category": "Plucks",
+      "description": "Soft, mostly pure tone with a brief metallic tick at the start, dying away within a second or so. Suits sparse melodies and patterns.",
+      "tags": [
+        "pluck",
+        "soft",
+        "metallic",
+        "short"
+      ],
+      "source": "audio",
+      "reviewed": false,
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Plucks/Thumb Tines.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Plucks",
+            "Thumb Tines"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "tine-keys",
+      "name": "Tine Keys",
+      "author": "taw",
+      "category": "Keys",
+      "description": "Mellow electric keys with a faint high chime and gentle tremolo, decaying slowly while held. Harder playing is much louder; suits chords.",
+      "tags": [
+        "keys",
+        "mellow",
+        "electric",
+        "tremolo"
+      ],
+      "source": "audio",
+      "reviewed": false,
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Keys/Tine Keys.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Keys",
+            "Tine Keys"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "stretched-keys",
+      "name": "Stretched Keys",
+      "author": "taw",
+      "category": "Keys",
+      "description": "Struck-string keys whose upper harmonics run slightly sharp, bright at first then darker as each note dies away over about four seconds. Responds strongly to velocity.",
+      "tags": [
+        "keys",
+        "struck",
+        "string-like",
+        "decaying"
+      ],
+      "source": "audio",
+      "reviewed": false,
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Keys/Stretched Keys.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Keys",
+            "Stretched Keys"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "drawbar-organ",
+      "name": "Drawbar Organ",
+      "author": "taw",
+      "category": "Organs",
+      "description": "Steady organ of ten harmonics with a quiet octave below and slight vibrato. Starts and stops at once and ignores velocity.",
+      "tags": [
+        "keys",
+        "organ",
+        "sustained",
+        "vibrato"
+      ],
+      "source": "audio",
+      "reviewed": false,
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Organs/Drawbar Organ.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Organs",
+            "Drawbar Organ"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "tower-bell",
+      "name": "Tower Bell",
+      "author": "taw",
+      "category": "Bells",
+      "description": "Large bell with a minor-third colour and a low hum, bright when struck and losing its upper partials over a few seconds while the hum rings on. Rings on for some seconds after release.",
+      "tags": [
+        "bell",
+        "large",
+        "inharmonic",
+        "long-decay"
+      ],
+      "source": "audio",
+      "reviewed": false,
+      "macros": [
+        {
+          "name": "A Stretch",
+          "effect": "Moves the partials apart or together, for another shape of bell"
+        }
+      ],
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Bells/Tower Bell.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Bells",
+            "Tower Bell"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "small-chime",
+      "name": "Small Chime",
+      "author": "taw",
+      "category": "Bells",
+      "description": "High, clear chime of a few widely spaced partials, with a slow beat between two slightly detuned tones. Fades over about two seconds.",
+      "tags": [
+        "bell",
+        "chime",
+        "bright",
+        "inharmonic"
+      ],
+      "source": "audio",
+      "reviewed": false,
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Bells/Small Chime.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Bells",
+            "Small Chime"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ah-voices",
+      "name": "Ah Voices",
+      "author": "taw",
+      "category": "Choirs",
+      "description": "Choir-like \"ah\" with fixed vowel resonances, slightly detuned, wide and with light vibrato. Fades in over about a quarter of a second; suits held chords.",
+      "tags": [
+        "choir",
+        "vocal",
+        "wide",
+        "vibrato"
+      ],
+      "source": "audio",
+      "reviewed": false,
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Choirs/Ah Voices.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Choirs",
+            "Ah Voices"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "slow-drone",
+      "name": "Slow Drone",
+      "author": "taw",
+      "category": "Drones",
+      "description": "Low, dense drone that fades in over three seconds, beats slowly and drifts between dark and brighter about every fourteen seconds. Suits long single notes.",
+      "tags": [
+        "drone",
+        "dark",
+        "evolving",
+        "slow-attack",
+        "wide"
+      ],
+      "source": "audio",
+      "reviewed": false,
+      "macros": [
+        {
+          "name": "LFO Depth",
+          "effect": "How far the sound drifts between dark and bright"
+        }
+      ],
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Drones/Slow Drone.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Drones",
+            "Slow Drone"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "metal-swell",
+      "name": "Metal Swell",
+      "author": "taw",
+      "category": "FX",
+      "description": "Clashing, inharmonic metal tone that grows and brightens over about three seconds with a fast tremolo, then fades slowly after release. For transitions and tension.",
+      "tags": [
+        "fx",
+        "metallic",
+        "inharmonic",
+        "riser",
+        "slow-attack"
+      ],
+      "source": "audio",
+      "reviewed": false,
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "FX/Metal Swell.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "FX",
+            "Metal Swell"
+          ]
+        }
+      ]
+    }
+  ]
+}

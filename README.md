@@ -111,6 +111,10 @@ the clipboard's text. Ctrl+v pastes taw's clip when you've copied one and nothin
 otherwise the text. Pasted text is one line, quotes kept (`video "D:\a b\c.mp4"`), and never
 runs by itself: press enter.
 
+Sessions: `ctrl+s` saves. `save as Song 2` writes another session file in the same folder,
+sharing its audio. `copy session Song B` makes a new folder with copies of everything.
+`copy session zip` makes one .zip to take to another machine; `taw Song.zip` opens one.
+
 ## Instruments
 
 Plug in a MIDI controller and type `inst` (or `inst vital`); on an instrument track the same swaps

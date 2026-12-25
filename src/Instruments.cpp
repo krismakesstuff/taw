@@ -494,7 +494,7 @@ Result App::phoneCommand (const juce::String& arg)
     {
         const double bar = juce::jmax (1, session->beatsPerBar());
         phoneStartBeat = std::floor ((double) cursor / session->samplesPerBeat() / bar + 1.0e-6) * bar;
-        phoneStartIn = session->folder();
+        phoneStartIn = session->location();
         return Result::good ("parts from the phone start at " + formatBars ((juce::int64) std::llround (phoneStartBeat * session->samplesPerBeat())));
     }
 
@@ -519,7 +519,7 @@ Result App::phoneCommand (const juce::String& arg)
             return Result::fail (L"phone key a minor \x00b7 phone key f# \x00b7 phone key auto");
 
         phoneKey = key;
-        phoneKeyIn = session->folder();
+        phoneKeyIn = session->location();
         return Result::good ("sung parts from the phone are kept to " + key->name());
     }
 
@@ -762,7 +762,7 @@ Result App::loadInstrument (int index, const juce::PluginDescription& desc)
         .setProperty (ids::input, 0, um())
         .setProperty (ids::plugin, desc.createIdentifierString(), um())
         .setProperty (ids::pluginName, desc.name, um())
-        .setProperty (ids::pluginState, stateFile.getRelativePathFrom (session->folder()).replaceCharacter ('\\', '/'), um());
+        .setProperty (ids::pluginState, stateFile.getRelativePathFrom (session->ownFolder()).replaceCharacter ('\\', '/'), um());
 
     hosted.push_back ({ track, std::move (slot), {}, {} });
     focusTrack (index);

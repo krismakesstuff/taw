@@ -24,13 +24,7 @@ void App::pollBackgroundBounces()
 
         if (b->succeeded())
         {
-            // The folder is the session's: last-saved lives in its bounce folder.
-            auto folder = b->file().getParentDirectory();
-
-            while (folder != folder.getParentDirectory() && ! Session::existsIn (folder))
-                folder = folder.getParentDirectory();
-
-            rememberBounce (b->file(), name, folder);
+            rememberBounce (b->file(), name, backgroundBounceSessions[i]); // where its session is, to open it from the list
 
             if (session == nullptr)
                 say (Result::good (name + L" \x00b7 " + b->file().getFileName() + L" bounced"));
@@ -42,6 +36,7 @@ void App::pollBackgroundBounces()
 
         backgroundBounces.erase (backgroundBounces.begin() + (std::ptrdiff_t) i);
         backgroundBounceNames.erase (backgroundBounceNames.begin() + (std::ptrdiff_t) i);
+        backgroundBounceSessions.erase (backgroundBounceSessions.begin() + (std::ptrdiff_t) i);
         finished = true;
     }
 
@@ -95,9 +90,10 @@ void App::loadRecentBounces()
     for (const auto& r : loadRecentBounceRecords())
         add (r.file, r.session, r.folder);
 
-    for (const auto& dir : recent)
-        for (const auto& f : dir.getChildFile ("bounces").findChildFiles (juce::File::findFiles, false, "*.mp3;*.wav"))
-            add (f, dir.getFileName(), dir);
+    for (const auto& where : recent)
+        if (Session::existsIn (where))
+            for (const auto& f : Session::folderOf (where).getChildFile ("bounces").findChildFiles (juce::File::findFiles, false, "*.mp3;*.wav"))
+                add (f, Session::nameOf (where), where);
 
     std::stable_sort (recentBounces.begin(), recentBounces.end(), [] (const auto& a, const auto& b) { return a.time > b.time; });
 

@@ -2561,9 +2561,11 @@ int main (int argc, char** argv)
 
     // taw --saveastest <scratch-dir>: save as. A session made there (audio, a plugin state, an
     // edit not saved yet, a plugin state written while editing, bounces and backups) is saved
-    // as a new name: the copy has the edit and what the session needs, not what's the folder's
-    // own; taw works in the copy (its lock, name, undo history), and the original is as it was
-    // last saved, its unsaved\ gone. Taken and bad names are refused.
+    // as a new name: a new session file in the same folder, sharing its audio (nothing big
+    // copied), its own things (plugin states, history, lock, unsaved\) in <name>.session\; taw
+    // works in it (its lock, name, undo history), and the original is as it was last saved, its
+    // unsaved\ gone. Taken and bad names, and paths, are refused. Then the files side by side:
+    // listed, found by name, both open at once with their own locks and unsaved changes.
     if (args[0] == "--saveastest" && args.size() >= 2)
     {
         const auto scratch = juce::File::getCurrentWorkingDirectory().getChildFile (args[1]);
@@ -2631,57 +2633,127 @@ int main (int argc, char** argv)
         check (! run ("save as bad:name").ok, "a name with a colon: refused");
         check (! run ("save as a/b").ok, "part of a path: refused");
         check (! run ("save as nul").ok, "a name Windows keeps: refused");
-        scratch.getChildFile ("taken").createDirectory();
-        check (! run ("save as taken").ok, "a folder that's there: refused");
+        check (! run ("save as " + scratch.getChildFile ("elsewhere").getFullPathName()).ok && ! scratch.getChildFile ("elsewhere").exists(),
+               "a full path: refused (copy session makes folders)");
+        dir.getChildFile ("taken.session.json").replaceWithText (juce::JSON::toString (taw::treeToVar (juce::ValueTree (ids::SESSION))));
+        check (! run ("save as taken").ok, "a session file that's there: refused");
         check (! run ("save as orig song").ok, "its own name: refused");
-        check (app->session->folder() == dir && app->unsaved, "...and nothing changed");
+        check (app->session->location() == dir && app->unsaved, "...and nothing changed");
+        dir.getChildFile ("taken.session.json").deleteFile();
 
-        const auto copy = scratch.getChildFile ("orig song short");
+        const auto loc = dir.getChildFile ("orig song short.session.json");
+        const auto own = dir.getChildFile ("orig song short.session");
+        const auto filesBefore = dir.findChildFiles (juce::File::findFiles, true).size();
         const auto r = run ("save as orig song short");
         check (r.ok, "save as orig song short");
-        check (app->session->folder() == copy && app->session->name() == "orig song short", "taw works in the copy, named after it");
+        check (app->session->location() == loc && app->session->folder() == dir && app->session->name() == "orig song short",
+               "taw works in orig song short.session.json, in the same folder, named after it");
+        check (app->session->ownFolder() == own && app->session->workFolder() == own.getChildFile ("unsaved"), "...its own things in orig song short.session\\");
+        check (! scratch.getChildFile ("orig song short").exists(), "no new folder");
         check (! app->unsaved && ! app->hasUnsavedChanges(), "...with nothing unsaved");
-        check (juce::exactlyEqual (bpmIn (copy.getChildFile ("session.json")), bpm0 + 5), "the copy's session.json has the edit");
-        check (taw::varToTree (juce::JSON::parse (copy.getChildFile ("session.json")))[ids::name].toString() == "orig song short", "...and its name");
-        check (copy.getChildFile ("audio").getChildFile ("imp-a.wav").loadFileAsString() == "not really audio", "audio\\ copied");
-        check (copy.getChildFile ("plugins").getChildFile ("synth.state").loadFileAsString() == "saved state", "plugins\\ copied");
-        check (copy.getChildFile ("plugins").getChildFile ("removed.state").loadFileAsString() == "written while editing", "plugin states written while editing copied");
-        check (copy.getChildFile ("history.log").loadFileAsString().startsWith ("earlier history")
-                   && copy.getChildFile ("history.log").loadFileAsString().contains ("saved as orig song short"),
+        check (juce::exactlyEqual (bpmIn (loc), bpm0 + 5), "the new file has the edit");
+        check (taw::varToTree (juce::JSON::parse (loc))[ids::name].toString() == "orig song short", "...and its name");
+        check (! own.getChildFile ("audio").exists() && dir.getChildFile ("audio").getChildFile ("imp-a.wav").loadFileAsString() == "not really audio",
+               "audio\\ shared, not copied");
+        check (dir.findChildFiles (juce::File::findFiles, true).size() <= filesBefore + 6, "only its few own files written");
+        check (own.getChildFile ("plugins").getChildFile ("synth.state").loadFileAsString() == "saved state", "its plugin states copied to its own plugins\\");
+        check (own.getChildFile ("plugins").getChildFile ("removed.state").loadFileAsString() == "written while editing", "plugin states written while editing copied");
+        check (own.getChildFile ("history.log").loadFileAsString().startsWith ("earlier history")
+                   && own.getChildFile ("history.log").loadFileAsString().contains ("saved as orig song short"),
                "history.log carried on, the save as in it");
-        check (! copy.getChildFile ("bounces").exists() && ! copy.getChildFile ("backups").exists() && ! copy.getChildFile ("unsaved").exists(),
-               "no bounces, backups or unsaved\\ in the copy");
-        check ((juce::uint32) (juce::int64) juce::JSON::parse (copy.getChildFile (".taw-lock"))["pid"] == taw::safety::thisProcess(), "the lock is in the copy");
+        check (! dir.getChildFile ("history.log").loadFileAsString().contains ("saved as"), "...the original's history as it was");
+        check (! own.getChildFile ("bounces").exists() && ! own.getChildFile ("backups").exists() && ! own.getChildFile ("unsaved").exists(),
+               "no bounces, backups or unsaved\\ of its own yet");
+        check ((juce::uint32) (juce::int64) juce::JSON::parse (own.getChildFile (".taw-lock"))["pid"] == taw::safety::thisProcess(), "its lock is in its own folder");
 
         check (! dir.getChildFile (".taw-lock").exists(), "the original's lock is gone");
         check (! work.exists(), "the original's unsaved\\ is gone");
         check (sessionFile.loadFileAsString() == savedJson, "the original's session.json is as it was saved");
         check (dir.getChildFile ("bounces").getChildFile ("orig song-last-saved.mp3").existsAsFile()
-                   && dir.getChildFile ("audio").getChildFile ("imp-a.wav").existsAsFile(),
+                   && dir.getChildFile ("plugins").getChildFile ("synth.state").loadFileAsString() == "saved state",
                "the original's files are all there");
 
-        // The undo history came along; edits now go to the copy's unsaved\.
+        // The undo history came along; edits now go to its own unsaved\.
         check (app->um() != nullptr && app->um()->canUndo(), "the undo history carried over");
         run ("undo");
         app->pumpBackgroundWork();
         check (juce::exactlyEqual (app->session->bpm(), bpm0), "undo: back to the old tempo");
-        check (app->unsaved && copy.getChildFile ("unsaved").getChildFile ("session.json").existsAsFile() && ! work.exists(),
-               "...unsaved, in the copy's unsaved\\ (not the original's)");
+        check (app->unsaved && own.getChildFile ("unsaved").getChildFile ("session.json").existsAsFile() && ! work.exists(),
+               "...unsaved, in its own unsaved\\ (not the original's)");
         run ("save");
-        check (juce::exactlyEqual (bpmIn (copy.getChildFile ("session.json")), bpm0) && sessionFile.loadFileAsString() == savedJson,
-               "save writes the copy, not the original");
+        check (juce::exactlyEqual (bpmIn (loc), bpm0) && sessionFile.loadFileAsString() == savedJson, "save writes the new file, not the original");
+
+        // A plugin added now keeps its state in the new file's own plugins\.
+        check (app->newPluginStateFile ("Fake").isAChildOf (own.getChildFile ("plugins")), "new plugin states go in its own plugins\\");
 
         // saveas: the same.
-        check (run ("saveas third").ok && app->session->folder() == scratch.getChildFile ("third")
-                   && scratch.getChildFile ("third").getChildFile ("session.json").existsAsFile() && ! copy.getChildFile (".taw-lock").exists(),
+        const auto third = dir.getChildFile ("third.session.json");
+        check (run ("saveas third").ok && app->session->location() == third && third.existsAsFile() && ! own.getChildFile (".taw-lock").exists()
+                   && dir.getChildFile ("third.session").getChildFile (".taw-lock").existsAsFile(),
                "saveas third: the lock moved on again");
 
+        // Several files in a folder: listed, found, summarised, named.
+        {
+            const auto all = taw::Session::allIn (dir);
+            check (all.size() == 3 && all[0] == dir && all[1] == loc && all[2] == third, "allIn: session.json first, then the others by name");
+            check (taw::Session::nameOf (dir) == "orig song" && taw::Session::nameOf (loc) == "orig song short" && taw::Session::fileOf (dir) == sessionFile
+                       && taw::Session::folderOf (loc) == dir && taw::Session::locate (sessionFile) == dir,
+                   "names, files and folders of locations");
+            check (taw::Session::find (dir, "third") == third && taw::Session::find (scratch, "orig song/third") == third
+                       && taw::Session::find (scratch, "orig song") == dir && taw::Session::find (dir, "nope") == juce::File(),
+                   "taw <name>: a session file by its name, in its folder or beside it");
+            check (taw::Session::summarise (loc).ok && taw::Session::summarise (loc).tracks == taw::Session::summarise (dir).tracks, "summarise a named file");
+        }
+
+        // Both open at once (two taws): each its own lock and unsaved changes.
+        {
+            auto other = std::make_unique<taw::App> (dir, juce::File(), juce::String(), juce::String());
+            other->interactive = true;
+
+            while (other->hasBackgroundWork())
+                other->pumpBackgroundWork();
+
+            check (other->session != nullptr && other->session->location() == dir && dir.getChildFile (".taw-lock").existsAsFile()
+                       && dir.getChildFile ("third.session").getChildFile (".taw-lock").existsAsFile(),
+                   "session.json opens beside third, a lock each");
+            other->execute ("bpm 133");
+            other->pumpBackgroundWork();
+            app->execute ("bpm 77");
+            app->pumpBackgroundWork();
+            check (juce::exactlyEqual (bpmIn (work.getChildFile ("session.json")), 133.0)
+                       && juce::exactlyEqual (bpmIn (dir.getChildFile ("third.session").getChildFile ("unsaved").getChildFile ("session.json")), 77.0),
+                   "each one's edits in its own unsaved\\");
+            other.reset();
+            check (! dir.getChildFile (".taw-lock").exists() && dir.getChildFile ("third.session").getChildFile (".taw-lock").existsAsFile(),
+                   "closing one lets go of its lock only");
+        }
+
         app.reset();
-        check (! scratch.getChildFile ("third").getChildFile (".taw-lock").exists(), "closed: the lock is let go");
+        check (! dir.getChildFile ("third.session").getChildFile (".taw-lock").exists(), "closed: the lock is let go");
+
+        // Reopened: third's unsaved changes are its own; backups go in its own folder.
+        {
+            juce::String error;
+            auto s = taw::Session::load (third, error);
+            check (s != nullptr && s->recovered && juce::exactlyEqual (s->bpm(), 77.0) && s->name() == "third", "third reopens with its unsaved changes");
+            check (dir.getChildFile ("third.session").getChildFile ("backups").findChildFiles (juce::File::findFiles, false, "session-*.json").size() == 1,
+                   "...backed up in its own backups\\");
+        }
 
         std::printf ("%s\n", failures == 0 ? "all ok" : "FAILURES");
         return failures;
     }
+
+    // taw --copysessiontest <scratch-dir>: copy session, a new folder with real copies made in
+    // the background, taw carrying on in it; refusals, a cancel, a named session file's copy.
+    if (args[0] == "--copysessiontest" && args.size() >= 2)
+        return taw::copySessionTest (juce::File::getCurrentWorkingDirectory().getChildFile (args[1]));
+
+    // taw --ziptest <scratch-dir>: copy session zip: what's outside the folder gathered, every
+    // path relative with forward slashes, opened on a fresh unpack (audio, cams, samples intact,
+    // a missing plugin listed), a zip made on Windows by hand, and zip-slip entries refused.
+    if (args[0] == "--ziptest" && args.size() >= 2)
+        return taw::zipTest (juce::File::getCurrentWorkingDirectory().getChildFile (args[1]));
 
     // taw --mcptest <scratch-folder>   agents in the open session (docs/plan-taw-mcp.md), end to
     // end with no audio device: a session made there and opened as a person's taw opens it
@@ -6012,12 +6084,22 @@ int main (int argc, char** argv)
                 break;
             }
 
-    juce::File openDir, newParent;
+    juce::File openDir, newParent, zip;
     juce::String newName;
 
-    if (taw::Session::existsIn (target) && ! hubPage && ! (phoneAtStart && args.isEmpty()))
+    // taw "Song 2" in a session's folder: the session file save as made there.
+    if (! args.isEmpty())
+        if (const auto found = taw::Session::find (cwd, args[0]); found != juce::File())
+            target = found;
+
+    if (target.hasFileExtension ("zip") && target.existsAsFile() && ! hubPage)
     {
-        openDir = target;
+        zip = target; // taw Song.zip: unpacked into the sessions folder, then opened
+        newParent = cwd;
+    }
+    else if (taw::Session::existsIn (target) && ! hubPage && ! (phoneAtStart && args.isEmpty()))
+    {
+        openDir = taw::Session::locate (target);
     }
     else
     {
@@ -6054,6 +6136,7 @@ int main (int argc, char** argv)
 
         app.openHubFirst = hubPage;
         app.phoneAtStart = phoneAtStart;
+        app.zipToOpen = zip;
 
         status = app.run();
     }

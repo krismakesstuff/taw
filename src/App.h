@@ -19,6 +19,7 @@
 #include "Credits.h"
 #include "KeyCast.h"
 #include "Session.h"
+#include "SessionCopy.h"
 #include "SystemStats.h"
 #include "Timing.h"
 #include "Ui.h"
@@ -151,7 +152,7 @@ public:
 
     // Headless use (taw --exec): finish background work (imports, bounces, takes) the way the
     // UI loop would.
-    bool hasBackgroundWork() const { return import != nullptr || bounce != nullptr || plugins.isScanning() || ! pluginQueue.empty(); }
+    bool hasBackgroundWork() const { return import != nullptr || bounce != nullptr || plugins.isScanning() || ! pluginQueue.empty() || copyJob != nullptr; }
     void pumpBackgroundWork();
     void buildPlayback() { rebuildGraph(); } // headless: the live graph now (its plugins queue to load)
     std::unique_ptr<Graph> offlineGraph() { return buildGraph (true); } // tests: what would play, to look at
@@ -419,9 +420,21 @@ public:
     bool hasUnsavedChanges();    // edits, or a plugin tweaked in its window since the save
     Result saveSession();        // "save", ctrl+s
     // "save as <name>" (ctrl+shift+s starts it): the session as it is now, unsaved edits and
-    // plugin states too, into a new folder beside this one (or a full path), and taw carries on
-    // there. The original stays as it was last saved: its unsaved\ goes, as "don't save" drops it.
+    // plugin states too, as a new session file beside this one (<name>.session.json, its own
+    // things in <name>.session\), sharing the folder's audio and cams; taw carries on in it. The
+    // original stays as it was last saved: its unsaved\ goes, as "don't save" drops it.
     Result saveSessionAs (const juce::String& name);
+    // "copy session <name or path>": a whole new folder with real copies (audio, cams, samples,
+    // plugin states, credits, history) and the unsaved edits, in the background; taw carries on
+    // in it once it's done. "copy session [<name>] zip": one .zip of it instead, gathering what
+    // it uses from outside its folder, for another machine; taw stays where it is.
+    Result copySession (const juce::String& arg);
+    void pollCopySession();
+    std::unique_ptr<SessionCopyJob> copyJob;
+    // A .zip of a session (taw x.zip, open x.zip, a drop on the session screen): unpacked into
+    // the sessions folder (as <name> 2 if <name> is taken) and opened.
+    Result openSessionZip (const juce::File& zip);
+    juce::File zipToOpen; // taw x.zip: opened once the device is up
     struct ClosePrompt { bool thenQuit = false; };
     std::optional<ClosePrompt> closePrompt; // "save changes?" up
     void requestClose (bool thenQuit);
@@ -434,6 +447,7 @@ public:
     // session screen at once. Quitting waits for them.
     std::vector<std::unique_ptr<Bounce>> backgroundBounces;
     std::vector<juce::String> backgroundBounceNames; // whose, for the screen
+    std::vector<juce::File> backgroundBounceSessions; // ...and where that session is (its location)
     bool quitAfterBounces = false;
     void pollBackgroundBounces();
 
@@ -516,7 +530,7 @@ public:
     juce::File phoneStartIn;      // the session that's true of
     std::optional<HumKey> phoneKey; // the key its sung parts are kept to: the first one's, or "phone key" (none yet: found from the next)
     juce::File phoneKeyIn;
-    juce::String phoneKeyName() const { return phoneKey.has_value() && session != nullptr && phoneKeyIn == session->folder() ? phoneKey->name() : juce::String(); }
+    juce::String phoneKeyName() const { return phoneKey.has_value() && session != nullptr && phoneKeyIn == session->location() ? phoneKey->name() : juce::String(); }
     bool handlePhoneKey (const Key&);
     void pollPhone();
     // Play, asked for from the phone: the loop its parts make (from the bar they start on, bars
@@ -1096,6 +1110,7 @@ private:
         bool touched = false;         // its window opened (or a controller set it): it may differ from the save
     };
     std::vector<Hosted> hosted;
+    std::vector<std::pair<juce::String, juce::MemoryBlock>> currentPluginStates() const; // the plugins' states now, by their path
     Hosted* hostedEntry (const juce::ValueTree& node); // loads it the first time
     Hosted* liveEntry (const juce::ValueTree& node);   // for the live graph: not loaded yet, it's queued (nullptr meanwhile)
 

@@ -178,7 +178,7 @@ Result App::phonePlay (int bars, bool restart)
         return Result::good();
 
     // The loop: from the bar the phone's parts start on. (Not an undo step: ctrl+z after a take takes the take back.)
-    if (bars > 0 && phoneStartBeat >= 0.0 && phoneStartIn == session->folder())
+    if (bars > 0 && phoneStartBeat >= 0.0 && phoneStartIn == session->location())
     {
         const double spb = session->samplesPerBeat();
         const auto from = (juce::int64) std::llround (phoneStartBeat * spb);
@@ -234,10 +234,10 @@ void App::stepPhoneJob()
         const double spb = session->samplesPerBeat(), bar = juce::jmax (1, session->beatsPerBar());
         const double lead = leadSeconds * sampleRate();
 
-        if (phoneStartBeat < 0.0 || phoneStartIn != session->folder())
+        if (phoneStartBeat < 0.0 || phoneStartIn != session->location())
         {
             phoneStartBeat = std::ceil (((double) (juce::int64) take[ids::start] + lead) / spb / bar - 1.0e-6) * bar;
-            phoneStartIn = session->folder();
+            phoneStartIn = session->location();
         }
 
         const auto from = (juce::int64) std::llround (phoneStartBeat * spb - lead);
@@ -342,7 +342,7 @@ void App::stepPhoneJob()
             else if (phoneKeyName().isEmpty())
                 phoneKey = keyOf (job.part);
 
-            phoneKeyIn = session->folder();
+            phoneKeyIn = session->location();
 
             // The scale on the key's root that the notes go to: chromatic leaves them as sung.
             if (const auto& scale = job.take.scale; scale != "chromatic")

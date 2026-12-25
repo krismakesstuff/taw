@@ -376,7 +376,9 @@ records the selected tracks, else whatever is armed.
 | `panel` | open the ASIO driver control panel |
 | `buffer` / `buffer 128` | the device's buffer size and the sizes its driver offers / set it (the nearest offered size; kept with the device for every session; also in `project`). Nothing to do with `lowlat`, which is about plugin latency |
 | `save` (or `Ctrl+S`), `close` (or `Ctrl+W`), `exit` (or `Ctrl+Q`) | save; go back to the sessions; quit (`q` alone is a view key). With unsaved changes, closing and quitting ask: `s` save (and bounce last-saved), `o` save only, `d` don't save, `esc` stay |
-| `save as Song 2` (or `saveas`; `Ctrl+Shift+S` puts `save as <this name>` on the line) | the session as it is now, unsaved edits and plugin states too, into a new folder beside this one (a full path puts it there), and taw carries on in it. The original stays as it was last saved (its `unsaved\` goes). Refused if the folder is there already. See Saving below |
+| `save as Song 2` (or `saveas`; `Ctrl+Shift+S` puts `save as <this name>` on the line) | the session as it is now, unsaved edits and plugin states too, as `Song 2.session.json` in the same folder, sharing its audio and samples, and taw carries on in it. The original stays as it was last saved (its `unsaved\` goes). Takes a name, not a path; refused if that session is there already. See Saving below |
+| `copy session Song B` (or a full path) | a new folder beside this one with real copies of everything the session uses, unsaved edits too, made in the background (a bar on the status line); taw carries on in the copy when it's done. A folder that's there is refused |
+| `copy session zip` / `copy session Song B zip` | one `.zip` beside the session for another machine: everything it uses, files outside its folder gathered into `external/`, every path relative. taw stays where it is. `open x.zip` (or `taw x.zip`, or picking it on the session screen) unpacks one into the sessions folder and opens it |
 
 ### Rolling keys
 
@@ -1503,16 +1505,54 @@ If taw crashes or the window is closed on unsaved changes, they stay in `unsaved
 open picks them up, says so, and they're still unsaved until you save. Headless runs (`--exec`)
 save to `session.json` as they go, as before.
 
+**Several sessions in one folder.** A folder holds `session.json` and, beside it, any number of
+`<name>.session.json` files (Pro Tools style). They share the folder's media: `audio\`,
+`samples\`, a video; paths in every file are relative to the folder. What belongs to
+one session file lives in its own folder: for `session.json` that's the session folder itself,
+as it always was, so existing sessions are unchanged; for `Song 2.session.json` it's
+`Song 2.session\` beside it. The own folder holds the lock (`.taw-lock`), `unsaved\`,
+`plugins\` (a track's `pluginState` is relative to the own folder), `credits.txt`,
+`history.log`, `backups\` and the take journal (`recording.json`). So two taws can open two
+files of one folder at once, each with its own lock and unsaved edits; they only share takes,
+which never change once written. A session is named by its file's location: the folder for
+`session.json`, the file for the others (`recent.json`, `list_sessions`' `session`, `taw
+<name>`, the hub). The session screen lists each file (`Folder · Song 2`); bounces go in the
+folder's `bounces\` named after the session.
+
 **Save as.** `save as Song 2` (`ctrl+shift+s` puts `save as <this name>` on the line to edit)
-writes the session as it is now into a new folder beside this one (a full path puts it there
-instead), and taw carries on in the new one: its name, lock, recent sessions and last-saved
-bounce are the new folder's, and the undo history carries over. The name is taken as typed (no
-date added) and a folder that's there already is refused. The new folder gets everything the
-old one holds (`audio\`, `plugins\`, samples, `history.log`, credits) except its `.taw-lock`,
-`unsaved\`, `backups\` and bounces, then the plugin states written while editing and every
-loaded plugin's state as it is now, and `session.json` last. The original is left as it was
-last saved: the edits it was holding went into the copy, so its `unsaved\` is deleted, as `d`
+writes the session as it is now as `Song 2.session.json` beside this one, and taw carries on in
+it: its name, lock, recent sessions and last-saved bounce are the new file's, and the undo
+history carries over. Nothing is copied but its own few files: plugin states (written while
+editing and every loaded plugin's as it is now) into `Song 2.session\plugins\`, credits, and
+the history, which carries on with the save as in it. It's instant whatever the takes
+weigh. It takes a name, not a path (a path points you to `copy session`); a name that's a
+session there already, or this one's own, is refused. The original is left as it was last
+saved: the edits it was holding went into the new file, so its `unsaved\` is deleted, as `d`
 (don't save) would. Not while recording, bouncing or importing. Agents can't (it's a save).
+
+**Copy session.** `copy session Song B` (a name puts it beside this session's folder; a full
+path anywhere) makes a whole new folder with real copies of what the session uses: media,
+plugin states, credits, history, and the unsaved edits, as a `session.json`. Not the folder's
+other session files, bounces, backups or lock. A file the session uses from outside its folder
+stays where it is (same machine). It's done in the background with a bar on the status line
+(COPYING); taw carries on in the original meanwhile, and when it's done (and not while
+recording, bouncing or importing) it tops up whatever changed since, then works in the copy;
+the original stays as it was last saved. A folder that's there is refused.
+
+**Zip.** `copy session zip` (or `copy session Song B zip`) writes one `.zip` beside the session,
+in the background (ZIPPING), and taw stays where it is. It's for another machine, so it's
+self-contained: everything the session uses, files outside its folder (a library sample, the
+scoring video, imported audio) gathered into `external/` (`external/2/` when two share a
+name), every path in its `session.json` relative with forward slashes. Only the zip's copy is
+rewritten, never the live session. Plugin states go as they are; a plugin the other machine
+lacks is listed as missing as usual. Media are stored, the rest compressed; under 4 GB (JUCE's
+zip has no zip64), and each entry is held in memory while written. Opening one (`taw x.zip`,
+`open x.zip` on the `:` line, dropping it on the session screen, or the session screen's list,
+which shows zips in the sessions folder) unpacks it into the sessions folder (`Song 2` if the
+name's taken) and opens it. Unpacking refuses the whole zip if any entry would land outside
+its folder (`..`, a full path, a drive), turns backslashes into slashes, and finds an absolute
+path from the machine it came from by its tail inside the folder (`Q:\Old\Song\audio\a.wav`
+becomes `audio/a.wav`).
 
 The session screen: a new session at the top (type its name; the templates under it), then two
 columns, recent sessions on the left and bounces on the right, each in a frame; the one with

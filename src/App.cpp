@@ -218,15 +218,15 @@ juce::File App::pluginStateFile (const juce::String& path, bool forWriting) cons
     const auto work = session->workFolder().getChildFile (path);
 
     if (! interactive)
-        return session->folder().getChildFile (path);
+        return session->ownFolder().getChildFile (path);
 
-    return forWriting || work.existsAsFile() ? work : session->folder().getChildFile (path);
+    return forWriting || work.existsAsFile() ? work : session->ownFolder().getChildFile (path);
 }
 
 // A name for a new plugin's state, free in the session and in its unsaved changes.
 juce::File App::newPluginStateFile (const juce::String& base) const
 {
-    const auto folder = session->folder().getChildFile ("plugins");
+    const auto folder = session->ownFolder().getChildFile ("plugins");
 
     for (int i = 1;; ++i)
     {
@@ -254,7 +254,7 @@ bool App::hasUnsavedChanges()
             juce::MemoryBlock saved;
 
             if (path.isNotEmpty())
-                session->folder().getChildFile (path).loadFileAsData (saved);
+                session->ownFolder().getChildFile (path).loadFileAsData (saved);
 
             if (in.slot->getState() != saved)
                 return true;
@@ -276,7 +276,7 @@ Result App::saveSession()
     for (const auto& f : work.findChildFiles (juce::File::findFiles, true))
         if (f.getParentDirectory() != work)
         {
-            const auto target = session->folder().getChildFile (f.getRelativePathFrom (work));
+            const auto target = session->ownFolder().getChildFile (f.getRelativePathFrom (work));
             target.getParentDirectory().createDirectory();
             f.copyFileTo (target);
         }
@@ -289,7 +289,7 @@ Result App::saveSession()
             continue;
 
         auto state = in.slot->getState();
-        const auto file = session->folder().getChildFile (path);
+        const auto file = session->ownFolder().getChildFile (path);
         file.getParentDirectory().createDirectory();
 
         if (! file.replaceWithData (state.getData(), state.getSize()))
@@ -300,12 +300,12 @@ Result App::saveSession()
     }
 
     if (! session->save())
-        return Result::fail ("couldn't write session.json");
+        return Result::fail ("couldn't write " + session->file().getFileName());
 
     session->discardWork();
     unsaved = false;
     savedThisVisit = true;
-    return Result::good ("saved " + session->folder().getFullPathName());
+    return Result::good ("saved " + session->location().getFullPathName());
 }
 
 // Why a folder can't be called this (on any of the systems taw runs on), or "" when it can.
@@ -353,67 +353,80 @@ Result App::saveSessionAs (const juce::String& arg)
     if (opening != nullptr || closing != nullptr)
         return Result::fail ("wait for the session to finish opening or closing");
 
-    // A plain name goes beside this session; a full path goes where it says.
-    const auto from = session->folder();
-    const bool isPath = juce::File::isAbsolutePath (name);
+    if (copyJob != nullptr && ! copyJob->zip)
+        return Result::fail (L"wait for the copy to finish (taw moves into it then)");
 
-    if (! isPath && name.containsAnyOf ("\\/"))
-        return Result::fail (L"a name, or a full path (D:\\Projects\\Song 2) \x00b7 not a part of one");
+    // A new session file beside this one: a name, not a place. copy session makes a new folder.
+    if (juce::File::isAbsolutePath (name) || name.containsAnyOf ("\\/"))
+        return Result::fail (L"save as takes a name: a new session file beside this one, sharing its audio \x00b7 copy session "
+                             + name + L" makes a new folder with copies of everything");
 
-    const auto to = isPath ? juce::File (name) : from.getParentDirectory().getChildFile (name);
-
-    if (const auto why = badFolderName (to.getFileName()); why.isNotEmpty())
+    if (const auto why = badFolderName (name); why.isNotEmpty())
         return Result::fail (why);
 
-    if (to.exists())
-        return Result::fail (to.getFullPathName() + L" is there already \x00b7 pick another name");
+    const auto folder = session->folder();
+    const auto from = session->location(), fromOwn = session->ownFolder();
+    const auto to = Session::locationIn (folder, name);
+    const auto toOwn = Session::ownFolderOf (to);
+    const bool named = Session::isNamedFile (to);
 
-    if (! to.getParentDirectory().isDirectory())
-        return Result::fail ("there's no folder " + to.getParentDirectory().getFullPathName());
+    if (to == from || name.equalsIgnoreCase (session->name()))
+        return Result::fail ("that's this session's name");
 
-    if (to.isAChildOf (from))
-        return Result::fail ("not inside the session's own folder");
+    if (Session::existsIn (to) || (named && toOwn.exists()))
+        return Result::fail (name.quoted() + L" is a session here already \x00b7 pick another name");
 
-    showWaiting ("SAVING AS", to.getFileName(), L"copying " + from.getFileName() + L"'s audio and plugin states \x00b7 the original stays as it was saved");
-
-    // What's credited so far goes into the history now, so the copy has all of it. The credits
-    // look away while the name changes: that's not an edit.
+    // What's credited so far goes into the history now, so the new file has all of it. The
+    // credits look away while the name changes: that's not an edit.
     credits.flush (Credits::human());
     credits.watch ({}, {}, nullptr);
 
     auto failWith = [&] (const juce::String& why)
     {
-        to.deleteRecursively();
-        credits.watch (session->tree(), session->folder(), session->undo());
-        doneWaiting();
+        if (named)
+        {
+            toOwn.deleteRecursively();
+            Session::fileOf (to).deleteFile();
+        }
+
+        credits.watch (session->tree(), session->ownFolder(), session->undo());
         return Result::fail (why);
     };
 
-    if (! to.createDirectory())
-        return failWith ("couldn't make " + to.getFullPathName());
+    // Its own things in its own folder: the plugin states (as saved, then those written while
+    // editing, then the plugins as they are now), credits.txt and history.log. Its audio, cams
+    // and samples are the folder's, shared: nothing big is copied.
+    if (! toOwn.createDirectory())
+        return failWith ("couldn't make " + toOwn.getFullPathName());
 
-    // Everything the session's folder holds (audio, plugin states, samples, credits, history),
-    // but not what's this folder's own: its lock, unsaved changes, backups and bounces.
-    const auto bounces = from.getChildFile (session->tree()[ids::bounceFolder].toString());
+    if (const auto states = fromOwn.getChildFile ("plugins"); states.isDirectory() && ! states.copyDirectoryTo (toOwn.getChildFile ("plugins")))
+        return failWith ("couldn't copy " + states.getFullPathName());
 
-    for (const auto& f : from.findChildFiles (juce::File::findFilesAndDirectories, false))
+    // A state kept anywhere else in the own folder (by an older taw, say).
+    std::function<void (const juce::ValueTree&)> copyStates = [&] (const juce::ValueTree& n)
     {
-        const auto n = f.getFileName();
+        if (const auto path = n[ids::pluginState].toString(); path.isNotEmpty() && ! juce::File::isAbsolutePath (path))
+            if (const auto f = fromOwn.getChildFile (path); f.existsAsFile() && ! toOwn.getChildFile (path).exists())
+            {
+                toOwn.getChildFile (path).getParentDirectory().createDirectory();
+                f.copyFileTo (toOwn.getChildFile (path));
+            }
 
-        if (n == ".taw-lock" || n == "unsaved" || n == "backups" || n == "bounces" || f == bounces || n == "session.json"
-            || n.startsWith ("session.json.damaged-") || n == "recording.json")
-            continue;
+        for (const auto& c : n)
+            copyStates (c);
+    };
+    copyStates (session->tree());
 
-        if (! (f.isDirectory() ? f.copyDirectoryTo (to.getChildFile (n)) : f.copyFileTo (to.getChildFile (n))))
+    for (const auto* n : { "credits.txt", "history.log" })
+        if (const auto f = fromOwn.getChildFile (n); f.existsAsFile() && ! f.copyFileTo (toOwn.getChildFile (n)))
             return failWith ("couldn't copy " + f.getFullPathName());
-    }
 
     // Plugin states written while editing (a plugin removed, its window closed), over the saved ones.
     if (const auto work = session->workFolder(); interactive && work.isDirectory())
         for (const auto& f : work.findChildFiles (juce::File::findFiles, true))
             if (f.getParentDirectory() != work)
             {
-                const auto target = to.getChildFile (f.getRelativePathFrom (work));
+                const auto target = toOwn.getChildFile (f.getRelativePathFrom (work));
                 target.getParentDirectory().createDirectory();
 
                 if (! f.copyFileTo (target))
@@ -431,7 +444,7 @@ Result App::saveSessionAs (const juce::String& arg)
             continue;
 
         auto state = hosted[i].slot->getState();
-        const auto file = to.getChildFile (path);
+        const auto file = toOwn.getChildFile (path);
         file.getParentDirectory().createDirectory();
 
         if (! file.replaceWithData (state.getData(), state.getSize()))
@@ -440,8 +453,9 @@ Result App::saveSessionAs (const juce::String& arg)
         states.emplace_back (i, std::move (state));
     }
 
-    // The session moves: its name is its folder's, its lock is there now.
+    // The session moves to the new file: its name is the file's, its lock is in its folder now.
     const auto oldName = session->tree()[ids::name];
+    const auto oldShown = session->name();
     auto rename = [&] (const juce::var& n)
     {
         session->tree().removeListener (this);
@@ -449,7 +463,7 @@ Result App::saveSessionAs (const juce::String& arg)
         session->tree().addListener (this);
     };
 
-    rename (to.getFileName());
+    rename (name);
     juce::String error;
 
     if (! session->moveTo (to, error))
@@ -462,11 +476,11 @@ Result App::saveSessionAs (const juce::String& arg)
     {
         session->moveTo (from, error);
         rename (oldName);
-        return failWith ("couldn't write " + to.getChildFile ("session.json").getFullPathName());
+        return failWith ("couldn't write " + Session::fileOf (to).getFullPathName());
     }
 
-    // The original as it was last saved: the edits it was holding are the copy's now.
-    from.getChildFile ("unsaved").deleteRecursively();
+    // The original as it was last saved: the edits it was holding are the new file's now.
+    Session::ownFolderOf (from).getChildFile ("unsaved").deleteRecursively();
 
     for (auto& [i, state] : states)
     {
@@ -474,10 +488,10 @@ Result App::saveSessionAs (const juce::String& arg)
         hosted[i].touched = false;
     }
 
-    credits.watch (session->tree(), to, session->undo());
-    credits.note (Credits::human(), "saved as " + to.getFileName() + " (from " + from.getFullPathName() + ")");
+    credits.watch (session->tree(), toOwn, session->undo());
+    credits.note (Credits::human(), "saved as " + name + " (from " + oldShown + ", " + Session::fileOf (from).getFileName() + ")");
     unsaved = false;
-    savedThisVisit = true; // closing bounces last-saved, into the new folder
+    savedThisVisit = true; // closing bounces last-saved, under the new name
 
     if (! background)
     {
@@ -488,8 +502,8 @@ Result App::saveSessionAs (const juce::String& arg)
 #endif
     }
 
-    doneWaiting();
-    return Result::good ("saved as " + to.getFullPathName() + L" \x00b7 working in it now \x00b7 " + from.getFileName() + " stays as it was last saved");
+    return Result::good ("saved as " + name + L" \x00b7 " + Session::fileOf (to).getFileName() + " beside " + oldShown
+                         + L"'s, sharing its audio \x00b7 working in it now \x00b7 " + oldShown + " stays as it was last saved");
 }
 
 Result App::closeSession()
@@ -602,7 +616,7 @@ void App::startClosing (bool thenQuit, bool save, bool bounceAsked)
         for (const auto& f : work.findChildFiles (juce::File::findFiles, true))
             if (f.getParentDirectory() != work)
             {
-                const auto target = session->folder().getChildFile (f.getRelativePathFrom (work));
+                const auto target = session->ownFolder().getChildFile (f.getRelativePathFrom (work));
                 target.getParentDirectory().createDirectory();
                 f.copyFileTo (target);
             }
@@ -661,7 +675,7 @@ void App::stepClosing()
         if (const auto path = in.node[ids::pluginState].toString(); closing->save && in.slot != nullptr && path.isNotEmpty())
         {
             const auto state = in.slot->getState();
-            const auto file = session->folder().getChildFile (path);
+            const auto file = session->ownFolder().getChildFile (path);
             file.getParentDirectory().createDirectory();
             file.replaceWithData (state.getData(), state.getSize());
         }
@@ -681,7 +695,7 @@ void App::stepClosing()
 
     if (closing->save && ! session->save())
     {
-        say (Result::fail (L"couldn't write session.json \x00b7 your changes are kept in " + session->workFolder().getFullPathName()));
+        say (Result::fail (L"couldn't write " + session->file().getFileName() + L" \x00b7 your changes are kept in " + session->workFolder().getFullPathName()));
         closing->save = false;
         session->saveWork();
     }
@@ -710,6 +724,7 @@ void App::stepClosing()
         b->start();
         backgroundBounces.push_back (std::move (b));
         backgroundBounceNames.push_back (session->name());
+        backgroundBounceSessions.push_back (session->location());
     }
 
     closing.reset();
@@ -828,6 +843,7 @@ int App::run()
         safety::doing ("bounces, agents, imports, the phone, the library");
         pollBounce();
         pollBackgroundBounces();
+        pollCopySession();
         pollAgents(); // before pollImport: an agent's import finishes inside its guard
 
         // The machine's load, for the stats panel: once a second is plenty.
@@ -1019,13 +1035,18 @@ void App::proceedToSession()
     // templates for a new session.
     recent = loadRecentSessions();
 
-    // Sessions sitting in the launch folder count too, even if never opened from this machine.
+    // Sessions sitting in the launch folder count too, even if never opened from this machine:
+    // every session file in each folder (save as puts several in one), and zips of sessions.
     for (const auto& dir : newSessionParent.findChildFiles (juce::File::findDirectories, false))
-        if (Session::existsIn (dir) && std::find (recent.begin(), recent.end(), dir) == recent.end())
-            recent.push_back (dir);
+        for (const auto& where : Session::allIn (dir))
+            if (std::find (recent.begin(), recent.end(), where) == recent.end())
+                recent.push_back (where);
 
-    std::stable_sort (recent.begin(), recent.end(), [] (const auto& a, const auto& b)
-                      { return a.getChildFile ("session.json").getLastModificationTime() > b.getChildFile ("session.json").getLastModificationTime(); });
+    for (const auto& zip : newSessionParent.findChildFiles (juce::File::findFiles, false, "*.zip"))
+        if (isSessionZip (zip))
+            recent.push_back (zip);
+
+    std::stable_sort (recent.begin(), recent.end(), [] (const auto& a, const auto& b) { return Session::savedAt (a) > Session::savedAt (b); });
 
     if (recent.size() > 12)
         recent.resize (12);
@@ -1043,6 +1064,9 @@ void App::proceedToSession()
 
     if (std::exchange (openHubFirst, false)) // taw hub
         openHubPage();
+
+    if (const auto zip = std::exchange (zipToOpen, juce::File()); zip != juce::File()) // taw x.zip
+        say (openSessionZip (zip));
 }
 
 int App::defaultTemplateRow() const
@@ -1066,6 +1090,25 @@ juce::String App::datedName (const juce::String& name)
 Result App::createSession (const Template& t)
 {
     const auto folderFor = [this] (const juce::String& name) { return newSessionParent.getChildFile (juce::File::createLegalFileName (name.trim())); };
+
+    // A path typed or pasted for the name: a session's zip, or a session (its folder or file), opens.
+    if (const auto typed = newSessionName.trim().unquoted(); juce::File::isAbsolutePath (typed))
+    {
+        const juce::File f (typed);
+
+        if (f.hasFileExtension ("zip") && f.existsAsFile())
+        {
+            newSessionName.clear();
+            return openSessionZip (f);
+        }
+
+        if (Session::existsIn (f))
+        {
+            newSessionName.clear();
+            startOpening (Session::locate (f));
+            return Result::good();
+        }
+    }
 
     if (newSessionName.trim().isEmpty())
         newSessionName = dateSessionNames ? juce::String ("session") : "session-" + juce::Time::getCurrentTime().formatted ("%Y%m%d-%H%M");
@@ -1106,22 +1149,22 @@ Result App::createSession (const Template& t)
 void App::attachSession (std::unique_ptr<Session> s)
 {
     session = std::move (s);
-    credits.watch (session->tree(), session->folder(), session->undo()); // before we listen: marking what's old isn't a change
+    credits.watch (session->tree(), session->ownFolder(), session->undo()); // before we listen: marking what's old isn't a change
     session->tree().addListener (this);
     session->applyPluginChange = [this] (const PluginChange& c, bool forward) { applyPluginChange (c, forward); };
 
     // A background copy isn't open as far as the user, the crash report or the hub know.
     if (! background)
     {
-        rememberSession (session->folder());
-        safety::markRunning (session->folder());
+        rememberSession (session->location());
+        safety::markRunning (session->location());
 #if TAW_HUB
-        hub::setClientName (session->name(), session->folder().getFullPathName()); // who this taw is to the hub
+        hub::setClientName (session->name(), session->location().getFullPathName()); // who this taw is to the hub
 #endif
 
         // An agent asked for a new tempo while it was closed: the box asks now.
         for (auto it = pendingTempo.begin(); it != pendingTempo.end(); ++it)
-            if (it->folder == session->folder())
+            if (it->folder == session->location())
             {
                 if (! juce::approximatelyEqual (it->ask.to, session->bpm())) // not there already
                     tempoAsk = it->ask;
@@ -1739,7 +1782,7 @@ void App::writeTakeJournal()
     if (session == nullptr)
         return;
 
-    const auto journal = session->folder().getChildFile ("recording.json");
+    const auto journal = session->ownFolder().getChildFile ("recording.json"); // its own: two session files can record at once
 
     if (live.empty())
     {
@@ -1767,7 +1810,7 @@ void App::writeTakeJournal()
 
 void App::recoverTakes()
 {
-    const auto journal = session->folder().getChildFile ("recording.json");
+    const auto journal = session->ownFolder().getChildFile ("recording.json"); // its own: two session files can record at once
 
     if (! journal.existsAsFile())
         return;
@@ -1951,6 +1994,7 @@ void App::pumpBackgroundWork()
     pollImport();
     pollPhone();
     pollIndexing();
+    pollCopySession();
 
     if (treeDirty && session != nullptr)
     {
@@ -1958,6 +2002,9 @@ void App::pumpBackgroundWork()
         rebuildGraph();
         persist();
     }
+
+    if (copyJob != nullptr && ! copyJob->isDone())
+        juce::Thread::sleep (5); // headless: let the copy get on
 }
 
 Result App::addMarker (juce::int64 position, const juce::String& name)
@@ -2982,6 +3029,25 @@ void App::finishDrop()
 
     const auto clean = cleanPaste (text);
 
+    // On the session screen: a session's zip (or a session) dropped opens.
+    if (mode == Mode::TemplatePicker && session == nullptr && ! screenCommandOpen && opening == nullptr)
+        if (const auto paths = splitPaths (clean); paths.size() == 1 && juce::File::isAbsolutePath (paths[0].unquoted()))
+        {
+            const juce::File f (paths[0].unquoted());
+
+            if (f.hasFileExtension ("zip") && f.existsAsFile())
+            {
+                say (openSessionZip (f));
+                return;
+            }
+
+            if (Session::existsIn (f))
+            {
+                startOpening (Session::locate (f));
+                return;
+            }
+        }
+
     if (mode == Mode::Main && session != nullptr && ! typingALine())
     {
         const auto paths = splitPaths (clean);
@@ -3118,7 +3184,7 @@ void App::pollBounce()
         }
 
         if (session != nullptr)
-            rememberBounce (lastBounce, session->name(), session->folder());
+            rememberBounce (lastBounce, session->name(), session->location());
 
         if (interactive && session != nullptr && (bool) session->tree()[ids::bounceReveal])
             lastBounce.revealToUser();
@@ -3385,7 +3451,7 @@ Result App::switchVideo (juce::File to, bool automatic)
     if (automatic)
         beginEdit ("video follow"); // typed, it's the command line's own step
 
-    const auto path = to.isAChildOf (session->folder()) ? to.getRelativePathFrom (session->folder()) : to.getFullPathName();
+    const auto path = to.isAChildOf (session->folder()) ? to.getRelativePathFrom (session->folder()).replaceCharacter (juce::File::getSeparatorChar(), '/') : to.getFullPathName();
     session->tree().setProperty (ids::videoFile, path, um());
     videoFailed.clear();
     videoWatch.path = to.getFullPathName();
@@ -3624,7 +3690,7 @@ Result App::videoCommand (const juce::StringArray& args, const juce::String& res
         return Result::fail (error);
 
     const auto& info = probe.info();
-    const auto path = file.isAChildOf (session->folder()) ? file.getRelativePathFrom (session->folder()) : file.getFullPathName();
+    const auto path = file.isAChildOf (session->folder()) ? file.getRelativePathFrom (session->folder()).replaceCharacter (juce::File::getSeparatorChar(), '/') : file.getFullPathName();
     s.setProperty (ids::videoFile, path, um());
     s.setProperty (ids::videoStart, (juce::int64) 0, um());
     s.setProperty (ids::videoShown, true, nullptr);
@@ -4356,7 +4422,7 @@ Result App::creditsCommand (bool reveal)
         return Result::fail ("no session");
 
     credits.flush (Credits::human());
-    const auto file = session->folder().getChildFile ("credits.txt");
+    const auto file = session->ownFolder().getChildFile ("credits.txt");
 
     if (! file.replaceWithText (Credits::report (session->tree(), session->name())))
         return Result::fail ("couldn't write " + file.getFullPathName());
@@ -5755,11 +5821,17 @@ void App::startOpening (const juce::File& dir)
     juce::String error;
     stopBounce(); // the session screen's player
 
+    if (dir.hasFileExtension ("zip")) // a session's zip in the list: unpacked, then opened
+    {
+        say (openSessionZip (dir));
+        return;
+    }
+
     // An agent is mid-call in it (an import): opened as soon as that's in (pollBackgroundSessions).
     if (backgroundBusy (dir))
     {
         openWhenHandedOver = dir;
-        say (Result::good (L"finishing an agent's edit to " + dir.getFileName() + L", then opening it\x2026"));
+        say (Result::good (L"finishing an agent's edit to " + Session::nameOf (dir) + L", then opening it\x2026"));
         return;
     }
 
@@ -5810,7 +5882,7 @@ void App::stepOpening()
     opening.reset();
     proceedToSession();
     say (Result::good ("opened " + session->name()
-                       + (pluginQueue.empty() ? L" \x00b7 " + session->folder().getFullPathName()
+                       + (pluginQueue.empty() ? L" \x00b7 " + session->location().getFullPathName()
                                               : L" \x00b7 loading " + juce::String ((int) pluginQueue.size()) + L" plugins (their tracks are silent until they're in)")));
 }
 

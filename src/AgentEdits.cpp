@@ -1292,6 +1292,7 @@ struct AgentTools
 
         o->setProperty ("name", session().name());
         o->setProperty ("folder", session().folder().getFullPathName());
+        o->setProperty ("file", session().file().getFullPathName()); // several session files can share a folder (save as)
         o->setProperty ("bpm", tidy (session().bpm()));
         o->setProperty ("time_signature", juce::Array<juce::var> { (int) s[ids::timeSigNum], (int) s[ids::timeSigDen] });
         o->setProperty ("sample_rate", session().sampleRate());
@@ -1701,7 +1702,7 @@ struct AgentTools
         if (live != nullptr)
         {
             for (const auto& p : live->pendingTempo)
-                if (p.folder == session().folder())
+                if (p.folder == session().location())
                     return object ({ { "status", "waiting for the user to open the session" }, { "agent", p.ask.agent }, { "from", p.ask.from }, { "to", p.ask.to } });
 
             return {};
@@ -1756,7 +1757,7 @@ struct AgentTools
         // tempo box comes up when the user opens it (App::attachSession).
         if (live != nullptr)
         {
-            const auto folder = session().folder();
+            const auto folder = session().location();
             auto& pending = live->pendingTempo;
             pending.erase (std::remove_if (pending.begin(), pending.end(), [&] (const auto& p) { return p.folder == folder; }), pending.end());
             pending.push_back ({ folder, App::TempoAsk { call.agent, now, bpm } });
@@ -1832,31 +1833,46 @@ struct AgentTools
     {
         auto all = loadRecentSessions();
 
+        // Every session file in each folder: save as puts several in one.
         for (const auto& parent : { app.sessionsFolder, app.newSessionParent,
                                     app.session != nullptr ? app.session->folder().getParentDirectory() : juce::File() })
             if (parent != juce::File() && parent.isDirectory())
                 for (const auto& dir : parent.findChildFiles (juce::File::findDirectories, false))
-                    if (Session::existsIn (dir) && std::find (all.begin(), all.end(), dir) == all.end())
-                        all.push_back (dir);
+                    for (const auto& where : Session::allIn (dir))
+                        if (std::find (all.begin(), all.end(), where) == all.end())
+                            all.push_back (where);
 
-        std::stable_sort (all.begin(), all.end(), [] (const auto& a, const auto& b)
-                          { return a.getChildFile ("session.json").getLastModificationTime() > b.getChildFile ("session.json").getLastModificationTime(); });
+        // The open session's folder's others, wherever it is.
+        if (app.session != nullptr)
+            for (const auto& where : Session::allIn (app.session->folder()))
+                if (std::find (all.begin(), all.end(), where) == all.end())
+                    all.push_back (where);
+
+        std::stable_sort (all.begin(), all.end(), [] (const auto& a, const auto& b) { return Session::savedAt (a) > Session::savedAt (b); });
         return all;
+    }
+
+    // A session by its name (Song, or Song 2 for a session file save as made in Song's folder),
+    // "Song/Song 2", or its folder or file.
+    static bool namedAs (const juce::File& where, const juce::String& what)
+    {
+        return Session::nameOf (where).equalsIgnoreCase (what)
+               || (Session::isNamedFile (where) && (where.getParentDirectory().getFileName() + "/" + Session::nameOf (where)).equalsIgnoreCase (what.replaceCharacter ('\\', '/')));
     }
 
     juce::File findSession (const juce::String& what) const
     {
         if (juce::File::isAbsolutePath (what) && Session::existsIn (juce::File (what)))
-            return juce::File (what);
+            return Session::locate (juce::File (what));
 
         const auto all = knownSessions();
 
         for (const auto& dir : all)
-            if (dir.getFileName().equalsIgnoreCase (what))
+            if (namedAs (dir, what))
                 return dir;
 
         for (const auto& dir : all) // the newest whose name has it
-            if (dir.getFileName().containsIgnoreCase (what))
+            if (Session::nameOf (dir).containsIgnoreCase (what))
                 return dir;
 
         return {};
@@ -1878,13 +1894,17 @@ struct AgentTools
     Answer listSessions() const
     {
         juce::Array<juce::var> sessions, templates;
-        const auto open = app.session != nullptr ? app.session->folder() : juce::File();
+        const auto open = app.session != nullptr ? app.session->location() : juce::File();
 
+        // folder: where its audio is (several session files can share one); file: the session
+        // file; session: what to pass as session or to open_session.
         for (const auto& dir : knownSessions())
-            sessions.add (object ({ { "name", dir.getFileName() }, { "folder", dir.getFullPathName() },
-                                    { "saved", dir.getChildFile ("session.json").getLastModificationTime().toISO8601 (true) },
+            sessions.add (object ({ { "name", Session::nameOf (dir) }, { "folder", Session::folderOf (dir).getFullPathName() },
+                                    { "file", Session::fileOf (dir).getFullPathName() },
+                                    { "session", dir.getFullPathName() },
+                                    { "saved", Session::savedAt (dir).toISO8601 (true) },
                                     { "open", dir == open },
-                                    { "unsaved_changes", dir.getChildFile ("unsaved").isDirectory() } }));
+                                    { "unsaved_changes", Session::ownFolderOf (dir).getChildFile ("unsaved").isDirectory() } }));
 
         for (const auto& t : this->templates())
             templates.add (t.name);
@@ -1896,7 +1916,7 @@ struct AgentTools
         o->setProperty ("templates", templates);
         o->setProperty ("session_request", sessionRequest());
         const auto n = sessions.size();
-        return Answer::good (juce::String (n) + (n == 1 ? " session" : " sessions") + (open != juce::File() ? ", " + open.getFileName() + " open" : juce::String (", none open")),
+        return Answer::good (juce::String (n) + (n == 1 ? " session" : " sessions") + (open != juce::File() ? ", " + Session::nameOf (open) + " open" : juce::String (", none open")),
                              juce::var (o));
     }
 
@@ -1908,26 +1928,26 @@ struct AgentTools
             return Answer::fail ("invalid", create ? "name the session" : "which session? its folder or name (list_sessions)");
 
         if (app.sessionAsk.has_value())
-            return Answer::fail ("needs-user", "taw is asking the user about " + app.sessionAsk->agent + L"'s switch to " + app.sessionAsk->folder.getFileName()
+            return Answer::fail ("needs-user", "taw is asking the user about " + app.sessionAsk->agent + L"'s switch to " + Session::nameOf (app.sessionAsk->folder)
                                                    + L" \x00b7 call again in a moment");
 
         // A call again after the user answered.
         const auto& last = app.sessionOutcome;
-        const auto openFolder = app.session != nullptr ? app.session->folder() : juce::File();
+        const auto openFolder = app.session != nullptr ? app.session->location() : juce::File();
 
         if (last.has_value() && last->agent == call.agent && last->asked == asked && last->create == create
             && juce::Time::getMillisecondCounterHiRes() - last->when < 120000.0)
         {
             if (! last->applied)
-                return Answer::fail ("declined", "the user said no to opening " + last->folder.getFileName() + ": ask them in the chat before trying again");
+                return Answer::fail ("declined", "the user said no to opening " + Session::nameOf (last->folder) + ": ask them in the chat before trying again");
 
             const auto data = object ({ { "session", last->folder.getFullPathName() } });
 
             if (app.opening != nullptr || app.closing != nullptr)
-                return Answer::good ("opening " + last->folder.getFileName() + L" (the user said yes) \x00b7 edits work once it's in", data);
+                return Answer::good ("opening " + Session::nameOf (last->folder) + L" (the user said yes) \x00b7 edits work once it's in", data);
 
             if (openFolder == last->folder)
-                return Answer::good (last->folder.getFileName() + " is open", data);
+                return Answer::good (Session::nameOf (last->folder) + " is open", data);
         }
 
         if (app.engine.isRolling() || app.recording)
@@ -1966,7 +1986,7 @@ struct AgentTools
                 return Answer::fail ("invalid", "no session called " + asked.quoted() + " (list_sessions lists them)");
 
             if (ask.folder == openFolder)
-                return Answer::good (ask.folder.getFileName() + " is already open", object ({ { "session", ask.folder.getFullPathName() } }));
+                return Answer::good (Session::nameOf (ask.folder) + " is already open", object ({ { "session", ask.folder.getFullPathName() } }));
         }
 
         const bool now = app.session == nullptr;
@@ -1975,12 +1995,12 @@ struct AgentTools
             return Answer::fail ("failed", r.message);
 
         if (now)
-            return Answer::good ((create ? "made " : "opening ") + ask.folder.getFileName() + (create ? ", opening it" : "")
+            return Answer::good ((create ? "made " : "opening ") + Session::nameOf (ask.folder) + (create ? ", opening it" : "")
                                      + L" \x00b7 edits work once it's in (busy until then)",
                                  object ({ { "session", ask.folder.getFullPathName() } }));
 
-        return Answer::fail ("needs-user", "taw is asking the user whether to " + juce::String (create ? "make and open " : "switch to ") + ask.folder.getFileName()
-                                               + " (" + openFolder.getFileName() + L" is open) \x00b7 call again with the same "
+        return Answer::fail ("needs-user", "taw is asking the user whether to " + juce::String (create ? "make and open " : "switch to ") + Session::nameOf (ask.folder)
+                                               + " (" + Session::nameOf (openFolder) + L" is open) \x00b7 call again with the same "
                                                + (create ? "name" : "session") + " in a moment to see what they chose");
     }
 
@@ -2182,7 +2202,7 @@ void App::answerSessionAsk (juce::juce_wchar choice)
     if (choice == 0 || session == nullptr)
     {
         say (Result::good ("staying in " + (session != nullptr ? session->name() : juce::String ("taw")) + " (" + ask.agent + " wanted "
-                           + ask.folder.getFileName() + ")"));
+                           + Session::nameOf (ask.folder) + ")"));
         return;
     }
 
@@ -2195,13 +2215,13 @@ void App::answerSessionAsk (juce::juce_wchar choice)
     if (ask.create)
         if (auto r = makeSessionFolder (ask); ! r.ok)
         {
-            say (Result::fail ("couldn't make " + ask.folder.getFileName() + ": " + r.message));
+            say (Result::fail ("couldn't make " + Session::nameOf (ask.folder) + ": " + r.message));
             return;
         }
 
     sessionOutcome->applied = true;
     openAfterClose = ask.folder;
-    openAfterCloseNote = ask.agent + (ask.create ? ": made " : ": opening ") + ask.folder.getFileName();
+    openAfterCloseNote = ask.agent + (ask.create ? ": made " : ": opening ") + Session::nameOf (ask.folder);
 
     if (! hasUnsavedChanges())
         startClosing (false, false);
@@ -2299,7 +2319,7 @@ agents::Answer App::agentCall (const agents::Call& call)
 
     // The open session, by its name or folder: as without the argument.
     if (session != nullptr
-        && (asked.equalsIgnoreCase (session->folder().getFileName()) || (juce::File::isAbsolutePath (asked) && juce::File (asked) == session->folder())))
+        && (AgentTools::namedAs (session->location(), asked) || (juce::File::isAbsolutePath (asked) && Session::locate (juce::File (asked)) == session->location())))
         return here.run();
 
     // Exactly that one: a part of a name could pick the wrong session to change.
@@ -2307,10 +2327,10 @@ agents::Answer App::agentCall (const agents::Call& call)
     const auto known = here.knownSessions();
 
     if (juce::File::isAbsolutePath (asked))
-        folder = Session::existsIn (juce::File (asked)) ? juce::File (asked) : juce::File();
+        folder = Session::existsIn (juce::File (asked)) ? Session::locate (juce::File (asked)) : juce::File();
     else
         for (const auto& dir : known)
-            if (dir.getFileName().equalsIgnoreCase (asked))
+            if (AgentTools::namedAs (dir, asked))
             {
                 folder = dir;
                 break;
@@ -2321,18 +2341,18 @@ agents::Answer App::agentCall (const agents::Call& call)
         juce::StringArray like;
 
         for (const auto& dir : known)
-            if (dir.getFileName().containsIgnoreCase (asked) && like.size() < 5)
-                like.add (dir.getFileName().quoted());
+            if (Session::nameOf (dir).containsIgnoreCase (asked) && like.size() < 5)
+                like.add (Session::nameOf (dir).quoted());
 
         return agents::Answer::fail ("invalid", "no session called " + asked.quoted()
                                                     + (like.isEmpty() ? juce::String (" (list_sessions lists them)") : " (its exact name or folder: " + like.joinIntoString (", ") + "?)"));
     }
 
-    if (session != nullptr && folder == session->folder())
+    if (session != nullptr && folder == session->location())
         return here.run();
 
     if (folder == openWhenHandedOver)
-        return agents::Answer::fail ("busy", L"the user is opening " + folder.getFileName() + L" \x00b7 call again in a moment (it'll be the open session)");
+        return agents::Answer::fail ("busy", L"the user is opening " + Session::nameOf (folder) + L" \x00b7 call again in a moment (it'll be the open session)");
 
     juce::String error;
     auto* copy = backgroundFor (folder, error);
@@ -2388,7 +2408,7 @@ App* App::backgroundFor (const juce::File& folder, juce::String& error)
     const auto now = juce::Time::getMillisecondCounterHiRes();
 
     for (auto& b : backgroundSessions)
-        if (b.app->session != nullptr && b.app->session->folder() == folder)
+        if (b.app->session != nullptr && b.app->session->location() == folder)
         {
             b.lastUsed = now;
             return b.app.get();
@@ -2426,7 +2446,7 @@ App* App::backgroundFor (const juce::File& folder, juce::String& error)
     BackgroundSession b { std::move (copy), now, {} };
 
     // Agents that edited it before (a copy let go since): still theirs.
-    if (const auto before = juce::JSON::parse (folder.getChildFile ("unsaved").getChildFile ("agent-edits.json"))["agents"]; before.isArray())
+    if (const auto before = juce::JSON::parse (Session::ownFolderOf (folder).getChildFile ("unsaved").getChildFile ("agent-edits.json"))["agents"]; before.isArray())
         for (const auto& a : *before.getArray())
             b.agents.addIfNotAlreadyThere (a.toString());
 
@@ -2437,7 +2457,7 @@ App* App::backgroundFor (const juce::File& folder, juce::String& error)
 bool App::backgroundBusy (const juce::File& folder) const
 {
     for (const auto& b : backgroundSessions)
-        if (b.app->session != nullptr && b.app->session->folder() == folder)
+        if (b.app->session != nullptr && b.app->session->location() == folder)
             return b.app->agentWaiting.has_value() || b.app->import != nullptr;
 
     return false;
@@ -2514,7 +2534,7 @@ std::unique_ptr<Session> App::giveUpSession()
 std::unique_ptr<Session> App::loadSession (const juce::File& dir, juce::String& error)
 {
     for (auto it = backgroundSessions.begin(); it != backgroundSessions.end(); ++it)
-        if (it->app->session != nullptr && it->app->session->folder() == dir)
+        if (it->app->session != nullptr && it->app->session->location() == dir)
         {
             const auto agents = it->agents;
             auto s = it->app->giveUpSession();
@@ -2602,7 +2622,7 @@ void App::pollAgents()
 
     agentRolling = rolling;
 
-    agentServer->setSession (session != nullptr ? session->folder() : juce::File(), session != nullptr ? session->name() : juce::String());
+    agentServer->setSession (session != nullptr ? session->location() : juce::File(), session != nullptr ? session->name() : juce::String());
 
     if (session == nullptr)
     {

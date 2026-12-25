@@ -1,0 +1,291 @@
+{
+  "openpresets": "0.1",
+  "plugin": {
+    "name": "taw Limiter",
+    "vendor": "taw",
+    "version": "1.0.0",
+    "ids": {
+      "vst3": "ABCDEF019182FAEB5461776154774C69"
+    }
+  },
+  "presets": [
+    {
+      "id": "transparent-master",
+      "name": "Transparent Master",
+      "author": "taw",
+      "category": "Mastering",
+      "description": "Adds 2 dB and catches only the highest peaks, with a 5 ms lookahead and a slow 250 ms release, so the level recovers gradually. Ceiling -1 dB true peak. Suits a finished mix that needs little limiting.",
+      "tags": [
+        "mix-bus",
+        "transparent",
+        "slow-release",
+        "true-peak"
+      ],
+      "source": "audio",
+      "reviewed": false,
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Mastering/Transparent Master.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Mastering",
+            "Transparent Master"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "streaming-1-dbtp",
+      "name": "Streaming -1 dBTP",
+      "author": "taw",
+      "category": "Mastering",
+      "description": "Adds 4 dB into a ceiling of -1 dB true peak, a limit many streaming services ask for, with a medium 120 ms release. The loudness that results depends on the mix.",
+      "tags": [
+        "mix-bus",
+        "clean",
+        "medium-release",
+        "true-peak"
+      ],
+      "source": "audio",
+      "reviewed": false,
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Mastering/Streaming -1 dBTP.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Mastering",
+            "Streaming -1 dBTP"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "loud-master",
+      "name": "Loud Master",
+      "author": "taw",
+      "category": "Mastering",
+      "description": "Adds 9 dB into a ceiling of -0.5 dB true peak with a fast 40 ms release, which raises quiet detail and flattens transients. Dense and forward; suits material that can lose some punch.",
+      "tags": [
+        "mix-bus",
+        "dense",
+        "loud",
+        "fast-release",
+        "true-peak"
+      ],
+      "source": "audio",
+      "reviewed": false,
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Mastering/Loud Master.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Mastering",
+            "Loud Master"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "drum-bus",
+      "name": "Drum Bus",
+      "author": "taw",
+      "category": "Tracks and Buses",
+      "description": "Adds 6 dB and trims hits to -3 dB with a 1 ms lookahead and a 60 ms release, bringing up the room and decay between hits. Channels are partly linked, so a hit on one side moves the other less.",
+      "tags": [
+        "drums",
+        "punchy",
+        "fast-release",
+        "low-latency"
+      ],
+      "source": "audio",
+      "reviewed": false,
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Tracks and Buses/Drum Bus.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Tracks and Buses",
+            "Drum Bus"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "vocal-peaks",
+      "name": "Vocal Peaks",
+      "author": "taw",
+      "category": "Tracks and Buses",
+      "description": "No added gain; peaks above -9 dB are held there and the gain recovers over about 80 ms. Evens out loud syllables on a vocal recorded with peaks around -6 dB.",
+      "tags": [
+        "vocal",
+        "peak-control",
+        "clean"
+      ],
+      "source": "patch",
+      "reviewed": false,
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Tracks and Buses/Vocal Peaks.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Tracks and Buses",
+            "Vocal Peaks"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "steady-bass",
+      "name": "Steady Bass",
+      "author": "taw",
+      "category": "Tracks and Buses",
+      "description": "Adds 3 dB and holds peaks at -8 dB with the longest lookahead and a 400 ms release, slow enough not to follow single cycles of low notes. Keeps a bass line at an even level with little distortion.",
+      "tags": [
+        "bass",
+        "even",
+        "slow-release",
+        "clean"
+      ],
+      "source": "audio",
+      "reviewed": false,
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Tracks and Buses/Steady Bass.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Tracks and Buses",
+            "Steady Bass"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "peak-safety",
+      "name": "Peak Safety",
+      "author": "taw",
+      "category": "Protection",
+      "description": "No added gain, and a ceiling of -0.3 dB true peak with a 10 ms lookahead. Leaves the sound unchanged unless something would go over, for the end of a mix bus.",
+      "tags": [
+        "mix-bus",
+        "protection",
+        "transparent",
+        "true-peak"
+      ],
+      "source": "audio",
+      "reviewed": false,
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Protection/Peak Safety.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Protection",
+            "Peak Safety"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "short-delay",
+      "name": "Short Delay",
+      "author": "taw",
+      "category": "Protection",
+      "description": "The shortest delay the limiter has: 1 ms lookahead and true peak off. No added gain; stops samples going over -1 dB while recording or playing live.",
+      "tags": [
+        "live",
+        "protection",
+        "low-latency"
+      ],
+      "source": "audio",
+      "reviewed": false,
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Protection/Short Delay.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Protection",
+            "Short Delay"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "flattened",
+      "name": "Flattened",
+      "author": "taw",
+      "category": "Effects",
+      "description": "Adds 20 dB into a -8 dB ceiling with a 5 ms release and separate channels, so nearly everything is limited. Transients disappear, tails come up and low notes distort; for parallel layers and effects.",
+      "tags": [
+        "fx",
+        "crushed",
+        "distorted",
+        "fast-release"
+      ],
+      "source": "audio",
+      "reviewed": false,
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Effects/Flattened.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Effects",
+            "Flattened"
+          ]
+        }
+      ]
+    }
+  ]
+}

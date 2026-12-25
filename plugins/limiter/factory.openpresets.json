@@ -4,6 +4,7 @@
     "name": "taw Limiter",
     "vendor": "taw",
     "version": "1.0.0",
+    "kind": "audio-effect",
     "ids": {
       "vst3": "ABCDEF019182FAEB5461776154774C69"
     }
@@ -17,12 +18,12 @@
       "description": "Adds 2 dB and catches only the highest peaks, with a 5 ms lookahead and a slow 250 ms release, so the level recovers gradually. Ceiling -1 dB true peak. Suits a finished mix that needs little limiting.",
       "tags": [
         "mix-bus",
+        "limiting",
         "transparent",
         "slow-release",
         "true-peak"
       ],
       "source": "audio",
-      "reviewed": false,
       "load": [
         {
           "type": "file",
@@ -48,12 +49,12 @@
       "description": "Adds 4 dB into a ceiling of -1 dB true peak, a limit many streaming services ask for, with a medium 120 ms release. The loudness that results depends on the mix.",
       "tags": [
         "mix-bus",
+        "limiting",
         "clean",
         "medium-release",
         "true-peak"
       ],
       "source": "audio",
-      "reviewed": false,
       "load": [
         {
           "type": "file",
@@ -79,13 +80,13 @@
       "description": "Adds 9 dB into a ceiling of -0.5 dB true peak with a fast 40 ms release, which raises quiet detail and flattens transients. Dense and forward; suits material that can lose some punch.",
       "tags": [
         "mix-bus",
+        "limiting",
         "dense",
         "loud",
         "fast-release",
         "true-peak"
       ],
       "source": "audio",
-      "reviewed": false,
       "load": [
         {
           "type": "file",
@@ -110,13 +111,13 @@
       "category": "Tracks and Buses",
       "description": "Adds 6 dB and trims hits to -3 dB with a 1 ms lookahead and a 60 ms release, bringing up the room and decay between hits. Channels are partly linked, so a hit on one side moves the other less.",
       "tags": [
-        "drums",
+        "drum-bus",
+        "limiting",
         "punchy",
         "fast-release",
         "low-latency"
       ],
       "source": "audio",
-      "reviewed": false,
       "load": [
         {
           "type": "file",
@@ -142,11 +143,11 @@
       "description": "No added gain; peaks above -9 dB are held there and the gain recovers over about 80 ms. Evens out loud syllables on a vocal recorded with peaks around -6 dB.",
       "tags": [
         "vocal",
+        "limiting",
         "peak-control",
         "clean"
       ],
       "source": "patch",
-      "reviewed": false,
       "load": [
         {
           "type": "file",
@@ -172,12 +173,12 @@
       "description": "Adds 3 dB and holds peaks at -8 dB with the longest lookahead and a 400 ms release, slow enough not to follow single cycles of low notes. Keeps a bass line at an even level with little distortion.",
       "tags": [
         "bass",
+        "limiting",
         "even",
         "slow-release",
         "clean"
       ],
       "source": "audio",
-      "reviewed": false,
       "load": [
         {
           "type": "file",
@@ -203,12 +204,12 @@
       "description": "No added gain, and a ceiling of -0.3 dB true peak with a 10 ms lookahead. Leaves the sound unchanged unless something would go over, for the end of a mix bus.",
       "tags": [
         "mix-bus",
+        "limiting",
         "protection",
         "transparent",
         "true-peak"
       ],
       "source": "audio",
-      "reviewed": false,
       "load": [
         {
           "type": "file",
@@ -234,11 +235,11 @@
       "description": "The shortest delay the limiter has: 1 ms lookahead and true peak off. No added gain; stops samples going over -1 dB while recording or playing live.",
       "tags": [
         "live",
+        "limiting",
         "protection",
         "low-latency"
       ],
       "source": "audio",
-      "reviewed": false,
       "load": [
         {
           "type": "file",
@@ -263,13 +264,12 @@
       "category": "Effects",
       "description": "Adds 20 dB into a -8 dB ceiling with a 5 ms release and separate channels, so nearly everything is limited. Transients disappear, tails come up and low notes distort; for parallel layers and effects.",
       "tags": [
-        "fx",
+        "limiting",
         "crushed",
         "distorted",
         "fast-release"
       ],
       "source": "audio",
-      "reviewed": false,
       "load": [
         {
           "type": "file",

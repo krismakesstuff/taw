@@ -91,7 +91,7 @@
     },
     "reverse-swarm": {
         "description": "Swarm of short grains at scattered pitches that rises in brightness over three seconds. Has no clear note; suits build-ups and transitions.",
-        "tags": ["fx", "riser", "atonal", "noisy", "wide"],
+        "tags": ["sound-effect", "riser", "atonal", "noisy", "wide"],
         "source": "audio",
         "reviewed": false
     }

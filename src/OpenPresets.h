@@ -28,9 +28,9 @@ struct Method
 struct Preset
 {
     juce::String id, name, description, source, author, category;
-    juce::String plugin, vendor;
+    juce::String plugin, vendor, kind; // kind: "instrument", "audio-effect" or "midi-effect"
     juce::String vst3; // the plugin's VST3 class ID, 32 hex digits, upper case ("" when it has none)
-    bool reviewed = false, bundled = false; // bundled: from the plugins that come with taw
+    bool bundled = false; // bundled: from the plugins that come with taw
     juce::StringArray tags, requires_;
     std::vector<std::pair<juce::String, juce::String>> macros; // name, effect
     std::vector<Method> load;
@@ -61,8 +61,8 @@ public:
 
     // The best matches for some words: the name, the tags, the category and the description.
     // plugin: part of its name, or its class ID. tags: it must have each. total: how many matched.
-    std::vector<const Preset*> search (const juce::String& words, const juce::String& plugin, const juce::StringArray& tags,
-                                       int limit, int& total) const;
+    std::vector<const Preset*> search (const juce::String& words, const juce::String& plugin, const juce::String& kind,
+                                       const juce::StringArray& tags, int limit, int& total) const;
     // The one a plugin (its name or class ID) and an id name; nullptr with why.
     const Preset* find (const juce::String& plugin, const juce::String& id, juce::String& why) const;
 
@@ -92,6 +92,8 @@ private:
     std::vector<Skipped> bad;
     double lastLook = -1.0e9;
 };
+
+juce::StringArray kinds(); // of plugin, as the files name them
 
 // One file's contents: its presets, or why it isn't valid.
 std::vector<Preset> parse (const juce::String& json, juce::String& why);

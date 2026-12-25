@@ -4,6 +4,7 @@
     "name": "taw Delay",
     "vendor": "taw",
     "version": "1.0.0",
+    "kind": "audio-effect",
     "ids": {
       "vst3": "ABCDEF019182FAEB5461776154774465"
     }
@@ -18,12 +19,12 @@
       "tags": [
         "vocal",
         "guitar",
+        "delay",
         "slapback",
         "short",
         "warm"
       ],
       "source": "audio",
-      "reviewed": false,
       "load": [
         {
           "type": "file",
@@ -50,12 +51,12 @@
       "tags": [
         "vocal",
         "guitar",
+        "delay",
         "doubler",
         "wide",
         "modulated"
       ],
       "source": "audio",
-      "reviewed": false,
       "load": [
         {
           "type": "file",
@@ -82,11 +83,11 @@
       "tags": [
         "guitar",
         "synth",
+        "delay",
         "rhythmic",
         "tempo-synced"
       ],
       "source": "audio",
-      "reviewed": false,
       "load": [
         {
           "type": "file",
@@ -112,12 +113,12 @@
       "description": "Quarter-note repeats, mixed low and fading in three or four, with the top rolled off so they stay behind the source. Suits lead vocals.",
       "tags": [
         "vocal",
+        "delay",
         "tempo-synced",
         "dark",
         "subtle"
       ],
       "source": "audio",
-      "reviewed": false,
       "load": [
         {
           "type": "file",
@@ -144,12 +145,12 @@
       "tags": [
         "synth",
         "guitar",
+        "delay",
         "rhythmic",
         "tempo-synced",
         "wide"
       ],
       "source": "audio",
-      "reviewed": false,
       "load": [
         {
           "type": "file",
@@ -176,12 +177,12 @@
       "tags": [
         "synth",
         "percussion",
+        "delay",
         "ping-pong",
         "tempo-synced",
         "wide"
       ],
       "source": "audio",
-      "reviewed": false,
       "load": [
         {
           "type": "file",
@@ -208,12 +209,12 @@
       "tags": [
         "drums",
         "synth",
+        "delay",
         "ping-pong",
         "triplet",
         "bright"
       ],
       "source": "audio",
-      "reviewed": false,
       "load": [
         {
           "type": "file",
@@ -240,13 +241,13 @@
       "tags": [
         "drums",
         "vocal",
+        "delay",
         "dub",
         "dark",
         "driven",
         "long"
       ],
       "source": "audio",
-      "reviewed": false,
       "load": [
         {
           "type": "file",
@@ -273,12 +274,12 @@
       "tags": [
         "guitar",
         "keys",
+        "delay",
         "tape",
         "warm",
         "modulated"
       ],
       "source": "audio",
-      "reviewed": false,
       "load": [
         {
           "type": "file",
@@ -303,15 +304,14 @@
       "category": "Character",
       "description": "Mono eighth-note repeats squeezed into a narrow band of mids, heavily driven, with a quick waver. Suits drum loops, vocal throws and transitions.",
       "tags": [
-        "fx",
         "drums",
         "vocal",
+        "delay",
         "lo-fi",
         "distorted",
         "mono"
       ],
       "source": "audio",
-      "reviewed": false,
       "load": [
         {
           "type": "file",
@@ -338,13 +338,13 @@
       "tags": [
         "pad",
         "guitar",
+        "delay",
         "ambient",
         "long",
         "wide",
         "modulated"
       ],
       "source": "audio",
-      "reviewed": false,
       "load": [
         {
           "type": "file",
@@ -371,11 +371,11 @@
       "tags": [
         "send",
         "vocal",
+        "delay",
         "tempo-synced",
         "wet-only"
       ],
       "source": "audio",
-      "reviewed": false,
       "load": [
         {
           "type": "file",
@@ -401,13 +401,13 @@
       "description": "Quarter-note repeats alternating left and right with no dry sound, filtered at both ends. For a delay bus fed by sends.",
       "tags": [
         "send",
+        "delay",
         "ping-pong",
         "tempo-synced",
         "wet-only",
         "wide"
       ],
       "source": "audio",
-      "reviewed": false,
       "load": [
         {
           "type": "file",

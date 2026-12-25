@@ -1019,6 +1019,7 @@ struct AgentTools
         const bool byParameter = std::any_of (p.load.begin(), p.load.end(), [] (const auto& m) { return m.type == Type::parameter; });
         o->setProperty ("plugin", p.plugin);
         o->setProperty ("vendor", p.vendor);
+        o->setProperty ("kind", p.kind);
         o->setProperty ("id", p.id);
         o->setProperty ("name", p.name);
         o->setProperty ("description", p.description);
@@ -1059,7 +1060,6 @@ struct AgentTools
         o->setProperty ("category", p.category);
         o->setProperty ("author", p.author);
         o->setProperty ("source", p.source);
-        o->setProperty ("reviewed", p.reviewed);
         o->setProperty ("macros", macros);
         o->setProperty ("requires", needs);
         o->setProperty ("load", load);
@@ -1078,12 +1078,16 @@ struct AgentTools
 
         tags.removeEmptyStrings();
         const auto limit = arg ("limit").isVoid() ? 10 : juce::jlimit (1, 25, (int) arg ("limit"));
-        const auto query = arg ("query").toString(), plugin = arg ("plugin").toString();
+        const auto query = arg ("query").toString(), plugin = arg ("plugin").toString(), kind = arg ("kind").toString().trim().toLowerCase();
+
+        if (kind.isNotEmpty() && ! openpresets::kinds().contains (kind))
+            return Answer::fail ("invalid", "kind is " + openpresets::kinds().joinIntoString (", ", 0, 2) + " or " + openpresets::kinds()[2]);
+
         const auto& files = params::library();
         int total = 0;
         juce::Array<juce::var> list;
 
-        for (const auto* p : files.search (query, plugin, tags, limit, total))
+        for (const auto* p : files.search (query, plugin, kind, tags, limit, total))
             list.add (presetEntry (*p, false));
 
         auto* o = new juce::DynamicObject();
@@ -1093,7 +1097,7 @@ struct AgentTools
             o->setProperty ("more", juce::String (total - list.size()) + " more match: narrow it with plugin, tags or other words");
 
         if (total == 0)
-            o->setProperty ("note", files.all().empty() ? "no OpenPresets files on this machine" : "nothing matches: try fewer or other words, or leave out plugin and tags");
+            o->setProperty ("note", files.all().empty() ? "no OpenPresets files on this machine" : "nothing matches: try fewer or other words, or leave out kind, plugin and tags");
 
         return Answer::good (juce::String (total) + (total == 1 ? " preset" : " presets") + " found, " + juce::String (list.size()) + " given", juce::var (o));
     }

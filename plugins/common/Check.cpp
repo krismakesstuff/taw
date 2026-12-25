@@ -547,7 +547,7 @@ static int writePresets (const juce::File& folder, const juce::File& json, const
 {
     Rig rig;
     juce::Array<juce::var> entries;
-    int problems = 0;
+    int problems = 0, unreviewed = 0;
 
     for (const auto& p : rig->presets())
     {
@@ -561,6 +561,7 @@ static int writePresets (const juce::File& folder, const juce::File& json, const
             continue;
         }
 
+        unreviewed += (bool) d["reviewed"] ? 0 : 1; // for us only: it isn't in the published file
         rig->loadPreset (p.id);
         juce::MemoryBlock state;
         rig->getStateInformation (state);
@@ -572,7 +573,7 @@ static int writePresets (const juce::File& folder, const juce::File& json, const
         }
 
         auto entry = object ({ { "id", p.id }, { "name", p.name }, { "author", "taw" }, { "category", p.category },
-                               { "description", d["description"] }, { "tags", d["tags"] }, { "source", d["source"] }, { "reviewed", d["reviewed"] } });
+                               { "description", d["description"] }, { "tags", d["tags"] }, { "source", d["source"] } });
 
         if (d["macros"].isArray())
             entry.getDynamicObject()->setProperty ("macros", d["macros"]);
@@ -593,6 +594,7 @@ static int writePresets (const juce::File& folder, const juce::File& json, const
 
     const auto text = juce::JSON::toString (object ({ { "openpresets", "0.1" },
                                                       { "plugin", object ({ { "name", rig->getName() }, { "vendor", JucePlugin_Manufacturer }, { "version", JucePlugin_VersionString },
+                                                                            { "kind", JucePlugin_IsSynth ? "instrument" : "audio-effect" },
                                                                             { "ids", object ({ { "vst3", classId() } }) } }) },
                                                       { "presets", entries } })).replace ("\r\n", "\n") + "\n";
 
@@ -608,7 +610,7 @@ static int writePresets (const juce::File& folder, const juce::File& json, const
     {
         json.getParentDirectory().createDirectory();
         json.replaceWithText (text, false, false, "\n");
-        std::printf ("%s: %d presets\n", rig->getName().toRawUTF8(), entries.size());
+        std::printf ("%s: %d presets, %d of their descriptions not reviewed yet\n", rig->getName().toRawUTF8(), entries.size(), unreviewed);
     }
 
     return problems;

@@ -4,6 +4,7 @@
     "name": "taw Grain",
     "vendor": "taw",
     "version": "1.0.0",
+    "kind": "instrument",
     "ids": {
       "vst3": "ABCDEF019182FAEB5461776154774772"
     }
@@ -23,7 +24,6 @@
         "evolving"
       ],
       "source": "audio",
-      "reviewed": false,
       "load": [
         {
           "type": "file",
@@ -54,7 +54,6 @@
         "slow-attack"
       ],
       "source": "audio",
-      "reviewed": false,
       "load": [
         {
           "type": "file",
@@ -86,7 +85,6 @@
         "wide"
       ],
       "source": "audio",
-      "reviewed": false,
       "load": [
         {
           "type": "file",
@@ -118,7 +116,6 @@
         "wide"
       ],
       "source": "audio",
-      "reviewed": false,
       "load": [
         {
           "type": "file",
@@ -150,7 +147,6 @@
         "wide"
       ],
       "source": "audio",
-      "reviewed": false,
       "load": [
         {
           "type": "file",
@@ -181,7 +177,6 @@
         "decaying"
       ],
       "source": "audio",
-      "reviewed": false,
       "load": [
         {
           "type": "file",
@@ -212,7 +207,6 @@
         "warm"
       ],
       "source": "audio",
-      "reviewed": false,
       "load": [
         {
           "type": "file",
@@ -243,7 +237,6 @@
         "sync"
       ],
       "source": "audio",
-      "reviewed": false,
       "load": [
         {
           "type": "file",
@@ -275,7 +268,6 @@
         "wide"
       ],
       "source": "audio",
-      "reviewed": false,
       "load": [
         {
           "type": "file",
@@ -306,7 +298,6 @@
         "sub"
       ],
       "source": "audio",
-      "reviewed": false,
       "load": [
         {
           "type": "file",
@@ -337,7 +328,6 @@
         "punchy"
       ],
       "source": "audio",
-      "reviewed": false,
       "load": [
         {
           "type": "file",
@@ -368,7 +358,6 @@
         "moving"
       ],
       "source": "audio",
-      "reviewed": false,
       "load": [
         {
           "type": "file",
@@ -399,7 +388,6 @@
         "rough"
       ],
       "source": "audio",
-      "reviewed": false,
       "load": [
         {
           "type": "file",
@@ -431,7 +419,6 @@
         "slow-attack"
       ],
       "source": "audio",
-      "reviewed": false,
       "load": [
         {
           "type": "file",
@@ -463,7 +450,6 @@
         "tense"
       ],
       "source": "audio",
-      "reviewed": false,
       "load": [
         {
           "type": "file",
@@ -488,14 +474,13 @@
       "category": "FX",
       "description": "Swarm of short grains at scattered pitches that rises in brightness over three seconds. Has no clear note; suits build-ups and transitions.",
       "tags": [
-        "fx",
+        "sound-effect",
         "riser",
         "atonal",
         "noisy",
         "wide"
       ],
       "source": "audio",
-      "reviewed": false,
       "load": [
         {
           "type": "file",

@@ -1,73 +1,73 @@
 {
   "vocal-clarity": {
     "description": "Cuts below 90 Hz, dips the low mids at 250 Hz and lifts 3.5 kHz and the top. For a lead vocal that sounds dull or boxy.",
-    "tags": ["vocal", "bright", "clear"],
+    "tags": ["vocal", "eq", "bright", "clear"],
     "source": "patch",
     "reviewed": false
   },
   "vocal-warm": {
     "description": "A gentle shelf up below 200 Hz, a dip at 3.2 kHz and slightly less top. For a thin or edgy voice.",
-    "tags": ["vocal", "warm", "smooth"],
+    "tags": ["vocal", "eq", "warm", "smooth"],
     "source": "patch",
     "reviewed": false
   },
   "kick-punch": {
     "description": "Raises the fundamental at 60 Hz and the beater click at 3.5 kHz, with a 6 dB scoop at 350 Hz. For a close-miked or sampled kick drum.",
-    "tags": ["drums", "kick", "punchy", "scooped"],
+    "tags": ["drums", "kick", "eq", "punchy", "scooped"],
     "source": "patch",
     "reviewed": false
   },
   "snare-snap": {
     "description": "Cuts kick bleed below 100 Hz, adds body at 200 Hz and attack around 5 kHz, and takes out ring near 550 Hz. For a snare or clap.",
-    "tags": ["drums", "snare", "bright", "punchy"],
+    "tags": ["drums", "snare", "eq", "bright", "punchy"],
     "source": "patch",
     "reviewed": false
   },
   "overhead-air": {
     "description": "Removes the drums' low end below 300 Hz, softens 3.5 kHz and lifts the top octave. For overheads, hats and cymbals over close mics.",
-    "tags": ["drums", "cymbals", "bright", "thin"],
+    "tags": ["drums", "cymbals", "eq", "bright", "thin"],
     "source": "patch",
     "reviewed": false
   },
   "bass-definition": {
     "description": "Fuller below 80 Hz, less at 250 Hz and more at 900 Hz, so the notes can be heard on small speakers. For electric or synth bass.",
-    "tags": ["bass", "defined", "full"],
+    "tags": ["bass", "eq", "defined", "full"],
     "source": "patch",
     "reviewed": false
   },
   "guitar-in-the-mix": {
     "description": "Keeps an electric guitar between 100 Hz and 9 kHz, thinned at 400 Hz and forward at 2.5 kHz. Leaves room for bass and cymbals.",
-    "tags": ["guitar", "electric", "mid-forward", "tight"],
+    "tags": ["guitar", "electric", "eq", "mid-forward", "tight"],
     "source": "patch",
     "reviewed": false
   },
   "mix-bus-polish": {
     "description": "Broad moves of 1.5 dB or less: a little more low end and top, a little less at 300 Hz. For a whole mix or a group.",
-    "tags": ["mix-bus", "subtle", "open"],
+    "tags": ["mix-bus", "eq", "subtle", "open"],
     "source": "patch",
     "reviewed": false
   },
   "rumble-cut": {
     "description": "A steep cut below 45 Hz and nothing else. Removes stage rumble, handling noise and other sub-bass from any track.",
-    "tags": ["corrective", "rumble", "clean", "transparent"],
+    "tags": ["eq", "corrective", "rumble", "clean", "transparent"],
     "source": "patch",
     "reviewed": false
   },
   "mud-cut": {
     "description": "One broad 5 dB dip at 280 Hz. For any track or group that clouds the low mids.",
-    "tags": ["corrective", "mud", "clear"],
+    "tags": ["eq", "corrective", "mud", "clear"],
     "source": "patch",
     "reviewed": false
   },
   "tame-harshness": {
     "description": "Dips at 3.2 and 7 kHz, leaving the rest alone. For harsh vocals, guitars or cymbals.",
-    "tags": ["corrective", "harshness", "smooth"],
+    "tags": ["eq", "corrective", "harshness", "smooth"],
     "source": "patch",
     "reviewed": false
   },
   "telephone": {
     "description": "Steep cuts at 400 Hz and 3.2 kHz with a bump at 1.5 kHz: a narrow, boxy voice as over a phone line. An effect for vocals or whole breaks.",
-    "tags": ["fx", "telephone", "narrow", "lo-fi"],
+    "tags": ["eq", "telephone", "narrow", "lo-fi"],
     "source": "patch",
     "reviewed": false
   }

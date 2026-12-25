@@ -128,12 +128,12 @@ struct Tests
 
     static juce::String manifest (const juce::String& id, const juce::String& presets, const juce::String& version = "0.1")
     {
-        return R"({"openpresets":")" + version + R"(","plugin":{"name":"Test Synth","vendor":"Acme","version":"1.0","ids":{"vst3":")" + id + R"("}},"presets":[)" + presets + "]}";
+        return R"({"openpresets":")" + version + R"(","plugin":{"name":"Test Synth","vendor":"Acme","version":"1.0","kind":"instrument","ids":{"vst3":")" + id + R"("}},"presets":[)" + presets + "]}";
     }
 
     static juce::String preset (const juce::String& id, const juce::String& load, const juce::String& name = "Warm Pad", const juce::String& tags = R"("pad","warm")")
     {
-        return R"({"id":")" + id + R"(","name":")" + name + R"(","description":"A slow, dark pad.","tags":[)" + tags + R"(],"source":"patch","reviewed":true,"load":[)" + load + "]}";
+        return R"({"id":")" + id + R"(","name":")" + name + R"(","description":"A slow, dark pad.","tags":[)" + tags + R"(],"source":"patch","load":[)" + load + "]}";
     }
 
     void files (const juce::File& scratch)
@@ -156,6 +156,7 @@ struct Tests
         check (why (manifest (id, preset ("a", R"({"type":"telepathy"},)" + manual))).isEmpty(), "a way to load it doesn't know is passed over");
         check (why (manifest (id, preset ("a", manual), "0.2")).contains ("0.2"), "another version: " + why (manifest (id, preset ("a", manual), "0.2")));
         check (why (manifest (id, preset ("a", manual) + "," + preset ("a", manual))).contains ("more than once"), "an id used twice");
+        check (why (manifest (id, preset ("a", manual)).replace ("\"instrument\"", "\"gadget\"")).contains ("kind"), "a kind of plugin there isn't");
         check (why (manifest ("ABC", preset ("a", manual))).contains ("32"), "a class ID that isn't one");
         check (why (manifest (id, preset ("a", manual, "Warm Pad", "\"Big Pad\""))).contains ("tag"), "a tag that isn't lowercase and hyphenated");
         check (why ("{\"a\":" + juce::String::repeatedString ("[", 100000)).contains ("deep"), "brackets without end");
@@ -212,10 +213,14 @@ struct Tests
         check (error || read ("link").contains ("outside"), error ? juce::String ("(links can't be made here: not tried)") : "a link out of its folder: " + read ("link"));
 
         int total = 0;
-        const auto hits = files.search ("a glass bell", {}, {}, 10, total);
+        const auto hits = files.search ("a glass bell", {}, {}, {}, 10, total);
         check (total == 1 && hits[0]->id == "wrong", "search by name");
-        check (files.search ("dark pad", {}, { "warm" }, 2, total).size() == 2 && total == 5, "search by description, with a tag, two of five given");
-        files.search ("dark", "other plugin", {}, 10, total);
+        check (files.search ("dark pad", {}, {}, { "warm" }, 2, total).size() == 2 && total == 5, "search by description, with a tag, two of five given");
+        files.search ("dark pad", {}, "audio-effect", {}, 10, total);
+        check (total == 0, "search among effects, when it's an instrument's");
+        files.search ("dark pad", {}, "instrument", {}, 10, total);
+        check (total == 6, "...and among instruments");
+        files.search ("dark", "other plugin", {}, {}, 10, total);
         check (total == 0, "search in a plugin that has none");
     }
 

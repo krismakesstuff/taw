@@ -42,7 +42,7 @@ They land in `taw_artefacts/<config>/plugins`. `-DTAW_ONLY_PLUGINS="eq;delay"` b
 | `CMakeLists.txt` | its name and four-character code (the VST3 class ID is made from it: never changed) |
 | `Plugin.cpp`, `Dsp.h` | a `StockPlugin` ([common/StockPlugin.h](common/StockPlugin.h)): its parameter list, DSP and display |
 | `presets.json` | the presets: `id` (never changed), name, category, and values by parameter id in real units or as typed |
-| `presets.descriptions.json` | what each sounds like, by `id`; `"reviewed": true` once a person has checked it |
+| `presets.descriptions.json` | what each sounds like, by `id`; `"reviewed": true` once a person has checked it (ours only: it isn't published) |
 | `factory.openpresets.json` | generated from those two (`taw_presets`), and committed |
 | `Tests.cpp` | its own tests, after the shared ones ([common/Check.cpp](common/Check.cpp)) |
 

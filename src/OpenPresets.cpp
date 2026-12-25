@@ -217,14 +217,9 @@ struct Reader
         if (! juce::StringArray { "author", "audio", "patch" }.contains (p.source))
             return fail (at, "source must be author, audio or patch");
 
-        if (! v["reviewed"].isBool())
-            return fail (at, "reviewed must be true or false");
-
         for (const auto& t : p.tags)
             if (! t.containsOnly ("abcdefghijklmnopqrstuvwxyz0123456789-") || t.startsWithChar ('-') || t.endsWithChar ('-') || t.contains ("--"))
                 return fail (at, "tag " + t.substring (0, 40).quoted() + " isn't lowercase and hyphenated");
-
-        p.reviewed = v["reviewed"];
 
         if (const auto& macros = v["macros"]; ! macros.isVoid())
         {
@@ -310,6 +305,8 @@ int juceId (const juce::String& vst3ClassId)
     return (int) value;
 }
 
+juce::StringArray kinds() { return { "instrument", "audio-effect", "midi-effect" }; }
+
 std::vector<Preset> parse (const juce::String& json, juce::String& why)
 {
     juce::var root;
@@ -337,7 +334,7 @@ std::vector<Preset> parse (const juce::String& json, juce::String& why)
     const auto& ids = plugin["ids"];
 
     if (! read.text (plugin, "name", "plugin", base.plugin) || ! read.text (plugin, "vendor", "plugin", base.vendor)
-        || ! read.text (plugin, "version", "plugin", pluginVersion))
+        || ! read.text (plugin, "version", "plugin", pluginVersion) || ! read.text (plugin, "kind", "plugin", base.kind))
     {
         why = read.why;
         return {};
@@ -345,7 +342,9 @@ std::vector<Preset> parse (const juce::String& json, juce::String& why)
 
     base.vst3 = ids["vst3"].toString().toUpperCase();
 
-    if (base.vst3.isNotEmpty() && (base.vst3.length() != 32 || ! base.vst3.containsOnly ("0123456789ABCDEF")))
+    if (! kinds().contains (base.kind))
+        why = "plugin: kind must be " + kinds().joinIntoString (", ", 0, 2) + " or " + kinds()[2];
+    else if (base.vst3.isNotEmpty() && (base.vst3.length() != 32 || ! base.vst3.containsOnly ("0123456789ABCDEF")))
         why = "plugin: ids.vst3 must be 32 hex digits";
     else if (base.vst3.isEmpty() && ! ids["au"].isObject() && ! ids["aax"].isObject())
         why = "plugin: no ids";
@@ -388,7 +387,6 @@ Places Places::standard()
     const auto xdg = juce::SystemStats::getEnvironmentVariable ("XDG_DATA_HOME", {});
     p.manifests = { juce::File ("/usr/share/openpresets"),
                     juce::File::isAbsolutePath (xdg) ? juce::File (xdg).getChildFile ("openpresets") : home.getChildFile (".local/share/openpresets") };
-    // The spec names none for Linux: these are Steinberg's, for VST3 presets there.
     p.presets = { home.getChildFile (".vst3/presets"), juce::File ("/usr/share/vst3/presets"), juce::File ("/usr/local/share/vst3/presets") };
 #endif
 
@@ -519,8 +517,8 @@ bool isPlugin (const Preset& p, const juce::String& asked, bool whole)
 }
 } // namespace
 
-std::vector<const Preset*> Library::search (const juce::String& words, const juce::String& pluginIn, const juce::StringArray& tags,
-                                            int limit, int& total) const
+std::vector<const Preset*> Library::search (const juce::String& words, const juce::String& pluginIn, const juce::String& kind,
+                                            const juce::StringArray& tags, int limit, int& total) const
 {
     struct Hit { const Preset* preset; int words, score; };
     std::vector<Hit> hits;
@@ -534,7 +532,7 @@ std::vector<const Preset*> Library::search (const juce::String& words, const juc
 
     for (const auto& p : presets)
     {
-        if (plugin.isNotEmpty() && ! isPlugin (p, plugin, false))
+        if ((plugin.isNotEmpty() && ! isPlugin (p, plugin, false)) || (kind.isNotEmpty() && p.kind != kind))
             continue;
 
         if (std::any_of (tags.begin(), tags.end(), [&] (const auto& t) { return ! p.tags.contains (t, true); }))

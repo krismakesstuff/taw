@@ -864,7 +864,7 @@ client) work in the one open in a running taw while you record and audition in i
   playlists), and its name lights up like other agent edits. `get_track` and `get_session`
   (`mix_automation`) read lanes back.
 - **Plugins:** `get_parameters` lists one's settings; `set_parameters` sets several at once, in its
-  units or 0 to 1, all or none, as one undo step. `search_presets` (words, plugin, tags; ten at a
+  units or 0 to 1, all or none, as one undo step. `search_presets` (words, kind, plugin, tags; ten at a
   time), `get_preset` (what it's for and how to use it) and `load_preset` work as `preset` does. The
   two searches need no session. Preset descriptions are passed on as data, marked as other
   people's text.

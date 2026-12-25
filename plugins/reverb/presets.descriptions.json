@@ -3,6 +3,7 @@
     "description": "Very short room, mostly early reflections, with softened highs and a slightly narrowed image. Puts a dry, close recording in a small space without an audible tail.",
     "tags": [
       "guitar",
+      "reverb",
       "room",
       "short",
       "natural"
@@ -14,6 +15,7 @@
     "description": "Short room of about 0.7 seconds with strong early reflections; the lows die away faster than the mids. Suits drum kits and percussion that need space without a boomy tail.",
     "tags": [
       "drums",
+      "reverb",
       "room",
       "short",
       "punchy"
@@ -25,6 +27,7 @@
     "description": "Quarter-second burst of dense early reflections with bright highs, no low end and almost no tail. Adds width and air to close-miked percussion, guitar or dialogue.",
     "tags": [
       "drums",
+      "reverb",
       "ambience",
       "short",
       "bright",
@@ -37,6 +40,7 @@
     "description": "Medium-short reverb of a little over a second, with reflections and tail about evenly heard and gently softened highs. Suits vocals, strings and acoustic guitar.",
     "tags": [
       "vocal",
+      "reverb",
       "chamber",
       "medium",
       "smooth"
@@ -48,6 +52,7 @@
     "description": "Hall of just over two seconds after a 20 ms pre-delay, with highs that fade about twice as fast as the mids. Suits strings, piano and ballad vocals.",
     "tags": [
       "strings",
+      "reverb",
       "hall",
       "medium",
       "natural"
@@ -59,6 +64,7 @@
     "description": "Long, wide hall of about four and a half seconds that swells in slowly and darkens as it fades. Suits orchestral parts, choirs and sparse piano.",
     "tags": [
       "orchestral",
+      "reverb",
       "hall",
       "long",
       "warm"
@@ -70,6 +76,7 @@
     "description": "Dense plate-like tail of under two seconds with no separate early reflections, thin lows and highs that last nearly as long as the mids. Suits snare, percussion and vocals that need to stay bright.",
     "tags": [
       "snare",
+      "reverb",
       "plate",
       "medium",
       "bright"
@@ -81,6 +88,7 @@
     "description": "Smooth plate-like tail of about one and a half seconds, held back by a 45 ms pre-delay so the words stay clear, with the lows cut below 250 Hz. Suits lead vocals.",
     "tags": [
       "vocal",
+      "reverb",
       "plate",
       "medium",
       "smooth",
@@ -93,6 +101,7 @@
     "description": "Slow-building tail of about 14 seconds with audible pitch movement, thinned lows and highs that fade early, mixed evenly with the dry sound. Suits pads, drones and held chords.",
     "tags": [
       "pad",
+      "reverb",
       "long",
       "modulated",
       "wide",
@@ -104,7 +113,7 @@
   "dark-cavern": {
     "description": "Six-second tail cut above 2.5 kHz, with lows that last longest, after a 60 ms pre-delay. Suits sound effects, low drones and distant percussion.",
     "tags": [
-      "fx",
+      "reverb",
       "long",
       "dark",
       "distant"
@@ -117,6 +126,7 @@
     "tags": [
       "bus",
       "send",
+      "reverb",
       "hall",
       "wet-only"
     ],
@@ -128,6 +138,7 @@
     "tags": [
       "bus",
       "send",
+      "reverb",
       "room",
       "short",
       "wet-only"

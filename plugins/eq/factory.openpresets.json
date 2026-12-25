@@ -4,6 +4,7 @@
     "name": "taw EQ",
     "vendor": "taw",
     "version": "1.0.0",
+    "kind": "audio-effect",
     "ids": {
       "vst3": "ABCDEF019182FAEB5461776154774571"
     }
@@ -17,11 +18,11 @@
       "description": "Cuts below 90 Hz, dips the low mids at 250 Hz and lifts 3.5 kHz and the top. For a lead vocal that sounds dull or boxy.",
       "tags": [
         "vocal",
+        "eq",
         "bright",
         "clear"
       ],
       "source": "patch",
-      "reviewed": false,
       "load": [
         {
           "type": "file",
@@ -47,11 +48,11 @@
       "description": "A gentle shelf up below 200 Hz, a dip at 3.2 kHz and slightly less top. For a thin or edgy voice.",
       "tags": [
         "vocal",
+        "eq",
         "warm",
         "smooth"
       ],
       "source": "patch",
-      "reviewed": false,
       "load": [
         {
           "type": "file",
@@ -78,11 +79,11 @@
       "tags": [
         "drums",
         "kick",
+        "eq",
         "punchy",
         "scooped"
       ],
       "source": "patch",
-      "reviewed": false,
       "load": [
         {
           "type": "file",
@@ -109,11 +110,11 @@
       "tags": [
         "drums",
         "snare",
+        "eq",
         "bright",
         "punchy"
       ],
       "source": "patch",
-      "reviewed": false,
       "load": [
         {
           "type": "file",
@@ -140,11 +141,11 @@
       "tags": [
         "drums",
         "cymbals",
+        "eq",
         "bright",
         "thin"
       ],
       "source": "patch",
-      "reviewed": false,
       "load": [
         {
           "type": "file",
@@ -170,11 +171,11 @@
       "description": "Fuller below 80 Hz, less at 250 Hz and more at 900 Hz, so the notes can be heard on small speakers. For electric or synth bass.",
       "tags": [
         "bass",
+        "eq",
         "defined",
         "full"
       ],
       "source": "patch",
-      "reviewed": false,
       "load": [
         {
           "type": "file",
@@ -201,11 +202,11 @@
       "tags": [
         "guitar",
         "electric",
+        "eq",
         "mid-forward",
         "tight"
       ],
       "source": "patch",
-      "reviewed": false,
       "load": [
         {
           "type": "file",
@@ -231,11 +232,11 @@
       "description": "Broad moves of 1.5 dB or less: a little more low end and top, a little less at 300 Hz. For a whole mix or a group.",
       "tags": [
         "mix-bus",
+        "eq",
         "subtle",
         "open"
       ],
       "source": "patch",
-      "reviewed": false,
       "load": [
         {
           "type": "file",
@@ -260,13 +261,13 @@
       "category": "Problem Solving",
       "description": "A steep cut below 45 Hz and nothing else. Removes stage rumble, handling noise and other sub-bass from any track.",
       "tags": [
+        "eq",
         "corrective",
         "rumble",
         "clean",
         "transparent"
       ],
       "source": "patch",
-      "reviewed": false,
       "load": [
         {
           "type": "file",
@@ -291,12 +292,12 @@
       "category": "Problem Solving",
       "description": "One broad 5 dB dip at 280 Hz. For any track or group that clouds the low mids.",
       "tags": [
+        "eq",
         "corrective",
         "mud",
         "clear"
       ],
       "source": "patch",
-      "reviewed": false,
       "load": [
         {
           "type": "file",
@@ -321,12 +322,12 @@
       "category": "Problem Solving",
       "description": "Dips at 3.2 and 7 kHz, leaving the rest alone. For harsh vocals, guitars or cymbals.",
       "tags": [
+        "eq",
         "corrective",
         "harshness",
         "smooth"
       ],
       "source": "patch",
-      "reviewed": false,
       "load": [
         {
           "type": "file",
@@ -351,13 +352,12 @@
       "category": "Effects",
       "description": "Steep cuts at 400 Hz and 3.2 kHz with a bump at 1.5 kHz: a narrow, boxy voice as over a phone line. An effect for vocals or whole breaks.",
       "tags": [
-        "fx",
+        "eq",
         "telephone",
         "narrow",
         "lo-fi"
       ],
       "source": "patch",
-      "reviewed": false,
       "load": [
         {
           "type": "file",

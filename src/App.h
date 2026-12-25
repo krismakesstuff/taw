@@ -11,6 +11,7 @@
 #include "LiveKeys.h"
 #include "MidiEditor.h"
 #include "Phone.h"
+#include "PluginParams.h"
 #include "Plugins.h"
 #include "Console.h"
 #include "KeyCast.h"
@@ -69,6 +70,7 @@ struct DeviceChoice
     juce::StringArray inputs; // the type's inputs, for ←→ ("" none); empty when it pairs them (ASIO)
 };
 
+int runPluginTests (const juce::File& scratch); // taw --paramtest (PluginTests.cpp)
 juce::String formatDb (double db); // "+1.5", "-6.0", "-inf"
 // Tracks as they're numbered on screen and typed: 1, 2, 3...; a kit's pads aren't numbered as
 // tracks but by their kit and pad, 2.3 (App::numbering).
@@ -326,6 +328,9 @@ public:
     void closePluginWindows(); // their state written first
     Result swapInserts (int track, int slot, int other);
     Result toggleBypass (int track, int slot);
+    // Plugin settings by name, and presets (PluginParams.cpp): any plugin's, in its own units.
+    Result setPlugin (const std::vector<int>& tracks, const juce::String& line);     // "2 set b threshold -20"
+    Result presetCommand (const std::vector<int>& tracks, const juce::String& line); // "2 preset b warm vocal"
     juce::String insertProblem (const juce::ValueTree& insert) const; // why it isn't loaded
 
     // Low latency mode ("lowlat"): inserts with more latency than the session's limit sit out, so
@@ -713,6 +718,30 @@ public:
     // The inserts a removal or bypass means: the slot named, else the ones whose names match the
     // words, else the only one there. Empty, with why in error, when it can't tell.
     std::vector<int> insertsMeant (int track, int slot, const juce::String& words, juce::String& error) const;
+
+    // A plugin on a track (or the mix, -1): its instrument (slot -1) or an insert.
+    struct PluginHere
+    {
+        int track = -1, slot = -1;
+        juce::ValueTree node;
+        juce::String param (const juce::String& id) const; // as automation names it: "inst/12", "fx b/12"
+    };
+    juce::String pluginLabel (const PluginHere&) const;
+    std::vector<PluginHere> pluginsOn (int track) const;
+    PluginSlot* loadedPlugin (const PluginHere&, juce::String& error); // loads it if need be
+    std::optional<PluginHere> pluginMeant (int track, juce::String& line, const juce::String& verb,
+                                           const std::function<int (PluginSlot&, const juce::String&)>& fits, juce::String& error); // fits: how well, 0 not at all
+    void setPluginValues (const PluginHere&, PluginSlot&, const std::vector<std::pair<PluginSlot::Parameter, float>>&);
+
+    struct PresetLoad
+    {
+        juce::String method, problem; // method: "file" or "parameter"; "" when it didn't load, and why
+        juce::StringArray steps;      // then: how to load it by hand, if the file says
+    };
+    PresetLoad loadPluginPreset (const PluginHere&, const openpresets::Preset&);
+    void notePluginChange (PluginChange, const juce::String& preset); // made already: one undo step's part
+    void applyPluginChange (const PluginChange&, bool forward);       // undo, redo
+    void pluginChanged (const juce::ValueTree& node);
 
     // The bus picker: where the output or a send goes. Type to filter (a new name makes a bus).
     struct BusChoice

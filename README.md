@@ -208,6 +208,17 @@ monitor skips the compensation, and `lowlat` sits out the high-latency plugins w
 Tracks are mono or stereo (`2 stereo`, `add Keys stereo`, `2 i 3-4` records a pair) and pan
 with `2 pan l30` or alt+[ ].
 
+Settings and presets take commands too, with any plugin: `3 set b threshold -20`,
+`3 set ratio up 1`, `mix set a ceiling -1`, `3 set inst brightness 40`; `3 set b` lists what there
+is, and `ctrl+z` takes a change back. `3 preset b warm vocal` loads a preset by what it's for,
+`3 preset b next` the one after, `3 preset b` lists them (for plugins that come with
+[OpenPresets](https://github.com/krismakesstuff/openpresets) files, as taw's do).
+
+taw comes with plugins of its own, in the `plugins` folder beside it, ready without a scan: taw EQ,
+taw Compressor, taw Limiter, taw Reverb, taw Delay, and two synths, taw Additive and taw Grain. Keep
+the folder next to the taw binary. To use them in other DAWs, `taw --install-plugins` copies them and their
+presets to your own plugin folders.
+
 ## Video
 
 For scoring to picture: `video D:\cuts\reel1.mp4` (or type `video` and drop the file on the
@@ -238,9 +249,10 @@ instead: each build copies taw.exe to taw-mcp.exe, so agent sessions left open n
 taw.exe the next build has to replace.
 
 Then ask: "add a bass track with a two-bar line under the chorus", "make a filter sweep on the
-synth into bar 17", "which tracks have no output?". The agent reads the session (tracks, clips,
-notes, hits, markers, automation and plugin parameters) and edits it: tracks, MIDI notes, hits,
-markers, automation and any command you could type. It can list, make and open sessions too.
+synth into bar 17", "which tracks have no output?", "find a warm vocal preset and take the threshold
+down a little". The agent reads the session (tracks, clips, notes, hits, markers, automation and
+plugin parameters) and edits it: tracks, MIDI notes, hits, markers, automation, plugin settings and
+presets, and any command you could type. It can list, make and open sessions too.
 
 It works around you, not over you:
 

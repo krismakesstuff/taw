@@ -53,6 +53,7 @@ jobs:
         run: |
           cmake -S . -B build -G "Visual Studio 17 2022" -A x64
           cmake --build build --config Release --parallel
+          cmake --build build --config Release --target taw_presets
 
       - name: Self-tests
         shell: bash
@@ -62,6 +63,18 @@ jobs:
           "$taw" --keycasttest
           "$taw" --counttest
           "$taw" --livetest
+          "$taw" --paramtest "$RUNNER_TEMP/paramtest"
+
+      # Each of taw's plugins: its own tests (sound, settings, presets, state), then its built VST3
+      # in a VST3 host, loading every preset.
+      - name: Plugins' tests
+        shell: bash
+        run: |
+          for p in eq compressor limiter reverb delay additive grain; do
+            check=$(find "build/plugins/$p" -type f \( -name "taw_${p}_check" -o -name "taw_${p}_check.exe" \) -path "*Release*" | head -1)
+            "$check" test
+            cmake --build build --config Release --target "taw_${p}_verify"
+          done
 
       - name: Package
         shell: bash
@@ -69,6 +82,7 @@ jobs:
           out=build/taw_artefacts/Release
           mkdir -p "dist/$PKG"
           cp "$out"/taw.exe "$out"/*.dll "$out"/FFMPEG-LICENSE.txt "dist/$PKG/"
+          cp -r "$out/plugins" "dist/$PKG/plugins" # taw's own plugins and their presets: taw looks beside itself
           [ -f build/_deps/ffmpeg-src/README.txt ] && cp build/_deps/ffmpeg-src/README.txt "dist/$PKG/FFMPEG-README.txt"
           cp LICENSE "dist/$PKG/LICENSE.txt"
           cp README.md THIRD_PARTY_NOTICES.md "dist/$PKG/"
@@ -105,6 +119,7 @@ jobs:
         run: |
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0
           cmake --build build --config Release --parallel "$(sysctl -n hw.ncpu)"
+          cmake --build build --config Release --target taw_presets
 
       - name: Self-tests
         run: |
@@ -114,6 +129,18 @@ jobs:
           "$taw" --keycasttest
           "$taw" --counttest
           "$taw" --livetest
+          "$taw" --paramtest "$RUNNER_TEMP/paramtest"
+
+      # Each of taw's plugins: its own tests (sound, settings, presets, state), then its built VST3
+      # in a VST3 host, loading every preset.
+      - name: Plugins' tests
+        shell: bash
+        run: |
+          for p in eq compressor limiter reverb delay additive grain; do
+            check=$(find "build/plugins/$p" -type f \( -name "taw_${p}_check" -o -name "taw_${p}_check.exe" \) -path "*Release*" | head -1)
+            "$check" test
+            cmake --build build --config Release --target "taw_${p}_verify"
+          done
 
       # ditto keeps the bundles' (ad-hoc) signatures intact.
       - name: Package
@@ -121,6 +148,12 @@ jobs:
           out=build/taw_artefacts/Release
           mkdir -p "dist/$PKG"
           cp "$out/taw" "dist/$PKG/"
+          # Whole bundles signed (ad hoc, like the rest): the linker only signs the binary inside.
+          for p in "$out"/plugins/*.vst3; do
+            codesign --force --sign - "$p"
+            codesign --verify --strict "$p"
+          done
+          ditto "$out/plugins" "dist/$PKG/plugins" # taw's own plugins and their presets: taw looks beside itself
           [ -d "$out/taw hub.app" ] && ditto "$out/taw hub.app" "dist/$PKG/taw hub.app"
           [ -d "$out/taw.driver" ] && ditto "$out/taw.driver" "dist/$PKG/taw.driver"
           cp LICENSE README.md THIRD_PARTY_NOTICES.md "dist/$PKG/"

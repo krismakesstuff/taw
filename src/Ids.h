@@ -64,6 +64,8 @@ TAW_ID (bypass)       // INSERT: skipped (the plugin stays loaded)
 TAW_ID (plugin)       // instrument track or INSERT: the plugin's identifier (PluginDescription::createIdentifierString)
 TAW_ID (pluginName)   // ...and its name, to find it again if the identifier changes
 TAW_ID (pluginState)  // ...and the file its state is kept in, relative to the session folder
+TAW_ID (pluginPreset) // ...and the id of the OpenPresets preset last loaded into it from taw
+TAW_ID (pluginEdits)  // ...and a count of settings changed by command or agent, so those are edits to the session
 TAW_ID (sample)       // sample track: the file it plays
 TAW_ID (sampleOffset) // ...from here in the file
 TAW_ID (sampleLength) // ...for this long (0 = to the end)

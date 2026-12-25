@@ -2874,7 +2874,9 @@ void Ui::drawHelp (App& app)
                 { L"its window; b>d swaps", L"2 ins b" },
                 { L"remove (or by name)", L"2 ins b x" },
                 { L"bypass / back on", L"2 ins b off" },
-                { L"on the mix bus", L"mix ins lim" } } },
+                { L"on the mix bus", L"mix ins lim" },
+                { L"settings (thr -20)", L"2 set b" },
+                { L"presets (words, next)", L"2 preset b" } } },
             { L"ROUTING", {
                 { L"routing column / hide", L"\\   io" },
                 { L"new bus track", L"bus Verb" },

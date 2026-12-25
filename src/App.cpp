@@ -893,6 +893,7 @@ void App::attachSession (std::unique_ptr<Session> s)
 {
     session = std::move (s);
     session->tree().addListener (this);
+    session->applyPluginChange = [this] (const PluginChange& c, bool forward) { applyPluginChange (c, forward); };
 
     // A background copy isn't open as far as the user, the crash report or the hub know.
     if (! background)

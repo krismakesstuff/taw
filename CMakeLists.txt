@@ -89,6 +89,10 @@ target_sources(taw PRIVATE
     src/PhoneTls.cpp
     ${qrcodegen_SOURCE_DIR}/cpp/qrcodegen.cpp
     src/Plugins.cpp
+    src/PluginParams.cpp
+    src/PluginTests.cpp
+    src/OpenPresets.cpp
+    src/StockPlugins.cpp
     src/Ui.cpp
     src/Video.cpp)
 

@@ -841,16 +841,21 @@ struct AgentTools
         int matching = 0;
 
         for (const auto& [prefix, plugin] : pluginsOf (owner))
-            for (const auto& p : plugin->parameters())
-                if (search.isEmpty() || p.name.toLowerCase().contains (search))
+            for (const auto& p : plugin->settable())
+                if (search.isEmpty() || p.name.toLowerCase().contains (search) || lang::hasWords (p.name, search))
                 {
                     if (++matching > 200)
                         continue;
 
                     const auto param = prefix + p.id;
                     const auto value = app.staticValue (owner, param, false);
-                    list.add (object ({ { "param", param }, { "name", p.name }, { "plugin", plugin->name() }, { "value", tidy (value) },
-                                        { "text", app.automationText (owner, param, value, false) } }));
+                    auto entry = object ({ { "param", param }, { "name", p.name }, { "plugin", plugin->name() }, { "value", tidy (value) },
+                                           { "text", app.automationText (owner, param, value, false) } });
+
+                    if (! plugin->parameter (p.index)->isAutomatable())
+                        entry.getDynamicObject()->setProperty ("automatable", false);
+
+                    list.add (entry);
                 }
 
         auto* o = new juce::DynamicObject();
@@ -861,6 +866,299 @@ struct AgentTools
             o->setProperty ("more", juce::String (matching - 200) + " more: narrow it with search");
 
         return Answer::good (juce::String (matching) + " plugin parameters" + (search.isNotEmpty() ? " matching " + search.quoted() : juce::String()), juce::var (o));
+    }
+
+    // Settings of the plugins on a track, in the words of the set command. All of them, or none.
+    Answer setParameters()
+    {
+        if (app.session == nullptr)
+            return Answer::fail ("no-session", "no session is open in taw (give session, from list_sessions, to work on one that isn't open)");
+
+        int index = -1;
+        juce::ValueTree owner;
+        juce::String error;
+
+        if (! automationOwnerFor (arg ("track"), index, owner, error))
+            return Answer::fail ("invalid", error);
+
+        const auto* given = arg ("parameters").getArray();
+
+        if (given == nullptr || given->isEmpty())
+            return Answer::fail ("invalid", R"(parameters: [{"param": "threshold", "value": "-20 dB"}, ...])");
+
+        if (auto wait = pluginsWait ("set_parameters"))
+            return *wait;
+
+        struct Job
+        {
+            App::PluginHere here;
+            PluginSlot* plugin;
+            std::vector<std::pair<PluginSlot::Parameter, float>> values;
+        };
+        std::vector<Job> jobs;
+
+        auto fits = [] (PluginSlot& plugin, const juce::String& name) { return params::fit (plugin, name); };
+
+        for (const auto& entry : *given)
+        {
+            const auto asked = entry["param"].toString().trim();
+            const auto& value = entry["value"];
+
+            if (asked.isEmpty() || value.isVoid())
+                return Answer::fail ("invalid", "each parameter needs a param and a value");
+
+            // By get_parameters' param string, or by name in the slot given (or the plugin that has it).
+            const auto direct = AutomationTarget::parse (asked);
+            auto line = direct.isPlugin() ? asked.upToFirstOccurrenceOf ("/", false, false)
+                                          : (arg ("slot").toString().trim() + " " + asked).trim();
+            const auto here = app.pluginMeant (index, line, "set", fits, error);
+            auto* plugin = here ? app.loadedPlugin (*here, error) : nullptr;
+
+            if (plugin == nullptr)
+                return Answer::fail ("invalid", error);
+
+            const auto list = plugin->settable();
+            int which = -1;
+
+            if (direct.isPlugin())
+            {
+                for (size_t i = 0; i < list.size() && which < 0; ++i)
+                    if (list[i].id == direct.paramId)
+                        which = (int) i;
+            }
+            else if (const auto m = lang::match (params::names (*plugin), line); m.index >= 0 && m.rest.isEmpty())
+                which = m.index;
+            else if (m.error.startsWith ("which"))
+                return Answer::fail ("invalid", asked.quoted() + " on " + app.pluginLabel (*here) + ": " + m.error);
+
+            if (which < 0)
+                return Answer::fail ("invalid", "no parameter " + asked.quoted() + " on " + app.pluginLabel (*here) + " (get_parameters lists them)");
+
+            const auto& p = list[(size_t) which];
+            const auto& x = *plugin->parameter (p.index);
+            std::optional<float> v;
+
+            if (value.isString())
+                v = params::read (x, value.toString());
+            else if (value.isBool())
+                v = (bool) value ? 1.0f : 0.0f;
+            else if ((double) value >= 0.0 && (double) value <= 1.0)
+                v = (float) (double) value;
+            else
+                return Answer::fail ("invalid", p.name + ": a number is 0 to 1; as text it's in the plugin's units (\"" + value.toString() + "\")");
+
+            if (! v)
+                return Answer::fail ("invalid", p.name + " doesn't take " + value.toString().quoted() + " (" + params::range (x) + ")");
+
+            auto job = std::find_if (jobs.begin(), jobs.end(), [&] (const auto& j) { return j.here.slot == here->slot; });
+
+            if (job == jobs.end())
+                job = jobs.insert (jobs.end(), { *here, plugin, {} });
+
+            job->values.push_back ({ p, *v });
+        }
+
+        return edit ("set " + (jobs.size() == 1 && jobs.front().values.size() == 1 ? jobs.front().values.front().first.name : juce::String (given->size()) + " parameters"), [&]
+                     {
+                         juce::Array<juce::var> became;
+                         juce::StringArray said;
+
+                         for (const auto& job : jobs)
+                         {
+                             app.setPluginValues (job.here, *job.plugin, job.values);
+                             juce::StringArray each;
+
+                             for (const auto& [p, v] : job.values)
+                             {
+                                 const auto now = job.plugin->getParameter (p.index);
+                                 const auto text = params::show (*job.plugin->parameter (p.index), now);
+                                 auto entry = object ({ { "param", job.here.param (p.id) }, { "name", p.name }, { "plugin", job.plugin->name() },
+                                                        { "value", tidy (now) }, { "text", text } });
+
+                                 // Its lane plays over what's set here: the agent likely wants write_automation.
+                                 if (app.isAutomated (owner, job.here.param (p.id)))
+                                     entry.getDynamicObject()->setProperty ("automated", true);
+
+                                 became.add (entry);
+                                 each.add (p.name + " " + text);
+                             }
+
+                             if (each.size() > 4)
+                                 each.removeRange (4, each.size());
+
+                             said.add (app.pluginLabel (job.here) + ": " + each.joinIntoString (", ")
+                                       + ((int) job.values.size() > each.size() ? " and " + juce::String ((int) job.values.size() - each.size()) + " more" : juce::String()));
+                         }
+
+                         return Answer::good (said.joinIntoString ("; "), object ({ { "parameters", became } })); });
+    }
+
+    // Presets (OpenPresets files: other people's words, given as data) -----------------------
+    std::optional<juce::PluginDescription> installed (const openpresets::Preset& p) const
+    {
+        if (p.vst3.isNotEmpty())
+            for (const auto& list : { app.plugins.effects(), app.plugins.instruments() })
+                for (const auto& d : list)
+                    if (d.pluginFormatName == "VST3" && d.uniqueId == openpresets::juceId (p.vst3))
+                        return d;
+
+        return {};
+    }
+
+    juce::var presetEntry (const openpresets::Preset& p, bool full) const
+    {
+        using Type = openpresets::Method::Type;
+        const auto& files = params::library();
+        auto* o = new juce::DynamicObject();
+        juce::Array<juce::var> tags;
+
+        for (const auto& t : p.tags)
+            tags.add (t);
+
+        const bool here = installed (p).has_value();
+        const bool byParameter = std::any_of (p.load.begin(), p.load.end(), [] (const auto& m) { return m.type == Type::parameter; });
+        o->setProperty ("plugin", p.plugin);
+        o->setProperty ("vendor", p.vendor);
+        o->setProperty ("id", p.id);
+        o->setProperty ("name", p.name);
+        o->setProperty ("description", p.description);
+        o->setProperty ("tags", tags);
+        o->setProperty ("loadable", here && (byParameter || files.hasFile (p)));
+
+        if (! here)
+            o->setProperty ("installed", false);
+
+        if (! full)
+            return o;
+
+        juce::Array<juce::var> macros, needs, load;
+
+        for (const auto& [name, effect] : p.macros)
+            macros.add (object ({ { "name", name }, { "effect", effect } }));
+
+        for (const auto& r : p.requires_)
+            needs.add (r);
+
+        for (const auto& m : p.load)
+        {
+            if (m.type == Type::file)
+                load.add (object ({ { "type", "file" }, { "format", m.format }, { "path", m.path } }));
+            else if (m.type == Type::parameter)
+                load.add (object ({ { "type", "parameter" }, { "name", m.name }, { "value", tidy (m.value) } }));
+            else
+            {
+                juce::Array<juce::var> steps;
+
+                for (const auto& s : m.steps)
+                    steps.add (s);
+
+                load.add (object ({ { "type", "manual" }, { "steps", steps } }));
+            }
+        }
+
+        o->setProperty ("category", p.category);
+        o->setProperty ("author", p.author);
+        o->setProperty ("source", p.source);
+        o->setProperty ("reviewed", p.reviewed);
+        o->setProperty ("macros", macros);
+        o->setProperty ("requires", needs);
+        o->setProperty ("load", load);
+        return o;
+    }
+
+    Answer searchPresets() const
+    {
+        juce::StringArray tags;
+
+        if (const auto* list = arg ("tags").getArray())
+            for (const auto& t : *list)
+                tags.add (t.toString().trim().toLowerCase());
+        else
+            tags = juce::StringArray::fromTokens (arg ("tags").toString().toLowerCase(), " ,", "");
+
+        tags.removeEmptyStrings();
+        const auto limit = arg ("limit").isVoid() ? 10 : juce::jlimit (1, 25, (int) arg ("limit"));
+        const auto query = arg ("query").toString(), plugin = arg ("plugin").toString();
+        const auto& files = params::library();
+        int total = 0;
+        juce::Array<juce::var> list;
+
+        for (const auto* p : files.search (query, plugin, tags, limit, total))
+            list.add (presetEntry (*p, false));
+
+        auto* o = new juce::DynamicObject();
+        o->setProperty ("presets", list);
+
+        if (total > list.size())
+            o->setProperty ("more", juce::String (total - list.size()) + " more match: narrow it with plugin, tags or other words");
+
+        if (total == 0)
+            o->setProperty ("note", files.all().empty() ? "no OpenPresets files on this machine" : "nothing matches: try fewer or other words, or leave out plugin and tags");
+
+        return Answer::good (juce::String (total) + (total == 1 ? " preset" : " presets") + " found, " + juce::String (list.size()) + " given", juce::var (o));
+    }
+
+    Answer getPreset() const
+    {
+        juce::String why;
+        const auto* p = params::library().find (arg ("plugin").toString(), arg ("id").toString(), why);
+        return p == nullptr ? Answer::fail ("invalid", why) : Answer::good ({}, presetEntry (*p, true));
+    }
+
+    Answer loadPreset()
+    {
+        if (app.session == nullptr)
+            return Answer::fail ("no-session", "no session is open in taw (give session, from list_sessions, to work on one that isn't open)");
+
+        int index = -1;
+        juce::ValueTree owner;
+        juce::String error;
+
+        if (! automationOwnerFor (arg ("track"), index, owner, error))
+            return Answer::fail ("invalid", error);
+
+        const auto* found = params::library().find (arg ("plugin").toString(), arg ("id").toString(), error);
+
+        if (found == nullptr)
+            return Answer::fail ("invalid", error);
+
+        if (auto wait = pluginsWait ("load_preset"))
+            return *wait;
+
+        // Its plugin on that track: in the slot given, or the only one there.
+        const auto preset = *found; // (the library may be read again meanwhile)
+        const auto slot = arg ("slot").toString().trim().toLowerCase();
+        std::vector<App::PluginHere> there;
+
+        for (const auto& p : app.pluginsOn (index))
+            if (slot.isEmpty() || slot == (p.slot < 0 ? juce::String ("inst") : Session::slotName (p.slot).toLowerCase()))
+                if (const auto* plugin = app.loadedPlugin (p, error); plugin != nullptr && preset.vst3.isNotEmpty() && plugin->description().uniqueId == openpresets::juceId (preset.vst3))
+                    there.push_back (p);
+
+        const auto where = app.insertOwnerName (index) + (slot.isNotEmpty() ? " " + slot.toUpperCase() : juce::String());
+
+        if (there.empty())
+        {
+            const auto desc = installed (preset);
+            return Answer::fail ("invalid", "no " + preset.plugin + " on " + where
+                                                + (desc ? " (run_command " + (app.routingPrefix (index) + (desc->isInstrument ? " inst " : " ins ") + desc->name).quoted() + " adds it)"
+                                                        : juce::String (", and it isn't installed as a VST3 taw has scanned")));
+        }
+
+        if (there.size() > 1)
+            return Answer::fail ("invalid", "several of " + preset.plugin + " on " + where + ": give slot (a to e)");
+
+        return edit ("preset " + preset.name, [&]
+                     {
+                         const auto r = app.loadPluginPreset (there.front(), preset);
+
+                         if (r.method.isEmpty())
+                             return Answer::fail (r.steps.isEmpty() ? "failed" : "manual",
+                                                  preset.name + " isn't loaded: " + r.problem
+                                                      + (r.steps.isEmpty() ? juce::String() : L" \x00b7 the user can, in the plugin's window: " + r.steps.joinIntoString (", then ")));
+
+                         return Answer::good (app.pluginLabel (there.front()) + ": preset " + preset.name,
+                                              object ({ { "loaded", true }, { "method", r.method }, { "slot", there.front().slot < 0 ? juce::String ("inst") : Session::slotName (there.front().slot).toLowerCase() } })); });
     }
 
     Answer writeAutomation()
@@ -1074,7 +1372,7 @@ struct AgentTools
         if ((shape.verb == "inst" || shape.verb == "fx" || shape.verb == "ins") && shape.args.isEmpty())
             return Answer::fail ("invalid", shape.verb + " alone opens a picker for the user: name the plugin (" + shape.verb + " vital)");
 
-        if (shape.verb == "inst" || shape.verb == "fx" || shape.verb == "ins")
+        if (shape.verb == "inst" || shape.verb == "fx" || shape.verb == "ins" || shape.verb == "set" || shape.verb == "preset")
             if (auto wait = pluginsWait (shape.verb.quoted()))
                 return *wait;
 
@@ -1673,6 +1971,14 @@ struct AgentTools
             return getParameters();
         if (tool == "write_automation")
             return writeAutomation();
+        if (tool == "set_parameters")
+            return setParameters();
+        if (tool == "search_presets")
+            return searchPresets();
+        if (tool == "get_preset")
+            return getPreset();
+        if (tool == "load_preset")
+            return loadPreset();
         if (tool == "list_sessions")
             return listSessions();
         if (tool == "new_session")
@@ -1955,10 +2261,10 @@ namespace
 // The tools that work on a session, and so take `session`.
 bool sessionScoped (const juce::String& tool)
 {
-    return tool != "list_sessions" && tool != "new_session" && tool != "open_session";
+    return tool != "list_sessions" && tool != "new_session" && tool != "open_session" && tool != "search_presets" && tool != "get_preset";
 }
 
-bool isEditTool (const juce::String& tool) { return ! tool.startsWith ("get_") && ! tool.startsWith ("list_"); }
+bool isEditTool (const juce::String& tool) { return ! tool.startsWith ("get_") && ! tool.startsWith ("list_") && ! tool.startsWith ("search_"); }
 } // namespace
 
 agents::Answer App::agentCall (const agents::Call& call)
@@ -2174,6 +2480,7 @@ std::unique_ptr<Session> App::giveUpSession()
     hosted.clear();
     engine.setGraph (std::make_unique<Graph>()); // nothing of it held here
     session->tree().removeListener (this);
+    session->applyPluginChange = nullptr;
 
     if (unsaved)
         session->recovered = true; // unsaved changes to whoever attaches it
@@ -2206,7 +2513,7 @@ std::unique_ptr<Session> App::loadSession (const juce::File& dir, juce::String& 
 void App::noteAgentCall (const agents::Call& call, const agents::Answer& answer)
 {
     AgentSeen seen { call.agent, call.tool, answer.text, answer.ok ? juce::String() : answer.code,
-                     ! call.tool.startsWith ("get_") && ! call.tool.startsWith ("list_"),
+                     isEditTool (call.tool),
                      juce::Time::getMillisecondCounterHiRes() };
 
     if (answer.code == "waiting") // an import under way: noted again when it's answered

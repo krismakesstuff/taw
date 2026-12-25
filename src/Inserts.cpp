@@ -451,7 +451,7 @@ Result App::editInserts (const std::vector<int>& tracks, const juce::StringArray
         return Result::good();
     }
 
-    if (! plugins.hasScanned())
+    if (! plugins.knowsAny())
         return Result::fail (L"no plugins scanned yet \x2014 type scan (takes a moment), then " + routingPrefix (first) + " ins " + rest);
 
     const auto desc = plugins.findEffect (rest, ! trackIsStereo (automationOwner (first)));

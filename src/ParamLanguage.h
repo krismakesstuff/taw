@@ -63,8 +63,8 @@ inline std::vector<Piece> pieces (const juce::String& line)
 }
 
 // How well the first n pieces typed name this: 0 not at all; 1 each starts a word of the name, in
-// order; 2 and that's every word of it ("b1" is Band 1 before it's Band 1 Freq); 3 they are whole
-// words of it; 4 they are all of it. The name's numbers must be whole ("band 1" isn't Band 12).
+// order; 2 they are whole words of it; 3 they start every word of it ("pos" is Position before it's
+// pos_spread); 4 they are all of it. The name's numbers must be whole ("band 1" isn't Band 12).
 inline int rank (const std::vector<Piece>& typed, size_t n, const std::vector<Piece>& name)
 {
     size_t at = 0;
@@ -85,7 +85,7 @@ inline int rank (const std::vector<Piece>& typed, size_t n, const std::vector<Pi
         ++at;
     }
 
-    return (whole ? 3 : 1) + (n == name.size() ? 1 : 0);
+    return (n == name.size() ? 3 : 1) + (whole ? 1 : 0);
 }
 } // namespace detail
 

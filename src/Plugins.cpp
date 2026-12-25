@@ -1,5 +1,6 @@
 ﻿#include "Plugins.h"
 #include "Session.h"
+#include "StockPlugins.h"
 
 namespace taw
 {
@@ -259,8 +260,9 @@ void PluginSlot::setNonRealtime (bool offline)
     plugin->setNonRealtime (offline);
 }
 
-juce::MemoryBlock PluginSlot::getState() const
+juce::MemoryBlock PluginSlot::getState()
 {
+    flushChanges();
     juce::MemoryBlock state;
     plugin->getStateInformation (state);
     return state;
@@ -291,6 +293,28 @@ std::vector<PluginSlot::Parameter> PluginSlot::parameters() const
 
     return out;
 }
+
+std::vector<PluginSlot::Parameter> PluginSlot::settable() const
+{
+    std::vector<Parameter> out;
+    const auto& params = plugin->getParameters();
+
+    for (int i = 0; i < params.size(); ++i)
+    {
+        const auto name = params[i]->getName (64);
+
+        // Plugins made with JUCE have two thousand of these, for their MIDI mapping.
+        if (name.isEmpty() || (name.startsWith ("MIDI CC ") && ! params[i]->isAutomatable()))
+            continue;
+
+        const auto* hosted = dynamic_cast<const juce::HostedAudioProcessorParameter*> (params[i]);
+        out.push_back ({ i, hosted != nullptr ? hosted->getParameterID() : juce::String (i), name });
+    }
+
+    return out;
+}
+
+juce::AudioProcessorParameter* PluginSlot::parameter (int index) const { return plugin->getParameters()[index]; }
 
 int PluginSlot::findParameter (const juce::String& id) const
 {
@@ -323,6 +347,59 @@ void PluginSlot::setParameter (int index, float value)
 
     if (juce::isPositiveAndBelow (index, params.size()))
         params[index]->setValue (value);
+}
+
+void PluginSlot::change (int index, float value)
+{
+    setParameter (index, value);
+    changesWaiting = 2;
+}
+
+void PluginSlot::flushChanges()
+{
+    // Audio running through it takes them within a block or two.
+    for (int ms = 0; ms < 100 && changesWaiting.load() > 0 && juce::Time::getMillisecondCounter() - lastBlockAt.load() < 200; ++ms)
+        juce::Thread::sleep (1);
+
+    if (changesWaiting.load() <= 0 || ! prepared)
+        return;
+
+    const juce::SpinLock::ScopedLockType lock (processLock);
+    transport.rolling = false;
+    midi.clear();
+    buffer.clear();
+    plugin->processBlock (buffer, midi);
+    changesWaiting = 0;
+}
+
+juce::String PluginSlot::classId() const
+{
+    // A .vstpreset starts "VST3", four bytes of version, then the ID as text.
+    if (const auto* client = plugin->getVST3Client())
+        if (const auto preset = client->getPreset(); preset.getSize() >= 40)
+            return juce::String::fromUTF8 (static_cast<const char*> (preset.getData()) + 8, 32).toUpperCase();
+
+    return {};
+}
+
+bool PluginSlot::loadPreset (const juce::MemoryBlock& vstpreset)
+{
+    auto* client = plugin->getVST3Client();
+
+    if (client == nullptr)
+        return false;
+
+    const auto before = getState(); // what was still on its way goes first, not after the preset
+
+    if (! client->setPreset (vstpreset))
+    {
+        setState (before);
+        return false;
+    }
+
+    // JUCE keeps each parameter's value and only reads them all again after a state, not a preset.
+    setState (getState());
+    return true;
 }
 
 juce::String PluginSlot::parameterText (int index, float value) const
@@ -564,6 +641,7 @@ void PluginSlot::render (const Sequence& seq, const HostTransport& t, int n, con
     juce::AudioBuffer<float> block (buffer.getArrayOfWritePointers(), buffer.getNumChannels(), n);
     block.clear();
     plugin->processBlock (block, midi);
+    blockDone();
 
     const auto outs = plugin->getTotalNumOutputChannels();
 
@@ -623,6 +701,7 @@ void PluginSlot::process (const HostTransport& t, int n, float* left, float* rig
         }
 
     plugin->processBlock (block, midi);
+    blockDone();
 
     if (outs >= 1)
     {
@@ -653,6 +732,41 @@ PluginCatalog::PluginCatalog()
 
     if (auto xml = juce::parseXML (cacheFile))
         list.recreateFromXml (*xml);
+
+    addStock();
+}
+
+// The plugins that come with taw are here without a scan: each says what it is in its
+// moduleinfo.json, so none has to be loaded to find out.
+void PluginCatalog::addStock()
+{
+    const auto beside = stock::folder();
+
+    if (beside == juce::File())
+        return;
+
+    for (auto* format : formats.getFormats())
+        if (format->getName() == "VST3")
+            for (const auto& bundle : beside.findChildFiles (juce::File::findFilesAndDirectories, false, "*.vst3"))
+            {
+                const auto path = bundle.getFullPathName();
+
+                if (list.isListingUpToDate (path, *format) || ! bundle.getChildFile ("Contents/Resources/moduleinfo.json").existsAsFile())
+                    continue;
+
+                juce::OwnedArray<juce::PluginDescription> found;
+                format->findAllTypesForFile (found, path);
+
+                for (const auto* d : found)
+                {
+                    // The same one where taw used to be.
+                    for (const auto& other : list.getTypes())
+                        if (other.uniqueId == d->uniqueId && other.pluginFormatName == d->pluginFormatName && ! juce::File::createFileWithoutCheckingPath (other.fileOrIdentifier).exists())
+                            list.removeType (other);
+
+                    list.addType (*d);
+                }
+            }
 }
 
 PluginCatalog::~PluginCatalog()
@@ -678,6 +792,7 @@ void PluginCatalog::startScan (bool retryFailed)
             if (format->getName() == d.pluginFormatName && ! format->doesPluginStillExist (d))
                 list.removeType (d);
 
+    addStock();
     pending.clear();
     failed.clear();
     retryAlone.clear();
@@ -809,9 +924,25 @@ juce::String PluginCatalog::nameOf (const juce::String& plugin) const
 }
 
 // Plugins that come as both (KrumSampler, Valhalla...) are listed once, as the VST3. A session
-// that chose the Audio Unit still finds it (byIdentifier).
+// that chose the Audio Unit still finds it (byIdentifier). The same goes for a taw plugin that's
+// in the system's folder too (taw --install-plugins): the one beside taw is the one listed.
 bool PluginCatalog::shadowed (const juce::PluginDescription& d) const
 {
+    if (d.pluginFormatName == "VST3")
+    {
+        const auto beside = stock::folder();
+
+        if (beside == juce::File() || juce::File::createFileWithoutCheckingPath (d.fileOrIdentifier).isAChildOf (beside))
+            return false;
+
+        for (const auto& other : list.getTypes())
+            if (other.uniqueId == d.uniqueId && other.pluginFormatName == "VST3"
+                && juce::File::createFileWithoutCheckingPath (other.fileOrIdentifier).isAChildOf (beside))
+                return true;
+
+        return false;
+    }
+
     if (d.pluginFormatName != "AudioUnit")
         return false;
 

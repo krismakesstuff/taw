@@ -1,0 +1,30 @@
+{
+  "presets": [
+    { "id": "slapback", "name": "Slapback", "category": "Short",
+      "values": { "sync": "off", "time_l": 115, "feedback": 8, "low_cut": 150, "high_cut": 5000, "drive": 15, "mix": 24 } },
+    { "id": "doubler", "name": "Doubler", "category": "Short",
+      "values": { "sync": "off", "link": "off", "time_l": 17, "time_r": 26, "feedback": 0, "low_cut": 150, "high_cut": 12000, "mod_rate": 0.6, "mod_depth": 25, "mix": 42 } },
+    { "id": "dotted-eighth", "name": "Dotted Eighth", "category": "In Time",
+      "values": { "div_l": "1/8d", "feedback": 38, "low_cut": 180, "high_cut": 6500, "mix": 28 } },
+    { "id": "quarter", "name": "Quarter Note", "category": "In Time",
+      "values": { "div_l": "1/4", "feedback": 32, "low_cut": 200, "high_cut": 5000, "mix": 22 } },
+    { "id": "eighth-against-dotted", "name": "Eighth Against Dotted", "category": "In Time",
+      "values": { "link": "off", "div_l": "1/8", "div_r": "1/8d", "feedback": 42, "low_cut": 200, "high_cut": 7000, "width": 80, "mix": 26 } },
+    { "id": "ping-pong", "name": "Ping-Pong Eighths", "category": "Ping-Pong",
+      "values": { "div_l": "1/8", "mode": "ping-pong", "feedback": 55, "low_cut": 160, "high_cut": 7500, "mix": 28 } },
+    { "id": "triplet-bounce", "name": "Triplet Bounce", "category": "Ping-Pong",
+      "values": { "div_l": "1/8t", "mode": "ping-pong", "feedback": 65, "low_cut": 300, "high_cut": 9000, "width": 70, "mix": 24 } },
+    { "id": "dub", "name": "Dub", "category": "Character",
+      "values": { "div_l": "1/4d", "feedback": 80, "low_cut": 220, "high_cut": 1800, "drive": 55, "mod_rate": 0.3, "mod_depth": 12, "mix": 34 } },
+    { "id": "tape-wobble", "name": "Tape Wobble", "category": "Character",
+      "values": { "sync": "off", "time_l": 340, "feedback": 48, "low_cut": 120, "high_cut": 3500, "drive": 35, "mod_rate": 0.9, "mod_depth": 45, "width": 60, "mix": 30 } },
+    { "id": "lo-fi", "name": "Lo-Fi", "category": "Character",
+      "values": { "div_l": "1/8", "feedback": 45, "low_cut": 550, "high_cut": 2200, "drive": 80, "mod_rate": 3.5, "mod_depth": 18, "width": 0, "mix": 26 } },
+    { "id": "long-ambient", "name": "Long Ambient", "category": "Ambient",
+      "values": { "link": "off", "div_l": "1/2d", "div_r": "1/2", "feedback": 72, "low_cut": 250, "high_cut": 3800, "mod_rate": 0.15, "mod_depth": 40, "mix": 36 } },
+    { "id": "send-dotted-eighth", "name": "Send, Dotted Eighth", "category": "Sends",
+      "values": { "div_l": "1/8d", "feedback": 42, "low_cut": 250, "high_cut": 5500, "mix": 100 } },
+    { "id": "send-ping-pong", "name": "Send, Ping-Pong Quarters", "category": "Sends",
+      "values": { "div_l": "1/4", "mode": "ping-pong", "feedback": 50, "low_cut": 250, "high_cut": 5000, "mix": 100 } }
+  ]
+}

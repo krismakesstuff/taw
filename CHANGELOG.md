@@ -244,6 +244,15 @@
   fits instead of leaving the view empty. The scroll bar is always there: grey with everything
   in view, else an accent thumb as long as the share in view; the Mix row says which tracks and
   rows are in view. The focused track's frame says what's open under it and the key that folds it.
+- Plugins of taw's own, in the `plugins` folder beside it and listed without a scan: taw EQ, taw
+  Compressor, taw Limiter, taw Reverb, taw Delay, taw Additive and taw Grain.
+  `taw --install-plugins` copies them and their presets to your plugin folders, for other DAWs.
+- Any plugin's settings by name, in its own units: `2 set b threshold -20`, `2 set ratio up 1`,
+  `mix set a ceiling -1`, `3 set inst brightness 40`, `reset`; `2 set b` lists them. One undo each.
+- Presets by what they're for: `2 preset b warm vocal`, `next`, `prev`, and alone the list, for any
+  plugin with OpenPresets files.
+- Agents can do both: `set_parameters`, `search_presets`, `get_preset`, `load_preset`.
+- `taw --exec` could print a command's result blank, or an earlier one's, while a plugin was loading.
 - Plugins that print to stdout (Waves) no longer write over the screen: it goes to
   `taw-stderr.log` with their stderr.
 - macOS: once taw handed the keyboard back to the terminal, clicks in other apps could read as

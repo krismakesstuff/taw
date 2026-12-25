@@ -684,7 +684,7 @@ Result App::loadInstrument (const std::vector<int>& tracks, const juce::String& 
         return Result::good (plugins.hasScanned() ? juce::String() : juce::String (L"scanning plugins (first time)\x2026"));
     }
 
-    if (! plugins.hasScanned())
+    if (! plugins.knowsAny())
         return Result::fail (L"no plugins scanned yet \x2014 type scan (takes a moment), then inst " + query);
 
     const auto desc = plugins.findInstrument (query);

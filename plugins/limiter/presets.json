@@ -1,0 +1,22 @@
+{
+    "presets": [
+        { "id": "transparent-master", "name": "Transparent Master", "category": "Mastering",
+          "values": { "gain": 2, "ceiling": -1, "lookahead": "5 ms", "release": 250, "link": 100, "true_peak": "on" } },
+        { "id": "streaming-1-dbtp", "name": "Streaming -1 dBTP", "category": "Mastering",
+          "values": { "gain": 4, "ceiling": -1, "lookahead": "5 ms", "release": 120, "link": 100, "true_peak": "on" } },
+        { "id": "loud-master", "name": "Loud Master", "category": "Mastering",
+          "values": { "gain": 9, "ceiling": -0.5, "lookahead": "2 ms", "release": 40, "link": 80, "true_peak": "on" } },
+        { "id": "drum-bus", "name": "Drum Bus", "category": "Tracks and Buses",
+          "values": { "gain": 6, "ceiling": -3, "lookahead": "1 ms", "release": 60, "link": 60, "true_peak": "off" } },
+        { "id": "vocal-peaks", "name": "Vocal Peaks", "category": "Tracks and Buses",
+          "values": { "gain": 0, "ceiling": -9, "lookahead": "2 ms", "release": 80, "link": 100, "true_peak": "off" } },
+        { "id": "steady-bass", "name": "Steady Bass", "category": "Tracks and Buses",
+          "values": { "gain": 3, "ceiling": -8, "lookahead": "10 ms", "release": 400, "link": 100, "true_peak": "off" } },
+        { "id": "peak-safety", "name": "Peak Safety", "category": "Protection",
+          "values": { "gain": 0, "ceiling": -0.3, "lookahead": "10 ms", "release": 300, "link": 100, "true_peak": "on" } },
+        { "id": "short-delay", "name": "Short Delay", "category": "Protection",
+          "values": { "gain": 0, "ceiling": -1, "lookahead": "1 ms", "release": 150, "link": 100, "true_peak": "off" } },
+        { "id": "flattened", "name": "Flattened", "category": "Effects",
+          "values": { "gain": 20, "ceiling": -8, "lookahead": "1 ms", "release": 5, "link": 0, "true_peak": "off" } }
+    ]
+}

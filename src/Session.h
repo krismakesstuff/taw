@@ -4,6 +4,22 @@
 
 namespace taw
 {
+// A change to a hosted plugin's settings, made by a command or an agent, as the undo history keeps
+// it: parameters (0 to 1), or for a preset its whole state.
+struct PluginChange
+{
+    struct Value
+    {
+        juce::String id;
+        float before, after;
+    };
+
+    juce::ValueTree node; // the instrument track or INSERT
+    int plugin = 0;       // its PluginDescription::uniqueId, in case another is there by the time it's undone
+    std::vector<Value> values;
+    juce::MemoryBlock stateBefore, stateAfter;
+};
+
 // The session state tree plus the folder it lives in. Only the message thread touches this.
 class Session
 {
@@ -72,6 +88,10 @@ public:
     // Pass undo() to tree changes made by editing; pass nullptr for bookkeeping that shouldn't be
     // undone (the automatic arm/restore around a record pass, bounce settings).
     juce::UndoManager* undo() { return &undoManager; }
+
+    // Puts a plugin's settings back (forward: on again): set by the App that has the session, which
+    // has the plugins.
+    std::function<void (const PluginChange&, bool forward)> applyPluginChange;
 
     juce::ValueTree& tree() { return state; }
     const juce::ValueTree& tree() const { return state; }

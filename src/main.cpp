@@ -6,6 +6,7 @@
 #include "Library.h"
 #include "Plugins.h"
 #include "Safety.h"
+#include "StockPlugins.h"
 #include "Ui.h"
 #include "Video.h"
 
@@ -544,7 +545,9 @@ int main (int argc, char** argv)
                    "  taw my-song -t 3mic create my-song from the 3mic template\n"
                    "  taw --phone         a new session with the phone link on (taw my-song --phone: in my-song)\n"
                    "  taw --mcp           an MCP server for agents, editing the session open in taw\n"
-                   "                      (claude mcp add taw -- <path to taw> --mcp)\n\n"
+                   "                      (claude mcp add taw -- <path to taw> --mcp)\n"
+                   "  taw --install-plugins  copy taw's own plugins and presets to your plugin folders,\n"
+                   "                      for other DAWs (taw itself has them already)\n\n"
 #if JUCE_WINDOWS
                    "templates and device settings live in %APPDATA%\\taw");
 #else
@@ -561,6 +564,16 @@ int main (int argc, char** argv)
 
         return 0;
     }
+
+    // taw --install-plugins: the plugins that come with taw, and their presets, into your own plugin
+    // folders, so other DAWs find them too.
+    if (args[0] == "--install-plugins")
+        return taw::stock::install();
+
+    // taw --paramtest <folder>: checks setting plugins by name and value, presets and the
+    // OpenPresets reader, with no device.
+    if (args[0] == "--paramtest" && args.size() >= 2)
+        return taw::runPluginTests (juce::File::getCurrentWorkingDirectory().getChildFile (args[1]));
 
     // taw --plugintest <file.vst3> [rate]   load one plugin and play it the way the engine does: a
     // chord from the timeline, a stop, a key from the controller, a disarm. Checks its state
@@ -2891,7 +2904,7 @@ int main (int argc, char** argv)
                 if (t["inputSchema"]["type"].toString() == "object")
                     names.add (t["name"].toString());
 
-            check (names.size() == 15 && names.contains ("get_session") && names.contains ("run_command") && names.contains ("write_hits") && names.contains ("set_tempo")
+            check (names.size() == 19 && names.contains ("get_session") && names.contains ("run_command") && names.contains ("write_hits") && names.contains ("set_tempo")
                        && names.contains ("new_session"),
                    "tools/list: " + names.joinIntoString (", "));
             check (method ("ping", "{}")["result"].isObject(), "ping");
@@ -3475,13 +3488,13 @@ int main (int argc, char** argv)
                     const bool has = t["inputSchema"]["properties"].hasProperty ("session");
                     const auto name = t["name"].toString();
 
-                    if (name == "list_sessions" || name == "new_session")
+                    if (name == "list_sessions" || name == "new_session" || name == "search_presets" || name == "get_preset")
                         notListing = notListing && ! has;
                     else if (name != "open_session")
                         every = every && has;
                 }
 
-                check (every && notListing, "tools/list: every session tool takes session (list_sessions and new_session don't)");
+                check (every && notListing, "tools/list: every session tool takes session (list_sessions, new_session and the preset searches don't)");
             }
 
             // From the session screen.
@@ -3941,7 +3954,11 @@ int main (int argc, char** argv)
 
             auto r = app.execute (args[i]);
 
-            // Imports and bounces finish on their own threads; wait so results are in order.
+            // Imports and bounces finish on their own threads; wait so results are in order. (Plugins
+            // still loading have nothing to say: then it's this command's own message.)
+            app.message = r.message;
+            app.messageIsError = ! r.ok;
+
             while (app.hasBackgroundWork())
             {
                 juce::Thread::sleep (10);

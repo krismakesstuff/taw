@@ -134,7 +134,7 @@ const char* const verbs[] = { "r", "rec", "play", "stop", "mark", "click", "c", 
                               "a", "arm", "m", "mute", "s", "solo", "mon", "x", "i", "in", "v", "vol", "n", "name",
                               "sample", "audio", "remove", "rm", "pat", "sel", "copy", "cut", "paste", "dup", "repeat", "again", "del", "close", "open",
                               "inst", "ed", "edit", "scan", "midi", "stats", "phone", "fill",
-                              "bus", "out", ">", "send", "io", "count", "fx", "ins",
+                              "bus", "out", ">", "send", "io", "count", "fx", "ins", "set", "preset",
                               "pan", "mono", "stereo", "lowlat", "noise", "follow", "browse", "index", "library", "video", "keycast", "cam", "credits", "bv", "lane", "pt", "map", "unmap", "aw", "auto", "hub", "pl", "clip", "xfade", "declick", "kit", "note", "choke", "pad" };
 
 // Splits "i2" into verb "i" + argument "2". The longest known verb wins ("mon" over "m").
@@ -985,6 +985,13 @@ Result App::execute (const juce::String& line)
     if (onMix && (v == "fx" || v == "ins"))
         return editInserts ({ -1 }, p.args);
 
+    // mix set a ceiling -1 / mix preset a gentle: their settings.
+    if (onMix && v == "set")
+        return setPlugin ({ -1 }, p.rest);
+
+    if (onMix && v == "preset")
+        return presetCommand ({ -1 }, p.rest);
+
     // mix lane / mix lane ceiling / mix auto: the mix's automation, under the Mix row.
     if (p.mix && (v == "lane" || v == "auto"))
     {
@@ -995,7 +1002,7 @@ Result App::execute (const juce::String& line)
     }
 
     if (p.mix)
-        return Result::fail ("the mix takes v, m, fx, lane and auto, e.g. mix v -3, mix m, mix fx limiter, mix lane vol");
+        return Result::fail ("the mix takes v, m, ins, set, preset, lane and auto, e.g. mix v -3, mix m, mix ins limiter, mix set a ceiling -1");
 
     // Global verbs ------------------------------------------------------------
     // rec records the armed tracks (ctrl+space does the same); "1 rec" arms exactly track 1
@@ -1106,7 +1113,7 @@ Result App::execute (const juce::String& line)
 
         if (inst && what.isNotEmpty())
         {
-            if (! plugins.hasScanned())
+            if (! plugins.knowsAny())
                 return Result::fail (L"no plugins scanned yet \x2014 type scan (takes a moment), then add " + juce::String (count) + " inst " + what);
 
             const auto desc = plugins.findInstrument (what);
@@ -1580,6 +1587,14 @@ Result App::execute (const juce::String& line)
     // 2 fx valhalla / 2 fx b valhalla / 2 fx b (its window) / 2 fx b x|off|on / 2 fx b>d / 2 fx (picker)
     if (v == "fx")
         return editInserts (targets, p.args);
+
+    // 2 set b threshold -20 / 2 set ratio up 1 / 3 set inst brightness 40 / 2 set b (lists them)
+    if (v == "set")
+        return setPlugin (targets, p.rest);
+
+    // 2 preset b warm vocal / 2 preset b next / 2 preset b (lists them)
+    if (v == "preset")
+        return presetCommand (targets, p.rest);
 
     // 2 send verb / 2 send b -6 / 2 send b pre|post|off|on|x / 2 send (lists them)
     if (v == "send")

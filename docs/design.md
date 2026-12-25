@@ -730,6 +730,55 @@ Stereo one. Typed names pick the same way.
 - Bounces route the same way: live playback and bounces share `routeTrack`.
 - Up to 32 buses. A bus plays even while stopped, so monitored inputs and tails reach it.
 
+### Settings and presets by name
+
+Any hosted plugin's settings and presets, without its window: taw's own and everyone else's
+(`src/PluginParams.*`).
+
+```
+[tracks | mix] set    [slot] [words [value]]      # slot: a to e, or inst
+[tracks | mix] preset [slot] [words | next | prev]
+```
+
+| Command | Meaning |
+|---|---|
+| `2 set b threshold -20` | a setting of insert B, in the plugin's own units |
+| `2 set ratio up` / `up 1` / `down 3` | a step, or that much in its units |
+| `2 set b ratio reset` / `2 set b reset` | that setting, or all of them, at their defaults |
+| `3 set inst brightness 40` / `mix set a ceiling -1` | the instrument; the mix's inserts |
+| `2 set b` / `2 set b cut` | what its settings are now (the ones the words match); one that takes choices lists them |
+| `2 preset b warm vocal` | the preset with that name, else the first whose name, category or tags have those words |
+| `2 preset b next` / `prev` / `2 preset b` | through the list; the list, with the last one loaded |
+
+- **Which plugin.** With no slot: the track's only plugin, else the one whose settings (or
+  presets) the words fit best. When several fit equally it does nothing and says which there are.
+- **Which setting.** Every word starts a word of the name, in order (`src/ParamLanguage.h`, shared
+  with taw's own plugins, whose windows take the same lines). A VST3's own parameter IDs reach a
+  host as numbers, so only names work here.
+- **Values** are read by the plugin itself, then checked by what it says the result is: plugins
+  differ in the text they take, and some answer nonsense. When its answer doesn't show the number
+  asked for, the value that does is looked for; a plugin with no units takes `40`, `40%` or `0.4`.
+- **One undo step each**, which puts the setting (or for a preset the plugin's whole state) back,
+  if that plugin is still there. The state file is marked as changed, and a stopped or closed
+  engine runs one silent block first, since a VST3 only takes a change while it processes.
+- A setting with an automation lane goes back to the lane on play; the message says so.
+
+**Presets** come from [OpenPresets](https://github.com/krismakesstuff/openpresets) files (`src/OpenPresets.*`): JSON
+beside a plugin's presets saying what each is for. A plugin with none has no presets here (its own
+window still has its own). Matched to plugins by VST3 class ID; read from the user's folder, then
+everyone's, then the ones that come with taw, the first to name a preset winning. A preset loads
+from a `.vstpreset` file or by setting parameters; one with only steps to follow by hand shows them.
+The files are other people's: a bad one is skipped with its reason, there are limits on size,
+nesting and count, preset paths can't be absolute, hold `..` or lead out of the preset folder (by a
+link either), and descriptions are only ever text. On Linux, where the format names no preset
+folder, taw looks in `~/.vst3/presets`, `/usr/share/vst3/presets` and `/usr/local/share/vst3/presets`.
+
+**taw's own plugins** (`plugins/`) sit in a `plugins` folder beside the taw binary and are listed
+without a scan, read from each bundle's `moduleinfo.json` (nothing is loaded). A copy of one found by a scan is
+hidden behind it. `taw --install-plugins` copies them, their presets and OpenPresets files to your
+own plugin folders for other DAWs, and only when asked: it says what it did, replaces a plugin only if
+it's the same one (by class ID), and leaves a preset you changed as it is.
+
 ## Mono, stereo and pan
 
 A track is mono or stereo. Audio tracks are mono unless they play a stereo clip, or are set:
@@ -905,6 +954,11 @@ client) work in the one open in a running taw while you record and audition in i
   all` the whole lane. The lane is made if needed and opened under its track (not over open
   playlists), and its name lights up like other agent edits. `get_track` and `get_session`
   (`mix_automation`) read lanes back.
+- **Plugins:** `get_parameters` lists one's settings; `set_parameters` sets several at once, in its
+  units or 0 to 1, all or none, as one undo step. `search_presets` (words, kind, plugin, tags; ten at a
+  time), `get_preset` (what it's for and how to use it) and `load_preset` work as `preset` does. The
+  two searches need no session. Preset descriptions are passed on as data, marked as other
+  people's text.
 - **Sessions:** `list_sessions` (recent and in the sessions folder, the templates, which is
   open), `new_session` (a name, dated as yours are, in the sessions folder, from a template) and
   `open_session` (a folder or name). On the session screen they happen at once (`taw --mcp` with
@@ -1615,16 +1669,19 @@ threads at low priority so it doesn't crowd the audio.
   `TAW_WARNINGS_AS_ERRORS` makes any warning an error, on taw's files only; CI turns it on,
   local builds leave it off so a stray warning doesn't stop work in progress.
 - **Tests:** the self-tests that need no audio device (`--keycasttest`, `--counttest`,
-  `--livetest`, `--cliptest`, `--paralleltest`, `--bouncetest`, `--mcptest`, and `--keytest` on macOS),
-  each exiting non-zero on a failure. The others need a device, plugins or files.
+  `--livetest`, `--cliptest`, `--paralleltest`, `--bouncetest`, `--mcptest`, `--paramtest`, and `--keytest` on macOS),
+  each exiting non-zero on a failure. `--paramtest <folder>` checks values, presets and the
+  OpenPresets reader, and with the `plugins` folder beside taw, one of taw's own plugins too. Each of those has its own
+  tests: `taw_<name>_check test` (the plugin alone) and the target `taw_<name>_verify` (the built VST3 in a host).
+  The others need a device, plugins or files.
 - **CI** (`.github/workflows/ci.yml`, every pull request and push to `main`): Windows with
   MSVC (build and self-tests), Windows with clang-cl (taw's files only, so the Windows-only
   code meets clang's rules too), macOS on Apple Silicon (build and self-tests), all with
-  warnings as errors.
+  warnings as errors. Both builds make taw's plugins and their presets and run their tests.
 - **Releases** come only from pushing the `publish` branch (`.github/workflows/release.yml`,
   steps in `docs/releasing.md`): it builds and tests both platforms, then drafts a GitHub
   release for the version in `CMakeLists.txt` with that version's `CHANGELOG.md` notes, the
-  zips (Windows x64 with FFmpeg's DLLs; macOS arm64, 13 and later, with the hub app and driver),
+  zips (Windows x64 with FFmpeg's DLLs; macOS arm64, 13 and later, with the hub app and driver; both with the `plugins` folder),
   FFmpeg's source and `SHA256SUMS.txt`. Publishing the draft tags the commit. A version that
   already has a tag stops the run before anything builds. Downloads aren't signed yet: the
   README covers SmartScreen and macOS's quarantine. `v0.1.0` tags the first playable

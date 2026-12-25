@@ -1,0 +1,168 @@
+{
+  "presets": [
+    {
+      "id": "vocal-smooth",
+      "name": "Smooth Vocal",
+      "category": "Vocal",
+      "values": {
+        "threshold": -18,
+        "ratio": 3,
+        "knee": 12,
+        "attack": 8,
+        "release": 140,
+        "sc_hpf": 100,
+        "makeup": 5.5
+      }
+    },
+    {
+      "id": "vocal-catch-peaks",
+      "name": "Vocal Peak Catch",
+      "category": "Vocal",
+      "values": {
+        "threshold": -12,
+        "ratio": 8,
+        "knee": 3,
+        "attack": 0.8,
+        "release": 60,
+        "sc_hpf": 120,
+        "makeup": 3
+      }
+    },
+    {
+      "id": "spoken-word",
+      "name": "Spoken Word",
+      "category": "Vocal",
+      "values": {
+        "threshold": -22,
+        "ratio": 4,
+        "knee": 10,
+        "attack": 4,
+        "release": 220,
+        "sc_hpf": 100,
+        "makeup": 10
+      }
+    },
+    {
+      "id": "drum-bus-punch",
+      "name": "Drum Bus Punch",
+      "category": "Drums",
+      "values": {
+        "threshold": -20,
+        "ratio": 4,
+        "knee": 6,
+        "attack": 30,
+        "release": 90,
+        "sc_hpf": 100,
+        "makeup": 2.5
+      }
+    },
+    {
+      "id": "parallel-drums",
+      "name": "Parallel Drums",
+      "category": "Drums",
+      "values": {
+        "threshold": -42,
+        "ratio": 12,
+        "knee": 6,
+        "attack": 1,
+        "release": 70,
+        "makeup": 20,
+        "mix": 30
+      }
+    },
+    {
+      "id": "kick-click",
+      "name": "Kick Click",
+      "category": "Drums",
+      "values": {
+        "threshold": -20,
+        "ratio": 6,
+        "knee": 2,
+        "attack": 18,
+        "release": 100,
+        "makeup": 3
+      }
+    },
+    {
+      "id": "bass-steady",
+      "name": "Steady Bass",
+      "category": "Bass",
+      "values": {
+        "threshold": -20,
+        "ratio": 5,
+        "knee": 8,
+        "attack": 15,
+        "release": 250,
+        "makeup": 9
+      }
+    },
+    {
+      "id": "acoustic-guitar",
+      "name": "Acoustic Guitar",
+      "category": "Guitar",
+      "values": {
+        "threshold": -20,
+        "ratio": 2.5,
+        "knee": 12,
+        "attack": 20,
+        "release": 160,
+        "sc_hpf": 120,
+        "makeup": 6
+      }
+    },
+    {
+      "id": "mix-glue",
+      "name": "Mix Glue",
+      "category": "Mix Bus",
+      "values": {
+        "threshold": -14,
+        "ratio": 2,
+        "knee": 8,
+        "attack": 30,
+        "release": 300,
+        "sc_hpf": 90,
+        "makeup": 1
+      }
+    },
+    {
+      "id": "slow-leveller",
+      "name": "Slow Leveller",
+      "category": "Mix Bus",
+      "values": {
+        "threshold": -22,
+        "ratio": 2,
+        "knee": 24,
+        "attack": 120,
+        "release": 1200,
+        "makeup": 6
+      }
+    },
+    {
+      "id": "sidechain-duck",
+      "name": "Sidechain Duck",
+      "category": "Sidechain",
+      "values": {
+        "threshold": -28,
+        "ratio": 6,
+        "knee": 4,
+        "attack": 1,
+        "release": 160,
+        "sidechain": "external"
+      }
+    },
+    {
+      "id": "voice-over-duck",
+      "name": "Voice-Over Duck",
+      "category": "Sidechain",
+      "values": {
+        "threshold": -30,
+        "ratio": 2,
+        "knee": 6,
+        "attack": 40,
+        "release": 900,
+        "sc_hpf": 100,
+        "sidechain": "external"
+      }
+    }
+  ]
+}

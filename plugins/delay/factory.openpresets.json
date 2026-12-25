@@ -1,0 +1,429 @@
+{
+  "openpresets": "0.1",
+  "plugin": {
+    "name": "taw Delay",
+    "vendor": "taw",
+    "version": "1.0.0",
+    "kind": "audio-effect",
+    "ids": {
+      "vst3": "ABCDEF019182FAEB5461776154774465"
+    }
+  },
+  "presets": [
+    {
+      "id": "slapback",
+      "name": "Slapback",
+      "author": "taw",
+      "category": "Short",
+      "description": "One short, slightly driven echo at 115 ms with a much quieter second one, with the lows and the top taken off. Suits vocals and electric guitar.",
+      "tags": [
+        "vocal",
+        "guitar",
+        "delay",
+        "slapback",
+        "short",
+        "warm"
+      ],
+      "source": "audio",
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Short/Slapback.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Short",
+            "Slapback"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "doubler",
+      "name": "Doubler",
+      "author": "taw",
+      "category": "Short",
+      "description": "A single copy at 17 ms on the left and 26 ms on the right, each drifting slightly in time. Spreads a mono part across the stereo field, with no audible echo.",
+      "tags": [
+        "vocal",
+        "guitar",
+        "delay",
+        "doubler",
+        "wide",
+        "modulated"
+      ],
+      "source": "audio",
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Short/Doubler.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Short",
+            "Doubler"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dotted-eighth",
+      "name": "Dotted Eighth",
+      "author": "taw",
+      "category": "In Time",
+      "description": "Clear dotted eighth-note repeats that lose about 8 dB each time and darken a little. Suits picked guitar, synth arpeggios and lead lines.",
+      "tags": [
+        "guitar",
+        "synth",
+        "delay",
+        "rhythmic",
+        "tempo-synced"
+      ],
+      "source": "audio",
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "In Time/Dotted Eighth.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "In Time",
+            "Dotted Eighth"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "quarter",
+      "name": "Quarter Note",
+      "author": "taw",
+      "category": "In Time",
+      "description": "Quarter-note repeats, mixed low and fading in three or four, with the top rolled off so they stay behind the source. Suits lead vocals.",
+      "tags": [
+        "vocal",
+        "delay",
+        "tempo-synced",
+        "dark",
+        "subtle"
+      ],
+      "source": "audio",
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "In Time/Quarter Note.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "In Time",
+            "Quarter Note"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "eighth-against-dotted",
+      "name": "Eighth Against Dotted",
+      "author": "taw",
+      "category": "In Time",
+      "description": "Eighth-note repeats on the left against dotted eighths on the right, making a busy pattern between the two sides. Suits plucks, arpeggios and muted guitar.",
+      "tags": [
+        "synth",
+        "guitar",
+        "delay",
+        "rhythmic",
+        "tempo-synced",
+        "wide"
+      ],
+      "source": "audio",
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "In Time/Eighth Against Dotted.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "In Time",
+            "Eighth Against Dotted"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ping-pong",
+      "name": "Ping-Pong Eighths",
+      "author": "taw",
+      "category": "Ping-Pong",
+      "description": "Eighth-note repeats that start on the left and alternate from side to side, fading over about ten. Suits leads, plucks and percussion.",
+      "tags": [
+        "synth",
+        "percussion",
+        "delay",
+        "ping-pong",
+        "tempo-synced",
+        "wide"
+      ],
+      "source": "audio",
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Ping-Pong/Ping-Pong Eighths.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Ping-Pong",
+            "Ping-Pong Eighths"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "triplet-bounce",
+      "name": "Triplet Bounce",
+      "author": "taw",
+      "category": "Ping-Pong",
+      "description": "Eighth-note triplets alternating between the sides and fading slowly, bright but with the lows removed. Gives straight drum and synth patterns a triplet feel.",
+      "tags": [
+        "drums",
+        "synth",
+        "delay",
+        "ping-pong",
+        "triplet",
+        "bright"
+      ],
+      "source": "audio",
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Ping-Pong/Triplet Bounce.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Ping-Pong",
+            "Triplet Bounce"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dub",
+      "name": "Dub",
+      "author": "taw",
+      "category": "Character",
+      "description": "Long dotted-quarter repeats, driven and band-limited, that get darker each time and carry on for several bars. Suits snare hits, chord stabs and single vocal words.",
+      "tags": [
+        "drums",
+        "vocal",
+        "delay",
+        "dub",
+        "dark",
+        "driven",
+        "long"
+      ],
+      "source": "audio",
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Character/Dub.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Character",
+            "Dub"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "tape-wobble",
+      "name": "Tape Wobble",
+      "author": "taw",
+      "category": "Character",
+      "description": "Warm, lightly driven repeats at 340 ms, free of the tempo, whose pitch wavers slowly and differently on each side. Suits guitar, electric piano and vocals.",
+      "tags": [
+        "guitar",
+        "keys",
+        "delay",
+        "tape",
+        "warm",
+        "modulated"
+      ],
+      "source": "audio",
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Character/Tape Wobble.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Character",
+            "Tape Wobble"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "lo-fi",
+      "name": "Lo-Fi",
+      "author": "taw",
+      "category": "Character",
+      "description": "Mono eighth-note repeats squeezed into a narrow band of mids, heavily driven, with a quick waver. Suits drum loops, vocal throws and transitions.",
+      "tags": [
+        "drums",
+        "vocal",
+        "delay",
+        "lo-fi",
+        "distorted",
+        "mono"
+      ],
+      "source": "audio",
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Character/Lo-Fi.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Character",
+            "Lo-Fi"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "long-ambient",
+      "name": "Long Ambient",
+      "author": "taw",
+      "category": "Ambient",
+      "description": "Half notes on the right against dotted halves on the left, soft and slowly drifting, building into a wide wash that takes many seconds to clear. Suits pads, swells and sparse guitar.",
+      "tags": [
+        "pad",
+        "guitar",
+        "delay",
+        "ambient",
+        "long",
+        "wide",
+        "modulated"
+      ],
+      "source": "audio",
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Ambient/Long Ambient.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Ambient",
+            "Long Ambient"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "send-dotted-eighth",
+      "name": "Send, Dotted Eighth",
+      "author": "taw",
+      "category": "Sends",
+      "description": "Dotted eighth-note repeats with no dry sound, filtered at both ends. For a delay bus fed by sends.",
+      "tags": [
+        "send",
+        "vocal",
+        "delay",
+        "tempo-synced",
+        "wet-only"
+      ],
+      "source": "audio",
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Sends/Send Dotted Eighth.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Sends",
+            "Send, Dotted Eighth"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "send-ping-pong",
+      "name": "Send, Ping-Pong Quarters",
+      "author": "taw",
+      "category": "Sends",
+      "description": "Quarter-note repeats alternating left and right with no dry sound, filtered at both ends. For a delay bus fed by sends.",
+      "tags": [
+        "send",
+        "delay",
+        "ping-pong",
+        "tempo-synced",
+        "wet-only",
+        "wide"
+      ],
+      "source": "audio",
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Sends/Send Ping-Pong Quarters.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Sends",
+            "Send, Ping-Pong Quarters"
+          ]
+        }
+      ]
+    }
+  ]
+}

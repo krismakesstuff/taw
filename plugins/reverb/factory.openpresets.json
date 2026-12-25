@@ -1,0 +1,389 @@
+{
+  "openpresets": "0.1",
+  "plugin": {
+    "name": "taw Reverb",
+    "vendor": "taw",
+    "version": "1.0.0",
+    "kind": "audio-effect",
+    "ids": {
+      "vst3": "ABCDEF019182FAEB5461776154775265"
+    }
+  },
+  "presets": [
+    {
+      "id": "small-room",
+      "name": "Small Room",
+      "author": "taw",
+      "category": "Rooms",
+      "description": "Very short room, mostly early reflections, with softened highs and a slightly narrowed image. Puts a dry, close recording in a small space without an audible tail.",
+      "tags": [
+        "guitar",
+        "reverb",
+        "room",
+        "short",
+        "natural"
+      ],
+      "source": "audio",
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Rooms/Small Room.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Rooms",
+            "Small Room"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "drum-room",
+      "name": "Drum Room",
+      "author": "taw",
+      "category": "Rooms",
+      "description": "Short room of about 0.7 seconds with strong early reflections; the lows die away faster than the mids. Suits drum kits and percussion that need space without a boomy tail.",
+      "tags": [
+        "drums",
+        "reverb",
+        "room",
+        "short",
+        "punchy"
+      ],
+      "source": "audio",
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Rooms/Drum Room.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Rooms",
+            "Drum Room"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ambience",
+      "name": "Ambience",
+      "author": "taw",
+      "category": "Rooms",
+      "description": "Quarter-second burst of dense early reflections with bright highs, no low end and almost no tail. Adds width and air to close-miked percussion, guitar or dialogue.",
+      "tags": [
+        "drums",
+        "reverb",
+        "ambience",
+        "short",
+        "bright",
+        "wide"
+      ],
+      "source": "audio",
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Rooms/Ambience.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Rooms",
+            "Ambience"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "chamber",
+      "name": "Chamber",
+      "author": "taw",
+      "category": "Chambers",
+      "description": "Medium-short reverb of a little over a second, with reflections and tail about evenly heard and gently softened highs. Suits vocals, strings and acoustic guitar.",
+      "tags": [
+        "vocal",
+        "reverb",
+        "chamber",
+        "medium",
+        "smooth"
+      ],
+      "source": "audio",
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Chambers/Chamber.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Chambers",
+            "Chamber"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "medium-hall",
+      "name": "Medium Hall",
+      "author": "taw",
+      "category": "Halls",
+      "description": "Hall of just over two seconds after a 20 ms pre-delay, with highs that fade about twice as fast as the mids. Suits strings, piano and ballad vocals.",
+      "tags": [
+        "strings",
+        "reverb",
+        "hall",
+        "medium",
+        "natural"
+      ],
+      "source": "audio",
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Halls/Medium Hall.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Halls",
+            "Medium Hall"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "large-hall",
+      "name": "Large Hall",
+      "author": "taw",
+      "category": "Halls",
+      "description": "Long, wide hall of about four and a half seconds that swells in slowly and darkens as it fades. Suits orchestral parts, choirs and sparse piano.",
+      "tags": [
+        "orchestral",
+        "reverb",
+        "hall",
+        "long",
+        "warm"
+      ],
+      "source": "audio",
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Halls/Large Hall.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Halls",
+            "Large Hall"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "bright-plate",
+      "name": "Bright Plate",
+      "author": "taw",
+      "category": "Plates",
+      "description": "Dense plate-like tail of under two seconds with no separate early reflections, thin lows and highs that last nearly as long as the mids. Suits snare, percussion and vocals that need to stay bright.",
+      "tags": [
+        "snare",
+        "reverb",
+        "plate",
+        "medium",
+        "bright"
+      ],
+      "source": "audio",
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Plates/Bright Plate.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Plates",
+            "Bright Plate"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "vocal-plate",
+      "name": "Vocal Plate",
+      "author": "taw",
+      "category": "Plates",
+      "description": "Smooth plate-like tail of about one and a half seconds, held back by a 45 ms pre-delay so the words stay clear, with the lows cut below 250 Hz. Suits lead vocals.",
+      "tags": [
+        "vocal",
+        "reverb",
+        "plate",
+        "medium",
+        "smooth",
+        "clear"
+      ],
+      "source": "audio",
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Plates/Vocal Plate.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Plates",
+            "Vocal Plate"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "pad-wash",
+      "name": "Pad Wash",
+      "author": "taw",
+      "category": "Long",
+      "description": "Slow-building tail of about 14 seconds with audible pitch movement, thinned lows and highs that fade early, mixed evenly with the dry sound. Suits pads, drones and held chords.",
+      "tags": [
+        "pad",
+        "reverb",
+        "long",
+        "modulated",
+        "wide",
+        "slow-attack"
+      ],
+      "source": "audio",
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Long/Pad Wash.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Long",
+            "Pad Wash"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dark-cavern",
+      "name": "Dark Cavern",
+      "author": "taw",
+      "category": "Long",
+      "description": "Six-second tail cut above 2.5 kHz, with lows that last longest, after a 60 ms pre-delay. Suits sound effects, low drones and distant percussion.",
+      "tags": [
+        "reverb",
+        "long",
+        "dark",
+        "distant"
+      ],
+      "source": "audio",
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Long/Dark Cavern.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Long",
+            "Dark Cavern"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "hall-send",
+      "name": "Hall Send",
+      "author": "taw",
+      "category": "Sends",
+      "description": "Hall of about two and a half seconds with no dry signal, for a reverb bus fed by sends. Lows are cut below 200 Hz so several tracks can share it without mud.",
+      "tags": [
+        "bus",
+        "send",
+        "reverb",
+        "hall",
+        "wet-only"
+      ],
+      "source": "audio",
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Sends/Hall Send.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Sends",
+            "Hall Send"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "room-send",
+      "name": "Room Send",
+      "author": "taw",
+      "category": "Sends",
+      "description": "Short room of 0.6 seconds with strong early reflections and no dry signal, for a reverb bus fed by sends. Suits placing drums, guitars and backing vocals in one space.",
+      "tags": [
+        "bus",
+        "send",
+        "reverb",
+        "room",
+        "short",
+        "wet-only"
+      ],
+      "source": "audio",
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Sends/Room Send.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Sends",
+            "Room Send"
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,502 @@
+{
+  "openpresets": "0.1",
+  "plugin": {
+    "name": "taw Grain",
+    "vendor": "taw",
+    "version": "1.0.0",
+    "kind": "instrument",
+    "ids": {
+      "vst3": "ABCDEF019182FAEB5461776154774772"
+    }
+  },
+  "presets": [
+    {
+      "id": "slow-vowels",
+      "name": "Slow Vowels",
+      "author": "taw",
+      "category": "Pads",
+      "description": "Slow pad that moves between vowel sounds over about twelve seconds, wide and smooth. Suits held chords.",
+      "tags": [
+        "pad",
+        "vocal",
+        "slow-attack",
+        "wide",
+        "evolving"
+      ],
+      "source": "audio",
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Pads/Slow Vowels.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Pads",
+            "Slow Vowels"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "bowed-strings",
+      "name": "Bowed Strings",
+      "author": "taw",
+      "category": "Pads",
+      "description": "Mellow string-like pad with a gentle ensemble blur and some stereo spread. Suits sustained chords under other parts.",
+      "tags": [
+        "pad",
+        "strings",
+        "warm",
+        "slow-attack"
+      ],
+      "source": "audio",
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Pads/Bowed Strings.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Pads",
+            "Bowed Strings"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "harmonic-haze",
+      "name": "Harmonic Haze",
+      "author": "taw",
+      "category": "Pads",
+      "description": "Airy pad in which single overtones fade in and out across the stereo image, some an octave away. Long attack and release; suits sparse chords.",
+      "tags": [
+        "pad",
+        "airy",
+        "evolving",
+        "slow-attack",
+        "wide"
+      ],
+      "source": "audio",
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Pads/Harmonic Haze.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Pads",
+            "Harmonic Haze"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "scattered-voices",
+      "name": "Scattered Voices",
+      "author": "taw",
+      "category": "Textures",
+      "description": "Short vocal fragments at uneven times, jumping between speakers and octaves while keeping the note. Suits backgrounds and transitions.",
+      "tags": [
+        "texture",
+        "vocal",
+        "scattered",
+        "rhythmic",
+        "wide"
+      ],
+      "source": "audio",
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Textures/Scattered Voices.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Textures",
+            "Scattered Voices"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dust",
+      "name": "Dust",
+      "author": "taw",
+      "category": "Textures",
+      "description": "Sparse, tiny pitched ticks at irregular times across the stereo image and three octaves. Suits a quiet layer over other sounds.",
+      "tags": [
+        "texture",
+        "sparse",
+        "percussive",
+        "bright",
+        "wide"
+      ],
+      "source": "audio",
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Textures/Dust.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Textures",
+            "Dust"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "grain-piano",
+      "name": "Grain Piano",
+      "author": "taw",
+      "category": "Keys",
+      "description": "Piano-like keys that start bright and dull as they decay, with a slightly blurred tone. Suits chords and simple melodies.",
+      "tags": [
+        "keys",
+        "piano",
+        "soft",
+        "decaying"
+      ],
+      "source": "audio",
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Keys/Grain Piano.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Keys",
+            "Grain Piano"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "drawbar-cloud",
+      "name": "Drawbar Cloud",
+      "author": "taw",
+      "category": "Keys",
+      "description": "Organ tone that holds steady while a key is down, with a light flutter from its grains. Suits held chords and comping.",
+      "tags": [
+        "keys",
+        "organ",
+        "sustained",
+        "warm"
+      ],
+      "source": "audio",
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Keys/Drawbar Cloud.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Keys",
+            "Drawbar Cloud"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sync-pluck",
+      "name": "Sync Pluck",
+      "author": "taw",
+      "category": "Plucks",
+      "description": "Short, bright pluck with a fast downward sweep of overtones on each note. Suits arpeggios and sequences.",
+      "tags": [
+        "pluck",
+        "bright",
+        "short",
+        "sync"
+      ],
+      "source": "audio",
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Plucks/Sync Pluck.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Plucks",
+            "Sync Pluck"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "bell-grains",
+      "name": "Bell Grains",
+      "author": "taw",
+      "category": "Plucks",
+      "description": "Bell-like pluck an octave up, metallic at the start and close to a sine by the end, with some grains an octave away. Suits slow melodies.",
+      "tags": [
+        "pluck",
+        "bell",
+        "metallic",
+        "decaying",
+        "wide"
+      ],
+      "source": "audio",
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Plucks/Bell Grains.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Plucks",
+            "Bell Grains"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "square-sub",
+      "name": "Square Sub",
+      "author": "taw",
+      "category": "Bass",
+      "description": "Steady mono bass an octave down, dark and hollow with a short filtered attack. Centred, one note at a time; suits simple bass lines.",
+      "tags": [
+        "bass",
+        "mono",
+        "dark",
+        "sub"
+      ],
+      "source": "audio",
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Bass/Square Sub.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Bass",
+            "Square Sub"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "metal-bass",
+      "name": "Metal Bass",
+      "author": "taw",
+      "category": "Bass",
+      "description": "Mono bass with a clanging, metallic attack that settles into a round, nearly pure tone. Suits moving bass lines with space between notes.",
+      "tags": [
+        "bass",
+        "mono",
+        "metallic",
+        "punchy"
+      ],
+      "source": "audio",
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Bass/Metal Bass.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Bass",
+            "Metal Bass"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "pulse-lead",
+      "name": "Pulse Lead",
+      "author": "taw",
+      "category": "Leads",
+      "description": "Bright mono lead whose pulse width moves slowly, slightly thickened by detuned grains. Suits melodies over a full mix.",
+      "tags": [
+        "lead",
+        "mono",
+        "bright",
+        "moving"
+      ],
+      "source": "audio",
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Leads/Pulse Lead.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Leads",
+            "Pulse Lead"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "drawn-lead",
+      "name": "Drawn Lead",
+      "author": "taw",
+      "category": "Leads",
+      "description": "Buzzy mono lead with a grainy, uneven tone that shifts slightly from moment to moment. Suits short phrases and riffs.",
+      "tags": [
+        "lead",
+        "mono",
+        "buzzy",
+        "rough"
+      ],
+      "source": "audio",
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Leads/Drawn Lead.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Leads",
+            "Drawn Lead"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "low-organ-drone",
+      "name": "Low Organ Drone",
+      "author": "taw",
+      "category": "Drones",
+      "description": "Low drone two octaves down that shifts slowly between organ tones, fading in over three seconds. Suits a single held note.",
+      "tags": [
+        "drone",
+        "dark",
+        "low",
+        "evolving",
+        "slow-attack"
+      ],
+      "source": "audio",
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Drones/Low Organ Drone.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Drones",
+            "Low Organ Drone"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "metal-drone",
+      "name": "Metal Drone",
+      "author": "taw",
+      "category": "Drones",
+      "description": "Metallic drone with overtones that slide up and down inside long grains, wide and unsettled. Suits tension beds and single held notes.",
+      "tags": [
+        "drone",
+        "metallic",
+        "evolving",
+        "wide",
+        "tense"
+      ],
+      "source": "audio",
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Drones/Metal Drone.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Drones",
+            "Metal Drone"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "reverse-swarm",
+      "name": "Reverse Swarm",
+      "author": "taw",
+      "category": "FX",
+      "description": "Swarm of short grains at scattered pitches that rises in brightness over three seconds. Has no clear note; suits build-ups and transitions.",
+      "tags": [
+        "sound-effect",
+        "riser",
+        "atonal",
+        "noisy",
+        "wide"
+      ],
+      "source": "audio",
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "FX/Reverse Swarm.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "FX",
+            "Reverse Swarm"
+          ]
+        }
+      ]
+    }
+  ]
+}

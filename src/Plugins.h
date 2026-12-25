@@ -45,7 +45,7 @@ public:
     bool sidechainOn() const;
     bool setSidechain (bool on);
 
-    juce::MemoryBlock getState() const;
+    juce::MemoryBlock getState();
     void setState (const juce::MemoryBlock&);
 
     // Its parameters, for automation: the ones it lets a host automate, by index, with the ID
@@ -56,12 +56,22 @@ public:
         juce::String id, name;
     };
     std::vector<Parameter> parameters() const;
+    std::vector<Parameter> settable() const; // and the ones it doesn't (a lookahead): for setting by hand
     int findParameter (const juce::String& id) const; // its index, or -1
     float getParameter (int index) const;             // 0 to 1
     juce::String parameterText (int index, float value) const; // as the plugin shows it ("1.2 kHz")
 
+    juce::AudioProcessorParameter* parameter (int index) const; // nullptr: no such one
+
     // Any thread (automation sets it from the audio thread): goes with the next block.
     void setParameter (int index, float value);
+
+    // Settings changed by a command or an agent. A plugin hears of a parameter with its next
+    // block of audio, so when none is coming (no device: taw --exec, a closed session) getState
+    // gives it a silent one first, or the change would be missing from what's saved.
+    void change (int index, float value);
+    juce::String classId() const;                      // the VST3 class ID, 32 hex digits ("" for others)
+    bool loadPreset (const juce::MemoryBlock& vstpreset); // false: it wouldn't take it (it's as it was)
 
     const juce::PluginDescription& description() const { return desc; }
     int latency() const { return plugin->getLatencySamples(); } // samples it delays its output by
@@ -100,6 +110,17 @@ public:
 
 private:
     juce::Optional<PositionInfo> getPosition() const override;
+    void flushChanges();
+    void blockDone() // audio thread
+    {
+        if (changesWaiting.load() > 0)
+            --changesWaiting;
+
+        lastBlockAt = juce::Time::getMillisecondCounter();
+    }
+
+    std::atomic<int> changesWaiting { 0 };         // change(): blocks until the plugin has it for sure (one may be half done)
+    std::atomic<juce::uint32> lastBlockAt { 0 };   // when that was (ms counter)
 
     std::unique_ptr<juce::AudioPluginInstance> plugin;
     juce::PluginDescription desc;
@@ -145,6 +166,7 @@ public:
     ~PluginCatalog();
 
     bool hasScanned() const { return cacheFile.existsAsFile(); }
+    bool knowsAny() const { return hasScanned() || list.getNumTypes() > 0; } // the ones that come with taw need no scan
 
     // Non-blocking: call scanStep every frame until it returns false.
     void startScan (bool retryFailed = false);
@@ -179,7 +201,8 @@ private:
     void save() const;
     void finish (ScanJob&, bool exited);
     juce::String nameOf (const juce::String& plugin) const; // a file's name, or an Audio Unit's
-    bool shadowed (const juce::PluginDescription&) const;   // an Audio Unit also here as a VST3
+    bool shadowed (const juce::PluginDescription&) const;   // an Audio Unit also here as a VST3, or a second copy of taw's own
+    void addStock();                                        // the plugins that come with taw
 
     juce::AudioPluginFormatManager formats;
     juce::KnownPluginList list;

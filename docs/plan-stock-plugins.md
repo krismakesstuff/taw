@@ -1,8 +1,8 @@
 # Plan: stock plugins
 
 Status (2026-12-25): built, on branch `claude/awesome-goldberg-rmn9kt`. Still to do: listening to the
-presets and marking their descriptions reviewed, and merging `smart-tool`, which gives the
-compressor its external sidechain in taw.
+presets and marking their descriptions reviewed. The compressor's external sidechain works in taw:
+`2 ins a key 1`, then `2 set a sidechain external`.
 
 Seven VST3 plugins that come with taw: EQ, compressor, limiter, reverb, delay, an additive synth
 and a wavetable granular synth. They are also the worked examples for

@@ -41,6 +41,7 @@ TAW_ID (clickDb)
 TAW_ID (countIn)     // clicks before recording starts (0 = none)
 TAW_ID (countInWhen) // "rec" (starting a recording) | "always" (plain playback too)
 TAW_ID (mixDb)
+TAW_ID (mixMute) // bool: the mix is silent in your ears (bounces ignore it); not automatable
 TAW_ID (loop) // bool
 TAW_ID (loopStart)
 TAW_ID (loopEnd)
@@ -52,6 +53,7 @@ TAW_ID (videoStart)   // ...where its first frame is on the timeline, samples (n
 TAW_ID (videoOffset)  // ...frames it's shown late (negative: early), for a screen that lags
 TAW_ID (videoShown)   // ...its window is open
 TAW_ID (videoWindow)  // ...where the window was (JUCE's window state string)
+TAW_ID (videoFollow)  // ...switch to a newer version of it (name_v002.mp4) when one is rendered
 
 TAW_ID (kind)         // TRACK: "audio" (default) | "sample" | "instrument" | "bus". Never "type": that key is the node type in JSON.
 TAW_ID (busId)        // bus track: what outputs and sends call it (stays put when tracks move or get renamed)
@@ -61,6 +63,7 @@ TAW_ID (to)           // SEND: the busId it feeds
 TAW_ID (db)           // SEND: level in dB
 TAW_ID (pre)          // SEND: before the track's fader (default after)
 TAW_ID (bypass)       // INSERT: skipped (the plugin stays loaded)
+TAW_ID (key)          // INSERT: sidechain, the uid of the track its key input hears (absent = none)
 TAW_ID (plugin)       // instrument track or INSERT: the plugin's identifier (PluginDescription::createIdentifierString)
 TAW_ID (pluginName)   // ...and its name, to find it again if the identifier changes
 TAW_ID (pluginState)  // ...and the file its state is kept in, relative to the session folder
@@ -104,12 +107,27 @@ TAW_ID (fadeIn)       // CLIP: fade in from its start, samples; over another cli
 TAW_ID (fadeOut)      // CLIP: fade out to its end, the same
 TAW_ID (fadeInShape)  // ...its curve: "eqp" (equal power, default) | "lin" | "s" | "exp"
 TAW_ID (fadeOutShape)
-TAW_ID (declickMs)    // SESSION: the fade every audio clip edge gets when it has none (absent = 2, 0 = off)
+TAW_ID (clipDb)       // CLIP: its own gain, dB, before the track's inserts and fader (absent = 0)
+TAW_ID (clipMute)     // CLIP: it doesn't play (absent = it does); it stays where it is, drawn dim
+TAW_ID (declickMs)   // SESSION: the fade every audio clip edge gets when it has none (absent = 2, 0 = off)
 
 TAW_ID (kit)    // bus TRACK: a kit, its members the sample tracks playing into it (out = its busId)
 TAW_ID (folded) // kit: its members are hidden under it
 TAW_ID (note)   // kit member (sample TRACK): the MIDI note that plays it, 0-127 (36, C1, is pad 1)
 TAW_ID (choke)  // kit member: its choke group, 1-16 (absent or 0 = none): a hit cuts the others in the group
+
+TAW_ID (REQUEST)     // on the SESSION: what a person asked an agent for (Credits.h)
+TAW_ID (rid)         // REQUEST: its id ("r3"), what req and edReq point at
+TAW_ID (at)          // REQUEST: when, "2026-11-28 20:41:07"
+TAW_ID (said)        // REQUEST: the person's words
+TAW_ID (chose)       // REQUEST: what the agent decided itself
+TAW_ID (by)          // TRACK, clips, NOTE, HIT, CC, POINT: who made it ("human", an agent's name, "?" from before credits); REQUEST: the agent
+TAW_ID (req)         // ...the REQUEST it was made on (an agent's)
+TAW_ID (ed)          // NOTE, HIT, CC, POINT: who changed it since, when that's not who made it
+TAW_ID (edReq)       // ...and the REQUEST that was on
+TAW_ID (snd)         // TRACK: who chose its sample or plugin, when that's not who added it
+TAW_ID (sndReq)      // ...and the REQUEST that was on
+TAW_ID (creditsFrom) // SESSION: the day credits were first kept in it; what's older is "?"
 
 #undef TAW_ID
 } // namespace taw::ids

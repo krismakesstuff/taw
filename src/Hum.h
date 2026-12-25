@@ -72,7 +72,8 @@ struct HumPart
     std::vector<Hit> hits;   // ... or a beat, as asked for
     double bpm = 120.0;
     double firstOnset = 0.0;
-    double beats = 0.0;      // its length, in whole bars of four
+    double late = 0.0;       // a take made to a click: how late it came back (see arrange)
+    double beats = 0.0;     // its length, in whole bars of four
 };
 
 // nearBpm: the tempo it was hummed to (the session's), if there was one; 0 finds it from the
@@ -80,7 +81,9 @@ struct HumPart
 // downbeat: where in the take beat one fell, for a take made to a click at nearBpm (firstOnset
 // is then that, not the first sound); under 0, the first sound is taken to be beat one.
 // onGrid: on sixteenths; else where it was sung or hit, to the tempo.
-HumPart arrange (const Heard&, bool asBeat, double nearBpm = 0.0, double downbeat = -1.0, bool onGrid = true);
+// late: how much later than the downbeat the click's beat one really came back (the phone's way
+// out and in, beyond what it knew of); under 0 finds it from the take, and the part's `late` says.
+HumPart arrange (const Heard&, bool asBeat, double nearBpm = 0.0, double downbeat = -1.0, bool onGrid = true, double late = -1.0);
 
 // A key, for sung parts to agree in: the notes outside it go to the nearest one inside (the way
 // the voice was leaning).
@@ -88,6 +91,7 @@ struct HumKey
 {
     int root = 0;       // 0 C .. 11 B
     bool minor = false; // natural minor; else major
+    bool five = false;  // its pentatonic: five of its seven notes
 
     juce::String name() const;                                  // "A minor"
     static std::optional<HumKey> named (const juce::String&);   // "A minor", "am", "F# major", "Bb"
@@ -96,6 +100,10 @@ struct HumKey
 
 HumKey keyOf (const HumPart&);          // the key its notes fit best (by how long each is held)
 void snapToKey (HumPart&, HumKey);
+
+// Each note becomes the chord of the key on it: the note, and the third and fifth over it (a
+// note outside the key gets a major chord).
+void chordsOf (HumPart&, HumKey);
 
 // A time in seconds as beats at a tempo, on a grid (in beats; 0 leaves it alone).
 double humBeat (double seconds, double bpm, double grid);

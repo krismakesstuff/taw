@@ -4,6 +4,8 @@
 #include "AudioEngine.h"
 #include "Bounce.h"
 #include "AudioEditor.h"
+#include "AutoEditor.h"
+#include "HitEditor.h"
 #include "BrowserWindow.h"
 #include "Hum.h"
 #include "Import.h"
@@ -14,6 +16,8 @@
 #include "PluginParams.h"
 #include "Plugins.h"
 #include "Console.h"
+#include "Cam.h"
+#include "Credits.h"
 #include "KeyCast.h"
 #include "Session.h"
 #include "SystemStats.h"
@@ -152,6 +156,9 @@ public:
     bool hasBackgroundWork() const { return import != nullptr || bounce != nullptr || plugins.isScanning() || ! pluginQueue.empty(); }
     void pumpBackgroundWork();
     void buildPlayback() { rebuildGraph(); } // headless: the live graph now (its plugins queue to load)
+    std::unique_ptr<Graph> offlineGraph() { return buildGraph (true); } // tests: what would play, to look at
+    std::unique_ptr<Graph> liveGraph() { return buildGraph (false); }   // ...with the session's own plugins
+    void hostForTest (const juce::ValueTree& node, std::shared_ptr<PluginSlot> slot) { hosted.push_back ({ node, std::move (slot), {}, {} }); }
     void pressKey (const Key& k) { handleKey (k); } // as if typed (taw --exec ":key o")
     juce::String screenText (int w, int h) { return ui.snapshot (*this, w, h); }
 
@@ -321,6 +328,11 @@ public:
     // Inserts (Inserts.cpp): five effect slots per track, A to E, after the source (and the
     // instrument), before the sends and the fader.
     Result editInserts (const std::vector<int>& tracks, const juce::StringArray& args); // "2 fx b valhalla", "2 fx b x"
+    std::vector<int> tracksNamed (const juce::String& text, juce::String& error) const; // "3", "5-7", "kick"
+    // Sidechain: "5 ins a key 1" (insert A on track 5 hears track 1 on its key input), "key off".
+    Result keyInsert (int track, int slot, const juce::String& from);
+    // "2 ins copy 5-7" (all of track 2's inserts, settings and all), "2 ins b copy 5 [c]".
+    Result copyInserts (int from, int slot, const std::vector<int>& to, int toSlot);
     Result loadEffect (int track, int slot, const juce::PluginDescription&);
     Result removeInsert (int track, int slot);
     Result toggleInsertEditor (int track, int slot);
@@ -337,6 +349,18 @@ public:
     // the mix isn't held back while you record. Not saved: it's for now, not the mix.
     bool lowLatency = false;
     Result setLowLatency (const juce::String& arg);
+
+    // Noise meter mode ("noise"): every meter's bar covers -120 to -40 dB and the peak readouts
+    // go on down to -150, to see which track a hiss or hum comes from. Not saved: it's a way of
+    // looking, not part of the mix.
+    bool noiseMeters = false;
+    Result setNoiseMeters (const juce::String& arg);
+
+    // "follow": whether the editor windows scroll to keep the playhead in sight while taw plays.
+    // Off, playback leaves an editor's view where you put it, so an edit in progress isn't
+    // carried away. For every session (settings.json "editorFollow"). The timeline isn't affected.
+    bool editorFollow = true;
+    Result setEditorFollow (const juce::String& arg);
     bool insertSittingOut (const juce::ValueTree& insert) const;
 
     // Where the playhead is in what you hear: delay compensation makes the mix that much later
@@ -379,7 +403,9 @@ public:
         bool thenQuit = false;
         bool save = false; // the session and plugin states to disk; otherwise the changes are dropped
         size_t done = 0, total = 0;
-        juce::String current; // the plugin being saved
+        juce::String current; // the plugin being saved and unloaded
+        juce::String doing;   // set: what it's doing that isn't a plugin (shown in current's place)
+        double began = 0.0;   // ms
         std::unique_ptr<Graph> bounceGraph; // last-saved.mp3: the closed session's own plugins play it
         juce::int64 bounceEnd = 0;
         juce::File bounceFile;
@@ -387,6 +413,7 @@ public:
     std::unique_ptr<Closing> closing;
     void startClosing (bool thenQuit, bool save, bool bounceAsked = true); // bounceAsked: last-saved, when it saves
     void stepClosing();
+    void showClosing (const juce::String& doing); // on screen now, before something that takes a while
     Result finishClosing (std::optional<bool> saved = {}); // saved: a close that asked (true: it saved)
 
     // Saving is something you do: edits wait in the session's unsaved\ folder (Session::workFolder)
@@ -396,6 +423,10 @@ public:
     bool savedThisVisit = false; // saved since it was opened: closing bounces last-saved.mp3
     bool hasUnsavedChanges();    // edits, or a plugin tweaked in its window since the save
     Result saveSession();        // "save", ctrl+s
+    // "save as <name>" (ctrl+shift+s starts it): the session as it is now, unsaved edits and
+    // plugin states too, into a new folder beside this one (or a full path), and taw carries on
+    // there. The original stays as it was last saved: its unsaved\ goes, as "don't save" drops it.
+    Result saveSessionAs (const juce::String& name);
     struct ClosePrompt { bool thenQuit = false; };
     std::optional<ClosePrompt> closePrompt; // "save changes?" up
     void requestClose (bool thenQuit);
@@ -485,6 +516,7 @@ public:
     Result phoneCommand (const juce::String& arg);
     Result startPhoneSession();  // a new session ("phone", unless a name was given) with the link on: taw --phone, :phone
     bool phoneAtStart = false;   // taw --phone: once the device is open
+    double phoneLate = -1.0;      // how late the phone's clicked takes come back, from its last beat (-1: not known)
     double phoneStartBeat = -1.0; // where the parts made from takes start: the first one's bar, or "phone here" (-1: not yet)
     juce::File phoneStartIn;      // the session that's true of
     std::optional<HumKey> phoneKey; // the key its sung parts are kept to: the first one's, or "phone key" (none yet: found from the next)
@@ -492,6 +524,10 @@ public:
     juce::String phoneKeyName() const { return phoneKey.has_value() && session != nullptr && phoneKeyIn == session->folder() ? phoneKey->name() : juce::String(); }
     bool handlePhoneKey (const Key&);
     void pollPhone();
+    // Play, asked for from the phone: the loop its parts make (from the bar they start on, bars
+    // long; the session's loop from then on), from its start. Already playing: again from the
+    // start if restart, else left to play.
+    Result phonePlay (int bars, bool restart);
     PhoneLink phone;
     bool phoneVisible = false;
     std::vector<PhoneLink::Take> phoneWaiting; // arrived, not started on yet
@@ -830,6 +866,10 @@ public:
     Result cutSelection (const std::vector<int>& tracks);
     Result deleteSelection (const std::vector<int>& tracks);
     Result duplicateSelection (const std::vector<int>& tracks); // right after itself
+    // Repeat: a section again right after itself on every track, what came after moved later
+    // (clips, playlists, automation, markers, the loop). "repeat 9 25", "repeat chorus", "repeat".
+    Result repeatSection (juce::Range<juce::int64> range, int times);
+    Result repeatCommand (juce::StringArray args);
     Result paste (int firstTrack); // at the cursor, lanes on consecutive tracks
     Result selectRange (const juce::String& from, const juce::String& to); // "sel 3 5": bars 3 to 5
     Result selectClipAtCursor(); // "sel clip": the focused track's clip under the cursor
@@ -848,6 +888,12 @@ public:
     struct FadePlan;
     Result fadeSelection (const std::vector<int>& tracks);
     Result clipCommand (const juce::StringArray& args);
+    // Audio clips don't lie hidden under one another: a clip put down cuts what it covers out of
+    // the ones beneath (Editing.cpp). The caller's edit; returns how many clips it changed.
+    int layOver (juce::ValueTree clip);        // on top, then carveUnder
+    int carveUnder (const juce::ValueTree& clip);
+    int tidyOverlaps();                        // "clip tidy": the whole session's audio clips
+    void setCrossfade (juce::ValueTree left, juce::ValueTree right, juce::int64 meet, juce::int64 length); // the audio editor's handle
     Result crossfadeCommand (const juce::StringArray& args);
     Result setDeclick (const juce::String& arg);
     Result planFades (juce::ValueTree holder, juce::Range<juce::int64> range, FadePlan& plan);
@@ -870,6 +916,9 @@ public:
     void openDevicePicker();
     bool devicePickerFromSessions = false; // alt+d on the session screen: esc goes back there, even with no device
     Result showControlPanel();
+    Result setBufferSize (const juce::String& arg); // "buffer 128": the device's buffer, for every session
+    juce::Array<int> bufferSizes(); // what the driver offers
+    juce::String bufferText() const; // "256 samples (5.8 ms)"
     // Quitting closes the session first (asking about unsaved changes): on screen, in steps
     // under the closing box.
     void quit()
@@ -1081,7 +1130,10 @@ private:
 
 public:
     std::vector<juce::ValueTree> pluginQueue; // plugins still to load after opening (one a frame)
+    int pluginsDone = 0, pluginsTotal = 0;
+    juce::String loadedLast; // the plugin loaded most recently (the hang watch names it)    // ...how far through this run of them (0 of 0: none running), for the loading box's bar
     bool pluginPending (const juce::ValueTree& node) const;
+    bool trackLoading (const juce::ValueTree& track) const; // its instrument or an insert of its is still to load
     bool editorOpen (const juce::ValueTree& node) const; // its plugin window is showing (an instrument track or an INSERT)
     bool loadNextPlugin(); // the most wanted one; false when none are waiting
 
@@ -1119,7 +1171,7 @@ private:
     Clipboard gather (const std::vector<int>& tracks, juce::Range<juce::int64>) const;
     Clipboard::Lane gatherLane (const juce::ValueTree& track, const juce::ValueTree& holder, juce::Range<juce::int64>) const;
     int clearRange (int track, juce::Range<juce::int64>); // returns how many clips/hits it touched
-    int clearClips (const juce::ValueTree& track, juce::ValueTree holder, juce::Range<juce::int64>);
+    int clearClips (const juce::ValueTree& track, juce::ValueTree holder, juce::Range<juce::int64>, const juce::ValueTree& under = {}); // under: only the clips beneath that one
     void pasteLane (const juce::ValueTree& track, juce::ValueTree holder, const Clipboard::Lane&, juce::int64 at, double beats);
     int clearTracks (const std::vector<int>& tracks, juce::Range<juce::int64>); // ...and their automation there
     Result pasteAt (const Clipboard&, const std::vector<int>& destTracks, juce::int64 at);
@@ -1145,6 +1197,10 @@ public:
     // session never runs inside an editor.
     std::unique_ptr<MidiEditor> midiEditor;
     std::unique_ptr<AudioEditor> audioEditor;
+    std::unique_ptr<AutoEditor> autoEditor; // an automation lane's (shift+E on a lane)
+    Result openAutoEditor (int track, const juce::String& param); // track -1: the mix
+    std::unique_ptr<HitEditor> hitEditor; // a sample track's hits, or a kit's (every pad's)
+    Result openHitEditor (int track);
     std::vector<Key> deferredKeys;
     Result openMidiEditor (const juce::ValueTree& clip);
     Result openAudioEditor (const juce::ValueTree& clip);
@@ -1167,6 +1223,15 @@ public:
     juce::int64 frameStart (juce::int64 pos) const;     // the first sample showing the frame at pos
     Result stepFrame (int direction, bool second, bool extendSelection); // the video row's arrows
     bool scrubbing = false; // a click on the video row: dragging moves the cursor (and the picture)
+
+    // Re-rendered picture. "video refresh" opens the file again (same window, start and offset);
+    // "video latest" switches to its highest _v sibling (one undo step). watchVideo, every frame,
+    // reloads the file once a change on disk has settled, and with "video follow" on switches
+    // to a newer version once it has; never while taw plays or records. nowMs: any clock
+    // (tests pass their own); -1 is now.
+    Result reloadVideo (bool automatic = false);
+    Result switchVideo (juce::File to, bool automatic = false);
+    void watchVideo (juce::int64 nowMs = -1);
 
     // A clip pressed on with the mouse on the timeline: dragging moves it along its track (to
     // the grid lines on screen, with the grid on), one undo step; letting go ends it, and its
@@ -1191,6 +1256,20 @@ public:
     Result keycastCommand (const juce::String& rest);
     void syncKeycast();
 
+    // Cam (Cam.h): a window showing a camera, live, for screen recordings. "cam" shows or hides
+    // it; which camera, its look and its place are kept in settings.json. Never shown by itself:
+    // the camera is only on after "cam".
+    Cam cam;
+    juce::String camDevice;                // settings.json: the camera chosen (empty: the first)
+    bool camMirror = true, camFill = true; // settings.json
+    Result camCommand (const juce::String& rest);
+
+    // Credits (Credits.h): who made what, kept on the session's own nodes. "credits" writes
+    // credits.txt; every bounce gets one beside it.
+    Credits credits;
+    Result creditsCommand (bool reveal = true); // reveal: the file, picked out in the session's folder
+    void syncCam();
+
 private:
     // What the decoder thread's clock reads (it can't touch the session): set each frame.
     struct VideoClock
@@ -1201,6 +1280,19 @@ private:
     VideoClock videoClock;
     juce::String videoFailed; // the file that wouldn't open, so it isn't tried every frame
     bool videoClosed = false; // its close button hid it (until "video", or the next open)
+
+    // watchVideo's: the file as loaded, and (follow) the newer version waiting to settle.
+    struct VideoWatch
+    {
+        juce::String path;     // the file watched (empty: none yet)
+        FileSettle file;       // ...changes to it
+        juce::File newer;      // follow: a higher version seen
+        FileSettle newerFile;  // ...settling
+        juce::String followedTo; // follow's last switch: not again after an undo, only to a newer one
+        juce::int64 nextCheck = 0, nextScan = 0;
+        bool toldWaiting = false; // "reloads when taw stops" said once
+    };
+    VideoWatch videoWatch;
     void syncVideo();
     double videoSeconds(); // where the picture is (the clock, on the decoder thread)
 
@@ -1251,6 +1343,7 @@ public:
     Result newPlaylist (bool copy);                            // ctrl+p / ctrl+alt+p, "pl new" / "pl copy"
     Result playlistCommand (const juce::StringArray& args);    // "pl": list; "pl 2" / "pl Vox.02": the main; "pl del"
     Result togglePlaylistLanes();                              // shift+P
+    void loadPlaylistAudio (const juce::ValueTree& track);     // the files its playlists' lanes draw
     Result soloPlaylistLane();                                 // shift+S on a playlist lane
     Result promoteToMain();                                    // alt+shift+up on a playlist lane
     Result cyclePlaylist (int direction);                      // ctrl+alt+up/down: the previous / next playlist is the main
@@ -1291,6 +1384,7 @@ public:
     // (ranges in beats). Clearing keeps the curve outside the range as it was.
     std::vector<Clipboard::Automation> gatherAutomation (const juce::ValueTree& track, double from, double to) const;
     void clearAutomationRange (const juce::ValueTree& track, double from, double to);
+    void repeatAutomation (const juce::ValueTree& owner, double from, double to);
     void pasteAutomation (const juce::ValueTree& track, const std::vector<Clipboard::Automation>&, double at, double length);
     void moveAutomation (const juce::ValueTree& track, double from, double length, double to); // a dragged clip's
     // While writing, what a controller has written this pass on the lane at pos (false: nothing there).
@@ -1353,9 +1447,35 @@ private:
     void pollBounce();
     void pollImport();
     void finishDrop();
-    void pasteFromKey(); // ctrl+v, however the terminal delivered it
+    void pasteFromKey(); // taw's own clip paste (ctrl+v with a clip and nothing typed)
     bool dropPending = false;
     juce::String dropBuffer;
+
+    // Pasting text (docs/design.md, "Pasting text"). Text lands on whatever line is taking
+    // typing (the command line, the session screen's name, ctrl+l's path, its ":" line, the
+    // hub's line, a picker's filter), at its cursor; it never runs and never fires hotkeys.
+    // One poll's keys: run them, or collect them as a paste (a drop is one too).
+    void takeKeys (const std::vector<Key>& keys, double msSinceLastPoll);
+    double lastPollAt = 0.0;
+    // Whether one poll's keys are pasted text rather than typing: plain characters (newlines
+    // and tabs allowed) faster than anyone types; 4 or more, or 2 or more in a quick poll. A key
+    // held down (repeats, or one character over and over) never is.
+    static bool looksPasted (const std::vector<Key>& keys, double msSinceLastPoll);
+    static constexpr double quickPollMs = 40.0;
+    // Pasted text made one line: line breaks (CR, LF, CRLF) and tabs become spaces, other control
+    // characters go, and line breaks at either end are dropped. Quotes and backslashes stay.
+    static juce::String cleanPaste (const juce::String& raw);
+    // ctrl+v as a key: taw's clip (the system clipboard holds Ctrl+C's marker, or holds no text,
+    // or there's a clip and nothing typed), else the clipboard's text.
+    static bool ctrlVPastesClip (const juce::String& systemText, bool haveClip, bool lineEmpty);
+    bool takesPastes() const;         // a burst of characters here is a paste (a line takes typing)
+    bool typingALine() const;         // something's typed, or a picker's filter has the keys (Mode::Main)
+    void insertText (const juce::String& text); // cleaned text onto the line taking typing
+    static bool isPasteKey (const Key& k, bool& textOnly); // ctrl+v; ctrl+shift+v and shift+insert are textOnly
+    void pasteKey (bool textOnly);
+    // Reads the system clipboard (Console::getClipboardText); tests put their own here.
+    std::function<juce::String()> readClipboard = [] { return juce::String::fromUTF8 (Console::getClipboardText().c_str()); };
+    friend struct PasteTest; // taw --pastetest
     void updateMeters (double dt);
     void keepInView (juce::int64 pos);
 

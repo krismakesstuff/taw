@@ -35,9 +35,19 @@ void App::addInserts (TrackPlay& tp, const juce::ValueTree& track, bool offline)
 
         const auto prefix = "fx " + Session::slotName (s).toLowerCase() + "/";
 
+        // Sidechain: the track its key input hears (applyRouting drops one that can't run first).
+        TrackPlay::Key key;
+
+        if (const auto id = node[ids::key].toString(); id.isNotEmpty() && track.hasType (ids::TRACK) && in->slot->hasSidechain())
+            key.source = session->trackById (id);
+
         if (! offline || handOffPlugins) // live, or closing (the bounce takes the session's own)
         {
+            if (key.source >= 0)
+                in->slot->setSidechain (true);
+
             tp.inserts.push_back (in->slot);
+            tp.keys.push_back (key);
             addParameterCurves (tp, track, in->slot, prefix);
             continue;
         }
@@ -47,6 +57,10 @@ void App::addInserts (TrackPlay& tp, const juce::ValueTree& track, bool offline)
 
         if (auto copy = createPlugin (node, sampleRate(), 8192, problem))
         {
+            if (key.source >= 0)
+                copy->setSidechain (true);
+
+            tp.keys.push_back (key);
             copy->setState (in->slot->getState());
             copy->setNonRealtime (true);
             addParameterCurves (tp, track, copy, prefix);
@@ -103,7 +117,11 @@ juce::String App::describeInserts (int track) const
 
     for (int s = 0; s < Session::numSends; ++s)
         if (const auto insert = Session::insert (automationOwner (track), s); insert.isValid())
-            parts.add (Session::slotName (s) + " " + insert[ids::pluginName].toString() + ((bool) insert[ids::bypass] ? " (bypassed)" : ""));
+        {
+            const auto key = session->trackById (insert[ids::key].toString());
+            parts.add (Session::slotName (s) + " " + insert[ids::pluginName].toString() + ((bool) insert[ids::bypass] ? " (bypassed)" : "")
+                       + (key >= 0 ? L" (key \x2190 " + trackLabel (key) + " " + session->track (key)[ids::name].toString() + ")" : juce::String()));
+        }
 
     return parts.joinIntoString (juce::String (L" \x00b7 "));
 }
@@ -336,12 +354,211 @@ Result App::toggleBypass (int index, int slot)
     return Result::good ("insert " + Session::slotName (slot) + " " + node[ids::pluginName].toString() + ((bool) node[ids::bypass] ? " bypassed" : " on"));
 }
 
+// Sidechain. The insert's plugin hears another track on its key input: that track as it is after
+// its own inserts, before its pan and fader, and whether or not it's muted (a kick you don't
+// hear can still duck the bass). from: a track ("1", "kick"), or off.
+Result App::keyInsert (int track, int slot, const juce::String& from)
+{
+    if (track < 0)
+        return Result::fail ("the mix's inserts take no key: key an insert on a track or a bus");
+
+    juce::String error;
+    const auto meant = insertsMeant (track, slot, {}, error);
+
+    if (meant.size() != 1)
+        return Result::fail (error.isNotEmpty() ? error : "which insert? " + describeInserts (track));
+
+    slot = meant.front();
+    auto node = Session::insert (session->track (track), slot);
+    const auto name = node[ids::pluginName].toString();
+    const auto where = insertOwnerName (track) + " insert " + Session::slotName (slot) + " " + name;
+    const auto cmd = routingPrefix (track) + " ins " + Session::slotName (slot).toLowerCase() + " key";
+    const auto word = from.trim().toLowerCase();
+
+    if (word.isEmpty())
+    {
+        const auto source = session->trackById (node[ids::key].toString());
+        return Result::good (source >= 0 ? where + " is keyed from " + trackLabel (source) + " " + session->track (source)[ids::name].toString() + L" \x00b7 " + cmd + " off unkeys it"
+                                         : where + L" has no key \x00b7 " + cmd + " 1 keys it from track 1");
+    }
+
+    if (word == "off" || word == "x" || word == "none")
+    {
+        if (! node.hasProperty (ids::key))
+            return Result::good (where + " has no key");
+
+        node.removeProperty (ids::key, um());
+        return Result::good (where + ": key off");
+    }
+
+    const auto sources = tracksNamed (from, error);
+
+    if (sources.size() != 1)
+        return Result::fail (error.isNotEmpty() ? error : juce::String ("a key comes from one track: ") + cmd + " 1");
+
+    const auto source = sources.front();
+    const auto sourceName = trackLabel (source) + " " + session->track (source)[ids::name].toString();
+
+    if (source == track)
+        return Result::fail ("that's the track itself: a key comes from another track");
+
+    if (feeds (track, source))
+        return Result::fail (insertOwnerName (track) + " plays into " + sourceName + ", so it can't be keyed from it");
+
+    auto* in = hostedEntry (node);
+
+    if (in == nullptr || in->slot == nullptr)
+        return Result::fail (name + ": " + (in != nullptr ? in->problem : juce::String ("didn't load")));
+
+    if (! in->slot->hasSidechain())
+        return Result::fail (name + " has no sidechain input");
+
+    if (! in->slot->setSidechain (true))
+        return Result::fail (name + " wouldn't turn its sidechain input on");
+
+    node.setProperty (ids::key, session->track (source)[ids::uid], um());
+    rebuildGraph();
+    return Result::good (where + " keyed from " + sourceName + L" \x00b7 switch the plugin to its external sidechain \x00b7 " + cmd + " off unkeys it");
+}
+
+// Copies inserts onto other tracks, as they are now (settings, bypass, key): slot < 0 every
+// insert of from, each into the same slot where that's free, else the first free one; one insert
+// can name its slot there (toSlot), replacing what's in it.
+Result App::copyInserts (int from, int slot, const std::vector<int>& to, int toSlot)
+{
+    const auto source = automationOwner (from);
+    std::vector<int> slots;
+
+    for (int s = 0; s < Session::numSends; ++s)
+        if ((slot < 0 || s == slot) && Session::insert (source, s).isValid())
+            slots.push_back (s);
+
+    if (slots.empty())
+        return Result::fail (slot >= 0 ? insertOwnerName (from) + " insert " + Session::slotName (slot) + " is empty" : insertOwnerName (from) + " has no inserts");
+
+    if (toSlot >= 0 && slots.size() > 1)
+        return Result::fail ("a slot there takes one insert: " + routingPrefix (from) + " ins b copy 5 c");
+
+    if (recording)
+        return Result::fail ("stop recording first");
+
+    // Everything has a place before anything changes.
+    for (auto d : to)
+    {
+        if (d == from)
+            return Result::fail ("that's the track they're on");
+
+        int free = 0;
+
+        for (int s = 0; s < Session::numSends; ++s)
+            free += Session::insert (session->track (d), s).isValid() ? 0 : 1;
+
+        if (toSlot < 0 && free < (int) slots.size())
+            return Result::fail ("track " + trackLabel (d) + " has " + juce::String (free) + " free insert" + (free == 1 ? "" : "s") + ", not " + juce::String ((int) slots.size())
+                                 + L" \x00b7 " + routingPrefix (d) + " ins e x frees one");
+    }
+
+    juce::StringArray reserved, names;
+
+    for (auto d : to)
+    {
+        auto dest = session->track (d);
+        const bool stereo = trackIsStereo (dest);
+
+        for (auto s : slots)
+        {
+            const auto original = Session::insert (source, s);
+            int at = toSlot >= 0 ? toSlot : Session::insert (dest, s).isValid() ? -1 : s;
+
+            for (int k = 0; at < 0 && k < Session::numSends; ++k)
+                if (! Session::insert (dest, k).isValid())
+                    at = k;
+
+            if (auto old = Session::insert (dest, at); old.isValid())
+            {
+                dropPlugin (old);
+                dest.removeChild (old, um());
+            }
+
+            auto copy = original.createCopy();
+            copy.setProperty (ids::slot, Session::slotName (at).toLowerCase(), nullptr);
+
+            // Onto a track of the other width: the plugin's version for it, where it comes in
+            // both ("X Mono", "X Stereo"); its settings go along.
+            if (stereo != trackIsStereo (source))
+            {
+                auto base = original[ids::pluginName].toString();
+
+                for (auto* suffix : { " Mono/Stereo", " Mono", " Stereo" })
+                    if (base.endsWithIgnoreCase (suffix))
+                    {
+                        base = base.dropLastCharacters ((int) juce::String (suffix).length());
+                        break;
+                    }
+
+                if (const auto other = plugins.findEffect (base, ! stereo); other && other->name.startsWithIgnoreCase (base))
+                    copy.setProperty (ids::plugin, other->createIdentifierString(), nullptr).setProperty (ids::pluginName, other->name, nullptr);
+            }
+
+            // A key from the track it lands on, or one that track plays into, can't be.
+            if (const auto key = session->trackById (copy[ids::key].toString()); key == d || (key >= 0 && feeds (d, key)))
+                copy.removeProperty (ids::key, nullptr);
+
+            // Its settings as they are now (its window may have changed them since the last
+            // save), in a state file of the copy's own.
+            juce::MemoryBlock state;
+            bool have = false;
+
+            for (auto& in : hosted)
+                if (in.node == original && in.slot != nullptr)
+                {
+                    state = in.slot->getState();
+                    have = true;
+                }
+
+            if (const auto path = original[ids::pluginState].toString(); ! have && path.isNotEmpty())
+                have = pluginStateFile (path, false).loadFileAsData (state);
+
+            const auto base = juce::String (d + 1).paddedLeft ('0', 2) + "-" + juce::File::createLegalFileName (copy[ids::pluginName].toString()).replaceCharacter (' ', '_');
+            juce::String rel;
+
+            for (int n = 1; rel.isEmpty() || reserved.contains (rel); ++n)
+                rel = newPluginStateFile (n > 1 ? base + "_" + juce::String (n) : base).getRelativePathFrom (session->folder()).replaceCharacter ('\\', '/');
+
+            reserved.add (rel);
+            copy.setProperty (ids::pluginState, rel, nullptr);
+
+            if (have)
+            {
+                const auto file = pluginStateFile (rel, true);
+                file.getParentDirectory().createDirectory();
+                file.replaceWithData (state.getData(), state.getSize());
+            }
+
+            dest.appendChild (copy, um());
+            names.addIfNotAlreadyThere (copy[ids::pluginName].toString());
+        }
+    }
+
+    rebuildGraph(); // they load as a session's plugins do, one a frame
+
+    juce::StringArray onto;
+
+    for (auto d : to)
+        onto.add (trackLabel (d));
+
+    return Result::good ("copied " + names.joinIntoString (", ") + " from " + insertOwnerName (from) + " to track" + (to.size() == 1 ? " " : "s ") + onto.joinIntoString (", ")
+                         + L", settings and all \x00b7 ctrl+z takes them off");
+}
+
 // ins                the effects picker, for the first free slot (and what's in the slots)
 // ins valhalla       into the first free slot
 // ins b | ins b valhalla | ins b>d
 //                    open/close slot B's window (empty: the picker), load into it, swap with D
 // ins b x | ins l3 x | ins x      remove it: by slot, by name, or the only one ("del",
 // ins b off | ins l3 on           "remove" too); bypass it or back on, the same ways
+// ins a key 1 | ins a key off     sidechain: its key input hears track 1 (keyInsert)
+// ins copy 5-7 | ins b copy 5 c   all its inserts, or one, onto other tracks (copyInserts)
 // (fx: the old name, still understood.)
 Result App::editInserts (const std::vector<int>& tracks, const juce::StringArray& argsIn)
 {
@@ -368,6 +585,35 @@ Result App::editInserts (const std::vector<int>& tracks, const juce::StringArray
         args.remove (0);
 
     const auto first = tracks.front();
+
+    // ins a key 1 | ins a key off | ins a key: the sidechain.
+    if (! args.isEmpty() && args[0].equalsIgnoreCase ("key"))
+    {
+        args.remove (0);
+        Result last;
+
+        for (auto t : tracks)
+            if (last = keyInsert (t, slot, args.joinIntoString (" ")); ! last.ok)
+                return last;
+
+        return last;
+    }
+
+    // ins copy 5-7 | ins b copy 5 [c]: onto other tracks.
+    if (! args.isEmpty() && args[0].equalsIgnoreCase ("copy"))
+    {
+        juce::String error;
+        const auto usage = routingPrefix (first) + " ins copy 5 (all its inserts onto track 5), " + routingPrefix (first) + " ins b copy 5-7, " + routingPrefix (first) + " ins b copy 5 c";
+        const auto to = tracksNamed (args[1], error);
+
+        if (to.empty())
+            return Result::fail (args[1].isEmpty() ? "copy onto which track? " + usage : error);
+
+        if (tracks.size() != 1 || (args[2].isNotEmpty() && slotOf (args[2]) < 0) || args.size() > 3)
+            return Result::fail (usage);
+
+        return copyInserts (first, slot, to, args[2].isNotEmpty() ? slotOf (args[2]) : -1);
+    }
 
     // Removing or bypassing: the word anywhere, the insert by slot, name, or as the only one.
     bool remove = false;

@@ -772,7 +772,29 @@ void findHits (const float* x, int n, double rate, float peak, Heard& heard)
 
         // And not within 80 ms of the last: a mouth's drum is a consonant and then its body, one
         // hit that can jump twice.
-        if (! held && (onsets.empty() || onset - onsets.back() > (int) (0.08 * rate)))
+        //
+        // Nor a wobble in the last one's tail (a mouth's "boom" rings for a while, unevenly): a
+        // quarter of a second on, a new hit comes after the last has died away, or is as loud.
+        bool tail = false;
+
+        if (! onsets.empty() && onset - onsets.back() < (int) (0.25 * rate))
+        {
+            const int win = 10 * block;
+            double lastPeak = 0.0, dip = 1.0e9, now = 0.0;
+
+            for (int i = onsets.back(); i + win <= onset; i += win / 2)
+                lastPeak = std::max (lastPeak, energy (i, win));
+
+            for (int i = onsets.back(); i + 2 * win <= onset + win; i += win / 2)
+                dip = std::min (dip, energy (i, 2 * win));
+
+            for (int i = onset; i < onset + 4 * win; i += win / 2)
+                now = std::max (now, energy (i, win));
+
+            tail = dip > 0.03 * lastPeak && now < 0.5 * lastPeak; // never 15 dB down, and 3 dB under it
+        }
+
+        if (! held && ! tail && (onsets.empty() || onset - onsets.back() > (int) (0.08 * rate)))
             onsets.push_back (onset);
     }
 
@@ -1104,9 +1126,52 @@ std::vector<int> beatSteps (const std::vector<HumHit>& hits, double nearBpm, dou
     origin = pulseTimes.front() - steps[pulse.front()] * early;
     return steps;
 }
+
+// How late a take made to a click came back, over what the phone knew of: the way out to the
+// ear and back in through the microphone is longer than a browser says (a tenth of a second
+// and more), and the same for every sound. It's the shift that puts the most of the take on the
+// click's beats, then its half beats, then its sixteenths (loud hits counting for more), from a
+// touch early to a quarter of a second late; of two that fit as well, the smaller.
+double lateness (const std::vector<double>& times, const std::vector<double>& weights, double downbeat, double beat)
+{
+    if (times.size() < 3)
+        return 0.0;
+
+    const double slack = std::min (0.03, beat / 12.0);
+    double best = 0.0, bestScore = -1.0;
+
+    for (int ms = -40; ms <= 250; ms += 2)
+    {
+        const double shift = ms / 1000.0;
+        double score = 0.0;
+
+        for (size_t i = 0; i < times.size(); ++i)
+        {
+            const double at = times[i] - downbeat - shift;
+            double worth = 1.0;
+
+            for (const double grid : { beat, beat / 2.0, beat / 4.0 })
+            {
+                const double off = (at - grid * std::round (at / grid)) / slack;
+                score += weights[i] * worth * std::exp (-0.5 * off * off);
+                worth *= 0.5;
+            }
+        }
+
+        score *= 1.0 - 0.2 * std::abs (shift) / 0.25;
+
+        if (score > bestScore)
+        {
+            bestScore = score;
+            best = shift;
+        }
+    }
+
+    return best;
+}
 } // namespace
 
-HumPart arrange (const Heard& heard, bool asBeat, double nearBpm, double downbeat, bool onGrid)
+HumPart arrange (const Heard& heard, bool asBeat, double nearBpm, double downbeat, bool onGrid, double late)
 {
     HumPart part;
 
@@ -1128,6 +1193,16 @@ HumPart arrange (const Heard& heard, bool asBeat, double nearBpm, double downbea
             for (const auto& note : heard.notes)
                 times.push_back (note.start);
 
+        std::vector<double> weights;
+
+        if (asBeat)
+            for (const auto& hit : heard.hits)
+                weights.push_back (std::pow (10.0, hit.levelDb / 20.0));
+        else
+            weights.assign (times.size(), 1.0);
+
+        part.late = late >= 0.0 ? late : lateness (times, weights, downbeat, 60.0 / nearBpm);
+        downbeat += part.late;
         part.bpm = nearBpm;
         part.firstOnset = downbeat;
         const double step = 15.0 / nearBpm;
@@ -1213,7 +1288,7 @@ HumPart arrange (const Heard& heard, bool asBeat, double nearBpm, double downbea
 juce::String HumKey::name() const
 {
     static const char* const names[] = { "C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B" };
-    return juce::String (names[((root % 12) + 12) % 12]) + (minor ? " minor" : " major");
+    return juce::String (names[((root % 12) + 12) % 12]) + (minor ? " minor" : " major") + (five ? " pentatonic" : "");
 }
 
 std::optional<HumKey> HumKey::named (const juce::String& text)
@@ -1259,7 +1334,9 @@ bool HumKey::has (int pitch) const
     static const bool major[] = { true, false, true, false, true, true, false, true, false, true, false, true };
     static const bool natural[] = { true, false, true, true, false, true, false, true, true, false, true, false };
     const int degree = (((pitch - root) % 12) + 12) % 12;
-    return minor ? natural[degree] : major[degree];
+    static const bool majorFive[] = { true, false, true, false, true, false, false, true, false, true, false, false };
+    static const bool minorFive[] = { true, false, false, true, false, true, false, true, false, false, true, false };
+    return five ? (minor ? minorFive[degree] : majorFive[degree]) : minor ? natural[degree] : major[degree];
 }
 
 HumKey keyOf (const HumPart& part)
@@ -1315,14 +1392,54 @@ void snapToKey (HumPart& part, HumKey key)
         if (key.has (note.pitch))
             continue;
 
-        // A semitone up or down, whichever is in the key; both, and it's the way the voice leaned.
-        const bool up = key.has (note.pitch + 1), down = key.has (note.pitch - 1);
+        // The nearest note up or down that's in the key (a semitone off; two in a pentatonic);
+        // both as near, and it's the way the voice leaned.
+        for (int off = 1; off <= 2; ++off)
+        {
+            const bool up = key.has (note.pitch + off), down = key.has (note.pitch - off);
 
-        if (up && (! down || note.cents > 0.0))
-            ++note.pitch;
-        else if (down)
-            --note.pitch;
+            if (up && (! down || note.cents > 0.0))
+                note.pitch += off;
+            else if (down)
+                note.pitch -= off;
+
+            if (up || down)
+                break;
+        }
     }
+}
+
+void chordsOf (HumPart& part, HumKey key)
+{
+    std::vector<HumPart::Note> chords;
+
+    for (const auto& root : part.notes)
+    {
+        chords.push_back (root);
+        int pitch = root.pitch;
+
+        for (int tone = 0; tone < 2; ++tone)
+        {
+            if (key.has (root.pitch))
+            {
+                // Two steps of the key up: the third, then the fifth.
+                for (int steps = 0; steps < 2;)
+                    steps += key.has (++pitch) ? 1 : 0;
+            }
+            else
+                pitch += tone == 0 ? 4 : 3;
+
+            if (pitch > 127)
+                break;
+
+            auto note = root;
+            note.pitch = pitch;
+            note.vel = std::max (1, root.vel - 8); // the root a touch forward
+            chords.push_back (note);
+        }
+    }
+
+    part.notes = std::move (chords);
 }
 
 double humBeat (double seconds, double bpm, double grid)

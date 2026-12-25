@@ -411,6 +411,7 @@ std::vector<Key> Console::poll()
             case VK_NEXT:   k.code = Key::PageDown; break;
             case VK_DELETE: k.code = Key::Delete; break;
             case VK_F1:     k.code = Key::F1; break;
+            case VK_INSERT: k.code = Key::Insert; break;
             default:
                 if (e.uChar.UnicodeChar != 0)
                 {
@@ -506,6 +507,34 @@ void Console::setClipboardText (const char* text)
     }
 
     CloseClipboard();
+}
+
+std::string Console::getClipboardText()
+{
+    std::string text;
+
+    if (! IsClipboardFormatAvailable (CF_UNICODETEXT) || ! OpenClipboard (nullptr))
+        return text;
+
+    if (HANDLE mem = GetClipboardData (CF_UNICODETEXT))
+    {
+        if (const auto* wide = (const wchar_t*) GlobalLock (mem))
+        {
+            // At most 64K characters: a command line, not a document.
+            const auto length = (int) wcsnlen (wide, 65536);
+
+            if (const int size = WideCharToMultiByte (CP_UTF8, 0, wide, length, nullptr, 0, nullptr, nullptr); size > 0)
+            {
+                text.resize ((size_t) size);
+                WideCharToMultiByte (CP_UTF8, 0, wide, length, text.data(), size, nullptr, nullptr);
+            }
+
+            GlobalUnlock (mem);
+        }
+    }
+
+    CloseClipboard();
+    return text;
 }
 
 int Console::width() const

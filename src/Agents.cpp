@@ -262,7 +262,7 @@ juce::var toolList()
 },
 {
   "name": "run_command",
-  "description": "Run one line of taw's command language, as the user would type it in taw: e.g. \"2 v -6\" (volume), \"2 n Bass\" (rename), \"3 m\" (mute), \"bpm 92\", \"sig 3/4\", \"4 pat /16 x.x.x.x.\" (a step pattern over the time selection or a bar), \"2 out Verb\", \"bus Verb\", \"2 send a Verb -12\", \"3 ins b cla-2a\", \"3 ins b x\" (remove an insert; \"3 send verb x\" a send), \"add inst vital\". Tracks by their number as on screen (get_session's number, not id). \"bpm\" goes through set_tempo's rules. One undo step. Not allowed: save, close, quit, play, stop, record, undo/redo, bounce, moving the cursor (@), focusing, the clipboard, and anything that opens a window. A command with no track number acts on the user's focused track, which is locked: always give the track number.",
+  "description": "Run one line of taw's command language, as the user would type it in taw: e.g. \"2 v -6\" (volume), \"2 n Bass\" (rename), \"3 m\" (mute), \"bpm 92\", \"sig 3/4\", \"4 pat /16 x.x.x.x.\" (a step pattern over the time selection or a bar), \"2 out Verb\", \"bus Verb\", \"2 send a Verb -12\", \"3 ins b cla-2a\", \"3 ins b x\" (remove an insert; \"3 send verb x\" a send), \"add inst vital\", \"5 ins a key 1\" (sidechain: insert A on track 5 hears track 1 on its key input; \"key off\"), \"2 ins copy 5\" (track 2's inserts onto track 5 with their settings; \"2 ins b copy 5-7\" one insert),\"7 clip gain -3\" (an audio clip's own level in dB, before the track's inserts and fader: the clips in the user's time selection on that track, else the one under their cursor),\"repeat 9 25\" (bars 9 to 25 again right after themselves on every track, everything later moved along with its markers and automation; \"repeat chorus\": the marker chorus to the next marker; \"x2\" at the end: twice; it touches every track, so it waits for the user to leave the keys). Tracks by their number as on screen (get_session's number, not id). \"bpm\" goes through set_tempo's rules. One undo step. Not allowed: save, close, quit, play, stop, record, undo/redo, bounce, moving the cursor (@), focusing, the clipboard, and anything that opens a window. A command with no track number acts on the user's focused track, which is locked: always give the track number.",
   "inputSchema": { "type": "object", "properties": {
     "command": { "type": "string" } }, "required": ["command"] }
 },
@@ -424,7 +424,32 @@ juce::var toolList()
         return true;
     }();
 
-    juce::ignoreUnused (withSession);
+    // Credits (Credits.h): every tool that edits says what it's for.
+    static const bool withCredits = []
+    {
+        for (const auto& t : *tools.getArray())
+        {
+            const auto name = t["name"].toString();
+
+            if (! juce::StringArray { "run_command", "add_track", "remove_track", "write_notes", "write_hits", "remove_clip", "add_marker",
+                                      "set_tempo", "write_automation" }.contains (name))
+                continue;
+
+            if (auto* props = t["inputSchema"]["properties"].getDynamicObject())
+            {
+                props->setProperty ("request", object ({ { "type", "string" },
+                                                         { "description", "For the session's credits: what the user asked for that this edit answers, in their own words (quote them, "
+                                                                          "shortened if long). Give it on every edit; the same text across the calls that answer one request." } }));
+                props->setProperty ("choices", object ({ { "type", "string" },
+                                                         { "description", "For the session's credits: what you decided yourself in this edit that the user didn't specify, in a sentence or "
+                                                                          "two (the chords and voicings, the rhythm, which sound, the shape of a curve). Left out when you only did exactly what was said." } }));
+            }
+        }
+
+        return true;
+    }();
+
+    juce::ignoreUnused (withSession, withCredits);
     return tools;
 }
 
@@ -634,7 +659,9 @@ juce::String Bridge::handle (const juce::String& line)
                                   "in the last few seconds, while taw plays or records, and, while the user is at the keys, on the track their "
                                   "cursor is on and inside their time selection (once they've left the keys for a while those are open to you: "
                                   "a selected track is often the one they want worked on). Read again, pick other tracks, or try again in a "
-                                  "moment. Each edit is one undo step the user can take back; you never save (the user saves). Positions are "
+                                  "moment. Each edit is one undo step the user can take back; you never save (the user saves). The session keeps "
+                                  "credits (who made what, for the artist to publish): on every edit give request, the user's own words that asked "
+                                  "for it, and choices, what you decided yourself that they didn't say, so both are credited truthfully. Positions are "
                                   "beats from the session start; tracks go by the ids get_session gives (\"t3\"), which never change. "
                                   "write_automation draws volume, pan, mute, sends and plugin parameters (get_parameters finds them). "
                                   "set_parameters sets a plugin in its own units (\"-20 dB\"); search_presets finds presets by how they sound "

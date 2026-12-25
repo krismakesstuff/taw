@@ -10,7 +10,7 @@ namespace taw
 {
 namespace
 {
-constexpr int toolbarH = 32, rulerH = 30, nameH = 18, edgeGrab = 5;
+constexpr int toolbarH = 32, rulerH = 30, nameH = 18, edgeGrab = 5, cornerGrab = 14, scrollH = 14;
 
 struct SnapChoice
 {
@@ -34,8 +34,11 @@ struct AudioEditor::Wave final : juce::Component, private juce::Timer, private j
 
         snapBox.setSelectedId (app.session != nullptr && app.session->gridOn() ? 5 : 1, juce::dontSendNotification);
         zeroButton.setTooltip ("selection edges and trims land on the nearest zero crossing");
+        followButton.setTooltip ("the view scrolls with the playhead while taw plays (follow)");
+        followButton.setToggleState (app.editorFollow, juce::dontSendNotification);
+        followButton.onClick = [this] { app.say (app.execute (followButton.getToggleState() ? "follow on" : "follow off")); };
 
-        for (auto* c : { (juce::Component*) &snapBox, (juce::Component*) &zeroButton })
+        for (auto* c : { (juce::Component*) &snapBox, (juce::Component*) &zeroButton, (juce::Component*) &followButton })
         {
             c->setWantsKeyboardFocus (false);
             addAndMakeVisible (c);
@@ -49,6 +52,9 @@ struct AudioEditor::Wave final : juce::Component, private juce::Timer, private j
         zeroButton.setColour (juce::ToggleButton::textColourId, c.text);
         zeroButton.setColour (juce::ToggleButton::tickColourId, c.accent);
         zeroButton.setColour (juce::ToggleButton::tickDisabledColourId, c.dim);
+        followButton.setColour (juce::ToggleButton::textColourId, c.text);
+        followButton.setColour (juce::ToggleButton::tickColourId, c.accent);
+        followButton.setColour (juce::ToggleButton::tickDisabledColourId, c.dim);
         startTimerHz (30);
     }
 
@@ -97,6 +103,7 @@ private:
     App& app;
     juce::ComboBox snapBox;
     juce::ToggleButton zeroButton { "zero crossings" };
+    juce::ToggleButton followButton { "follow" }; // app.editorFollow, shared by every editor
     juce::ValueTree focusClip;
 
     double viewStart = 0.0, spp = 256.0; // samples per pixel
@@ -105,15 +112,54 @@ private:
     juce::int64 lastCursor = -1, lastAnchor = -2, lastHead = -2;
     juce::String hover;
 
-    enum class Drag { none, ruler, select, move, trimStart, trimEnd };
+    enum class Drag { none, ruler, select, move, trimStart, trimEnd, fadeIn, fadeOut, cross, gain, scroll };
     Drag drag = Drag::none;
-    juce::ValueTree dragged;
-    juce::int64 origStart = 0, origOffset = 0, origLength = 0;
-    double downPos = 0.0;
+    juce::ValueTree dragged, crossRight; // cross: dragged is the left clip
+    juce::int64 origStart = 0, origOffset = 0, origLength = 0, crossMeet = 0;
+    double downPos = 0.0, origDb = 0.0;
+    float downY = 0.0f;
+    bool moved = false, copying = false;
+
+    // What the mouse does where it is, as Pro Tools' Smart Tool: over a clip's upper half it
+    // selects, over its lower half (and its name bar) it grabs the clip; its edges trim; its top
+    // corners (or the end of a fade it has) drag a fade; where two clips meet, the bottom corner
+    // drags a crossfade; the level in its name bar drags the clip's gain.
+    enum class Zone { none, select, grab, trimStart, trimEnd, fadeIn, fadeOut, cross, gain };
 
     //==============================================================================
     int laneTop() const { return toolbarH + rulerH; }
-    juce::Rectangle<int> laneArea() const { return { 0, laneTop(), getWidth(), getHeight() - laneTop() }; }
+    int laneBottom() const { return getHeight() - scrollH; }
+    juce::Rectangle<int> laneArea() const { return { 0, laneTop(), getWidth(), laneBottom() - laneTop() }; }
+    juce::Rectangle<int> scrollArea() const { return { 0, laneBottom(), getWidth(), scrollH }; }
+
+    // What the scroll bar stands for: from the session's start to a little past the track's
+    // last clip, and as far as the view reaches either way.
+    struct Stretch
+    {
+        double from = 0.0, length = 1.0;
+    };
+
+    Stretch scrollStretch() const
+    {
+        double last = 0.0;
+
+        for (const auto& c : clips())
+            last = std::max (last, (double) c.end());
+
+        const auto from = std::min (0.0, viewStart), to = std::max (last + getWidth() * spp * 0.1, viewStart + getWidth() * spp);
+        return { from, std::max (1.0, to - from) };
+    }
+
+    juce::Rectangle<float> scrollThumb (const Stretch& s) const
+    {
+        const auto area = scrollArea().toFloat().reduced (0.0f, 3.0f);
+        const auto w = std::max (24.0f, (float) (getWidth() * spp / s.length) * area.getWidth());
+        const auto x = area.getX() + (float) ((viewStart - s.from) / s.length) * area.getWidth();
+        return { std::min (x, area.getRight() - w), area.getY(), w, area.getHeight() };
+    }
+
+    Stretch scrolling {};   // the bar's stretch while its thumb is dragged (it mustn't change under the mouse)
+    float thumbGrab = 0.0f; // where on the thumb it was grabbed, from its left
     float xOf (double pos) const { return (float) ((pos - viewStart) / spp); }
     double posAt (float x) const { return viewStart + x * spp; }
     double spb() const { return app.session->samplesPerBeat(); }
@@ -159,6 +205,147 @@ private:
                 return *it;
 
         return std::nullopt;
+    }
+
+    struct Hit
+    {
+        Zone zone = Zone::none;
+        juce::ValueTree clip, right; // cross: the left clip and the right one
+        juce::int64 meet = 0;        // cross: where they meet (the middle of their overlap)
+    };
+
+    // The level in a clip's name bar (its gain, dragged), when the clip is wide enough to show it.
+    juce::Rectangle<float> gainBadge (const Shown& c) const
+    {
+        // Wide: beside the fade's corner, with its unit. Narrower: just the number, in the middle
+        // of the bar (the corners are the fades'). Under 60 pixels there's no room: shift+drag
+        // on the clip and ctrl+shift+up / down change the gain at any width.
+        const auto x0 = std::max (0.0f, xOf ((double) c.start)), x1 = std::min ((float) getWidth(), xOf ((double) c.end()));
+        const auto w = x1 - x0, y = (float) laneTop() + 2.0f, h = (float) nameH - 4.0f;
+
+        if (w >= 150.0f)
+            return { x0 + (float) cornerGrab + 4.0f, y, 50.0f, h };
+
+        if (w >= 60.0f)
+        {
+            const auto bw = std::min (38.0f, w - 2.0f * (float) cornerGrab - 4.0f);
+            return { x0 + (w - bw) * 0.5f, y, bw, h };
+        }
+
+        return {};
+    }
+
+    // What shows of the track: each stretch of time and the clip on top there (later clips lie
+    // over earlier ones). A clip under others shows only where nothing covers it, and one that's
+    // covered all along doesn't show at all: the mouse never reaches it, as in Pro Tools.
+    struct Seg
+    {
+        juce::int64 from, to;
+        size_t clip; // into all
+    };
+
+    std::vector<Seg> shownSegments (const std::vector<Shown>& all) const
+    {
+        std::vector<juce::int64> edges;
+
+        for (const auto& c : all)
+        {
+            edges.push_back (c.start);
+            edges.push_back (c.end());
+        }
+
+        std::sort (edges.begin(), edges.end());
+        edges.erase (std::unique (edges.begin(), edges.end()), edges.end());
+        std::vector<Seg> out;
+
+        for (size_t i = 0; i + 1 < edges.size(); ++i)
+            for (auto k = all.size(); k-- > 0;) // the last one covering it is on top
+                if (all[k].start <= edges[i] && all[k].end() >= edges[i + 1])
+                {
+                    if (! out.empty() && out.back().clip == k && out.back().to == edges[i])
+                        out.back().to = edges[i + 1];
+                    else
+                        out.push_back ({ edges[i], edges[i + 1], k });
+
+                    break;
+                }
+
+        return out;
+    }
+
+    // The joins that show: where one clip's showing part ends and another's begins. Two clips
+    // overlapping end over start (or butting) cross-fade there (cross). A clip lying on a longer
+    // one starts and ends over it: there the join is that clip's own fade in or out.
+    std::vector<Hit> meetings() const
+    {
+        std::vector<Hit> out;
+        const auto all = clips();
+        const auto segs = shownSegments (all);
+
+        for (size_t i = 0; i + 1 < segs.size(); ++i)
+        {
+            const auto& l = all[segs[i].clip];
+            const auto& r = all[segs[i + 1].clip];
+            const auto at = segs[i].to;
+
+            if (at != segs[i + 1].from || segs[i].clip == segs[i + 1].clip || (bool) l.node[ids::clipMute] || (bool) r.node[ids::clipMute])
+                continue;
+
+            if (l.start < r.start && r.start <= l.end() && l.end() < r.end())
+                out.push_back ({ Zone::cross, l.node, r.node, (r.start + l.end()) / 2 });
+            else if (segs[i + 1].clip > segs[i].clip && r.start == at)
+                out.push_back ({ Zone::fadeIn, r.node, {}, at }); // r lies on l: it fades in over it
+            else if (segs[i].clip > segs[i + 1].clip && l.end() == at)
+                out.push_back ({ Zone::fadeOut, l.node, {}, at }); // l lies on r: it fades out over it
+        }
+
+        return out;
+    }
+
+    Hit zoneAt (juce::Point<float> at) const
+    {
+        if (at.y < (float) laneTop() || at.y >= (float) laneBottom())
+            return {};
+
+        const auto pos = posAt (at.x);
+        const auto bodyTop = (float) (laneTop() + nameH);
+        const bool topBand = at.y < bodyTop + 14.0f, bottomBand = at.y >= (float) laneBottom() - 30.0f;
+
+        if (bottomBand)
+            for (const auto& m : meetings())
+                if (std::abs (at.x - xOf ((double) m.meet)) <= 10.0f)
+                    return m;
+
+        const auto c = clipAt (pos);
+
+        if (c)
+        {
+            const auto x0 = xOf ((double) c->start), x1 = xOf ((double) c->end());
+
+            if (topBand && x1 - x0 >= 40.0f)
+            {
+                // The corner, or where the fade it has ends.
+                const auto inX = xOf ((double) (c->start + (juce::int64) c->node[ids::fadeIn]));
+                const auto outX = xOf ((double) (c->end() - (juce::int64) c->node[ids::fadeOut]));
+
+                if (at.x >= inX - 8.0f && at.x <= inX + (float) cornerGrab)
+                    return { Zone::fadeIn, c->node, {}, 0 };
+
+                if (at.x >= outX - (float) cornerGrab && at.x <= outX + 8.0f)
+                    return { Zone::fadeOut, c->node, {}, 0 };
+            }
+
+            if (gainBadge (*c).contains (at))
+                return { Zone::gain, c->node, {}, 0 };
+        }
+
+        if (const auto edge = edgeAt (at.x))
+            return { edge->second ? Zone::trimEnd : Zone::trimStart, edge->first.node, {}, 0 };
+
+        if (c)
+            return { at.y < bodyTop || at.y >= (bodyTop + (float) laneBottom()) * 0.5f ? Zone::grab : Zone::select, c->node, {}, 0 };
+
+        return { Zone::select, {}, {}, 0 };
     }
 
     void frame()
@@ -230,6 +417,8 @@ private:
         snapBox.setBounds (bar.removeFromLeft (220));
         bar.removeFromLeft (10);
         zeroButton.setBounds (bar.removeFromLeft (140));
+        bar.removeFromLeft (4);
+        followButton.setBounds (bar.removeFromLeft (80));
 
         if (needsFrame)
             frame();
@@ -250,8 +439,8 @@ private:
         g.setColour (c.dim);
         const auto height = ampZoom > 1.01 ? L"height \x00d7" + juce::String (ampZoom, ampZoom < 10.0 ? 1 : 0) + L" \x00b7 " : juce::String();
         g.drawText (height + (hover.isNotEmpty() ? hover
-                                                 : juce::String (L"drag: select (taw's keys act on it) \x00b7 edges: trim \x00b7 name bar: move (alt: off the grid) \x00b7 double-click: the clip \x00b7 ctrl+wheel: zoom \x00b7 alt+wheel: height")),
-                    zeroButton.getRight() + 12, 0, getWidth() - zeroButton.getRight() - 18, toolbarH, juce::Justification::centredLeft, true);
+                                                 : juce::String (L"top half: select \x00b7 bottom half: move (alt: copy) \x00b7 edges: trim \x00b7 top corners: fades \x00b7 foot of a join: crossfade \x00b7 ctrl: off the grid \x00b7 m: mute \x00b7 ctrl+wheel: zoom \x00b7 alt+wheel: height")),
+                    followButton.getRight() + 12, 0, getWidth() - followButton.getRight() - 18, toolbarH, juce::Justification::centredLeft, true);
 
         const auto lane = laneArea();
         const auto bpb = (double) juce::jmax (1, app.session->beatsPerBar());
@@ -323,6 +512,12 @@ private:
         }
 
         // The clips, in order (later ones on top), each a name bar over its waveform.
+        // The scroll bar: the view's thumb, brighter while it's dragged.
+        g.setColour (c.panel);
+        g.fillRect (scrollArea());
+        g.setColour (drag == Drag::scroll ? c.text : c.dim);
+        g.fillRoundedRectangle (scrollThumb (drag == Drag::scroll ? scrolling : scrollStretch()), 3.0f);
+
         juce::Graphics::ScopedSaveState clipLane (g);
         g.reduceClipRegion (lane);
 
@@ -334,20 +529,129 @@ private:
                 continue;
 
             const bool focus = clip.node == focusClip;
+            const bool muted = clip.node[ids::clipMute]; // it doesn't play: drawn dim
             const juce::Rectangle<float> body (x0, (float) lane.getY(), x1 - x0, (float) lane.getHeight());
-            g.setColour (c.clip);
+            g.setColour (muted ? c.bg.interpolatedWith (c.clip, 0.4f) : c.clip);
             g.fillRect (body);
             drawGrid (body.withTrimmedTop ((float) nameH));
             g.setColour (focus ? c.accent.withAlpha (0.55f) : c.faint);
             g.fillRect (body.withHeight ((float) nameH));
+            // Its gain, in the name bar (dragged up and down), then its name.
+            const auto badge = gainBadge (clip);
+            const auto db = (double) clip.node.getProperty (ids::clipDb, 0.0);
+
+            if (! badge.isEmpty())
+            {
+                g.setColour (c.bg.withAlpha (0.75f));
+                g.fillRect (badge);
+                g.setColour (db != 0.0 ? c.accent : c.dim);
+                g.drawRect (badge, 1.0f);
+                g.setColour (db != 0.0 ? c.text : c.dim);
+                g.drawText (formatDb (db) + (badge.getWidth() >= 50.0f ? " dB" : ""), badge, juce::Justification::centred, false);
+            }
+            else if (db != 0.0)
+            {
+                // No room for the number: a line under the name bar says the clip has gain (the
+                // toolbar says how much, over it).
+                g.setColour (c.accent);
+                g.fillRect (body.getX(), body.getY() + (float) nameH - 2.0f, body.getWidth(), 2.0f);
+            }
+
             g.setColour (focus ? c.bg : c.text);
-            g.drawText (clip.node[ids::file].toString().replaceCharacter ('\\', '/').fromLastOccurrenceOf ("/", false, false),
-                        body.withHeight ((float) nameH).reduced (5.0f, 0.0f), juce::Justification::centredLeft, true);
+            g.drawText ((muted ? "muted: " : "") + clip.node[ids::file].toString().replaceCharacter ('\\', '/').fromLastOccurrenceOf ("/", false, false),
+                        body.withHeight ((float) nameH).withLeft (badge.isEmpty() ? body.getX() + 5.0f : badge.getRight() + 6.0f).withTrimmedRight (5.0f),
+                        juce::Justification::centredLeft, true);
             g.setColour (focus ? c.accent : c.dim);
             g.drawRect (body, 1.0f);
 
+            const auto waves = body.withTrimmedTop ((float) nameH + 2.0f).withTrimmedBottom (4.0f);
+
             if (clip.data != nullptr)
-                drawWave (g, clip, body.withTrimmedTop ((float) nameH + 2.0f).withTrimmedBottom (4.0f));
+                drawWave (g, clip, waves);
+
+            // Its fades: the curve the level follows, what it takes away shaded, a handle where
+            // each ends (at the corner when there's none: drag it in). Over another clip the fade
+            // is a crossfade, and that clip's way out is drawn too.
+            const auto wholeX0 = xOf ((double) clip.start), wholeX1 = xOf ((double) clip.end());
+
+            auto drawFade = [&] (bool in)
+            {
+                const auto len = (juce::int64) clip.node[in ? ids::fadeIn : ids::fadeOut];
+                const auto shape = fadeShapeFromName (clip.node[in ? ids::fadeInShape : ids::fadeOutShape]);
+                const auto fa = xOf ((double) (in ? clip.start : clip.end() - len)), fb = xOf ((double) (in ? clip.start + len : clip.end()));
+                const auto handleX = in ? fb : fa;
+
+                if (len > 0 && fb > 0.0f && fa < (float) getWidth())
+                {
+                    const int steps = juce::jlimit (2, 96, (int) ((fb - fa) / 3.0f));
+                    juce::Path curve, other, wedge;
+                    wedge.startNewSubPath (fa, waves.getY());
+
+                    for (int i = 0; i <= steps; ++i)
+                    {
+                        const auto t = (float) i / (float) steps;
+                        const auto x = fa + t * (fb - fa);
+                        const auto gain = fadeCurve (shape, in ? t : 1.0f - t), gone = fadeCurve (shape, in ? 1.0f - t : t);
+                        const auto y = waves.getBottom() - gain * waves.getHeight();
+                        wedge.lineTo (x, y);
+
+                        if (i == 0)
+                        {
+                            curve.startNewSubPath (x, y);
+                            other.startNewSubPath (x, waves.getBottom() - gone * waves.getHeight());
+                        }
+                        else
+                        {
+                            curve.lineTo (x, y);
+                            other.lineTo (x, waves.getBottom() - gone * waves.getHeight());
+                        }
+                    }
+
+                    wedge.lineTo (fb, waves.getY());
+                    wedge.closeSubPath();
+                    g.setColour (c.bg.withAlpha (0.6f));
+                    g.fillPath (wedge);
+
+                    const auto from = in ? clip.start : clip.end() - len, to = from + len;
+                    const auto all = clips();
+
+                    if (std::any_of (all.begin(), all.end(), [&] (const Shown& o) { return o.node != clip.node && o.start < to && o.end() > from; }))
+                    {
+                        g.setColour (c.dim);
+                        g.strokePath (other, juce::PathStrokeType (1.2f));
+                    }
+
+                    g.setColour (c.text.withAlpha (0.9f));
+                    g.strokePath (curve, juce::PathStrokeType (1.4f));
+                }
+
+                if (wholeX1 - wholeX0 >= 40.0f)
+                {
+                    const juce::Rectangle<float> handle (in ? handleX : handleX - 7.0f, waves.getY(), 7.0f, 7.0f);
+                    g.setColour (len > 0 ? c.accent : c.dim.withAlpha (0.7f));
+                    g.fillRect (handle);
+                }
+            };
+
+            if (! muted)
+            {
+                drawFade (true);
+                drawFade (false);
+            }
+        }
+
+        // Where two clips meet: the crossfade's handle, at the foot.
+        for (const auto& m : meetings())
+        {
+            const auto x = xOf ((double) m.meet), y = (float) laneBottom() - 16.0f;
+            juce::Path mark;
+            mark.addTriangle (x - 7.0f, y + 10.0f, x, y, x + 7.0f, y + 10.0f);
+            // Lit when there's a fade across the join (clips merely lying over one another aren't crossfaded).
+            const bool crossed = m.zone == Zone::cross ? (juce::int64) m.clip[ids::start] + (juce::int64) m.clip[ids::length] > (juce::int64) m.right[ids::start]
+                                                             && ((juce::int64) m.right[ids::fadeIn] > 0 || (juce::int64) m.clip[ids::fadeOut] > 0)
+                                                       :(juce::int64) m.clip[m.zone == Zone::fadeIn ? ids::fadeIn : ids::fadeOut] > 0;
+            g.setColour (crossed ? c.accent : c.dim);
+            g.fillPath (mark);
         }
 
         // taw's time selection, over the clips.
@@ -362,7 +666,7 @@ private:
         auto line = [&] (juce::int64 pos, juce::Colour colour, float w)
         {
             g.setColour (colour);
-            g.fillRect (xOf ((double) pos), (float) toolbarH, w, (float) (getHeight() - toolbarH));
+            g.fillRect (xOf ((double) pos), (float) toolbarH, w, (float) (laneBottom() - toolbarH));
         };
 
         if (! app.engine.isRolling() || app.cursor != app.heardPlayhead())
@@ -386,14 +690,16 @@ private:
         for (int ch = 0; ch < channels; ++ch)
         {
             const auto band = r.withY (r.getY() + (float) ch * bandH).withHeight (bandH);
-            const auto mid = band.getCentreY(), half = band.getHeight() * 0.48f * (float) ampZoom;
+            // As it plays: with the clip's gain.
+            const auto clipGain = juce::Decibels::decibelsToGain ((float) (double) clip.node.getProperty (ids::clipDb, 0.0), -96.0f);
+            const auto mid = band.getCentreY(), half = band.getHeight() * 0.48f * (float) ampZoom * clipGain;
             auto yOf = [&] (float v) { return juce::jlimit (band.getY(), band.getBottom(), mid - v * half); };
 
             g.setColour (c.faint);
             g.fillRect (band.getX(), mid, band.getWidth(), 1.0f); // the zero line
 
             const auto xa = std::max (0.0f, band.getX()), xb = std::min ((float) getWidth(), band.getRight());
-            g.setColour (c.wave);
+            g.setColour ((bool) clip.node[ids::clipMute] ? c.faint.brighter (0.2f) : c.wave);
 
             if (spp <= 1.0)
             {
@@ -462,17 +768,42 @@ private:
         const auto pos = std::max (0.0, posAt (e.position.x));
         hover = app.formatBars ((juce::int64) pos) + L" \x00b7 " + app.formatTime ((juce::int64) pos) + L" \x00b7 sample " + juce::String ((juce::int64) pos);
         auto shape = juce::MouseCursor::NormalCursor;
+        const auto hit = zoneAt (e.position);
 
-        if (e.y >= laneTop())
-            if (const auto c = clipAt (pos))
-            {
-                if (std::abs (e.position.x - xOf ((double) c->start)) <= edgeGrab || std::abs (e.position.x - xOf ((double) c->end())) <= edgeGrab)
-                    shape = juce::MouseCursor::LeftRightResizeCursor;
-                else if (e.y < laneTop() + nameH)
-                    shape = juce::MouseCursor::DraggingHandCursor;
-                else
-                    shape = juce::MouseCursor::IBeamCursor;
-            }
+        switch (hit.zone)
+        {
+            case Zone::select:
+                shape = hit.clip.isValid() ? juce::MouseCursor::IBeamCursor : juce::MouseCursor::NormalCursor;
+                break;
+            case Zone::grab:
+                shape = juce::MouseCursor::DraggingHandCursor;
+                hover << L" \x00b7 drag: move the clip (alt: a copy \x00b7 ctrl: off the grid) \x00b7 click: select it \x00b7 shift+drag up / down: its gain ("
+                      << formatDb ((double) hit.clip.getProperty (ids::clipDb, 0.0)) << " dB)";
+                break;
+            case Zone::trimStart:
+            case Zone::trimEnd:
+                shape = juce::MouseCursor::LeftRightResizeCursor;
+                hover << L" \x00b7 drag: trim";
+                break;
+            case Zone::fadeIn:
+                shape = juce::MouseCursor::TopLeftCornerResizeCursor;
+                hover << L" \x00b7 drag: fade in" << fadeText (hit.clip, true) << L" \x00b7 double-click: its next curve";
+                break;
+            case Zone::fadeOut:
+                shape = juce::MouseCursor::TopRightCornerResizeCursor;
+                hover << L" \x00b7 drag: fade out" << fadeText (hit.clip, false) << L" \x00b7 double-click: its next curve";
+                break;
+            case Zone::cross:
+                shape = juce::MouseCursor::UpDownLeftRightResizeCursor;
+                hover << L" \x00b7 drag away from the join: a crossfade (back to it: none)";
+                break;
+            case Zone::gain:
+                shape = juce::MouseCursor::UpDownResizeCursor;
+                hover << L" \x00b7 clip gain " << formatDb ((double) hit.clip.getProperty (ids::clipDb, 0.0)) << L" dB \x00b7 drag up / down (shift: fine) \x00b7 double-click: 0";
+                break;
+            case Zone::none:
+                break;
+        }
 
         setMouseCursor (shape);
         repaint (0, 0, getWidth(), toolbarH);
@@ -490,13 +821,21 @@ private:
         std::optional<std::pair<Shown, bool>> best;
         float bestD = (float) edgeGrab + 0.5f;
 
-        for (const auto& c : clips())
+        // Only edges that show: a clip's start or end with nothing lying over it there.
+        const auto all = clips();
+
+        for (const auto& s : shownSegments (all))
+        {
+            const auto& c = all[s.clip];
+
             for (const bool end : { false, true })
-                if (const auto d = std::abs (x - xOf ((double) (end ? c.end() : c.start))); d < bestD)
-                {
-                    bestD = d;
-                    best = std::make_pair (c, end);
-                }
+                if ((end ? s.to == c.end() : s.from == c.start))
+                    if (const auto d = std::abs (x - xOf ((double) (end ? c.end() : c.start))); d < bestD)
+                    {
+                        bestD = d;
+                        best = std::make_pair (c, end);
+                    }
+        }
 
         return best;
     }
@@ -511,9 +850,12 @@ private:
         if (const auto t = trackIndex(); t >= 0 && app.focused != t)
             app.focusTrack (t);
 
-        const bool free = e.mods.isAltDown();
+        const bool free = ctrlOrCmd (e.mods); // off the grid (alt is for copies, as in the MIDI editor)
         downPos = posAt (e.position.x);
+        downY = e.position.y;
         drag = Drag::none;
+        dragged = {};
+        moved = copying = false;
 
         if (e.y >= toolbarH && e.y < laneTop())
         {
@@ -526,21 +868,45 @@ private:
         if (e.y < laneTop())
             return;
 
-        // An edge: trim. The name bar: move. Anywhere else: select, from here.
-        if (const auto edge = edgeAt (e.position.x))
+        // The scroll bar: the thumb drags; a press beside it brings the view there first.
+        if (scrollArea().contains (e.getPosition()))
         {
-            dragged = edge->first.node;
-            drag = edge->second ? Drag::trimEnd : Drag::trimStart;
+            scrolling = scrollStretch();
+            const auto thumb = scrollThumb (scrolling);
+            thumbGrab = thumb.contains (e.position.x, thumb.getCentreY()) ? e.position.x - thumb.getX() : thumb.getWidth() * 0.5f;
+            drag = Drag::scroll;
+            mouseDrag (e);
+            return;
         }
-        else if (const auto c = clipAt (downPos); c && e.y < laneTop() + nameH)
+
+        // By where it's pressed (zoneAt). An edit begins when the mouse first moves (a press alone
+        // on the grabber's half selects the clip).
+        const auto hit = zoneAt (e.position);
+        dragged = hit.clip;
+
+        switch (hit.zone)
         {
-            dragged = c->node;
-            drag = Drag::move;
-        }
-        else
-        {
-            drag = Drag::select;
-            app.moveTo (snap (downPos, free, true));
+            case Zone::trimStart: drag = Drag::trimStart; break;
+            case Zone::trimEnd:   drag = Drag::trimEnd; break;
+            case Zone::fadeIn:    drag = Drag::fadeIn; break;
+            case Zone::fadeOut:   drag = Drag::fadeOut; break;
+            case Zone::gain:      drag = Drag::gain; break;
+            case Zone::grab:
+                // Shift: the clip's gain, up and down (the way to it on a clip too narrow for its level's box).
+                drag = e.mods.isShiftDown() ? Drag::gain : Drag::move;
+                copying = drag == Drag::move && e.mods.isAltDown();
+                break;
+            case Zone::cross:
+                drag = Drag::cross;
+                crossRight = hit.right;
+                crossMeet = hit.meet;
+                break;
+            case Zone::select:
+            case Zone::none:
+                drag = Drag::select;
+                dragged = {};
+                app.moveTo (snap (downPos, free, true));
+                break;
         }
 
         if (dragged.isValid())
@@ -548,8 +914,8 @@ private:
             origStart = dragged[ids::start];
             origOffset = dragged[ids::offset];
             origLength = dragged[ids::length];
+            origDb = dragged.getProperty (ids::clipDb, 0.0);
             focusClip = dragged;
-            app.beginEdit (drag == Drag::move ? "move clip" : "trim clip");
         }
 
         repaint();
@@ -560,7 +926,7 @@ private:
         if (app.session == nullptr || ! track.isValid())
             return;
 
-        const bool free = e.mods.isAltDown();
+        const bool free = ctrlOrCmd (e.mods);
         const auto pos = posAt (e.position.x);
         const auto fileLen = [&]
         {
@@ -568,8 +934,92 @@ private:
             return it != app.clips.end() ? (juce::int64) it->second.audio->getNumSamples() : origOffset + origLength;
         };
 
+        if (drag == Drag::scroll)
+        {
+            const auto area = scrollArea().toFloat();
+            viewStart = scrolling.from + (double) ((e.position.x - thumbGrab - area.getX()) / area.getWidth()) * scrolling.length;
+            viewStart = std::max (-getWidth() * spp * 0.5, viewStart);
+            repaint();
+            return;
+        }
+
+        // The edit starts with the first real movement: one undo step for the whole drag.
+        if (drag != Drag::ruler && drag != Drag::select && drag != Drag::none)
+        {
+            if (! moved && e.getDistanceFromDragStart() <= 2)
+                return;
+
+            if (! std::exchange (moved, true))
+            {
+                if (! dragged.getParent().isValid())
+                {
+                    drag = Drag::none; // gone since it was pressed on (an undo, an agent)
+                    return;
+                }
+
+                app.beginEdit (drag == Drag::move ? (copying ? "copy clip" : "move clip")
+                               : drag == Drag::gain ? "clip gain"
+                               : drag == Drag::cross ? "crossfade"
+                               : drag == Drag::fadeIn || drag == Drag::fadeOut ? "fade"
+                                                                                : "trim clip");
+
+                // Alt on the grabber: the clip stays and a copy of it goes with the mouse.
+                if (drag == Drag::move && copying)
+                {
+                    auto copy = dragged.createCopy();
+                    dragged.getParent().appendChild (copy, app.um());
+                    dragged = focusClip = copy;
+                }
+            }
+        }
+
         switch (drag)
         {
+            case Drag::fadeIn:
+            case Drag::fadeOut:
+            {
+                // From its edge to the mouse, as far as the clip's other fade. Nothing: no fade
+                // (the edge keeps the declick).
+                const bool in = drag == Drag::fadeIn;
+                const auto start = (juce::int64) dragged[ids::start], length = (juce::int64) dragged[ids::length];
+                const auto other = (juce::int64) dragged[in ? ids::fadeOut : ids::fadeIn];
+                const auto wanted = in ? (juce::int64) std::llround (pos) - start : start + length - (juce::int64) std::llround (pos);
+                const auto fade = juce::jlimit<juce::int64> (0, std::max<juce::int64> (0, length - other), wanted);
+
+                if (fade > 0)
+                    dragged.setProperty (in ? ids::fadeIn : ids::fadeOut, fade, app.um());
+                else
+                    dragged.removeProperty (in ? ids::fadeIn : ids::fadeOut, app.um());
+
+                hover = (in ? "fade in" : "fade out") + fadeText (dragged, in);
+                break;
+            }
+
+            case Drag::cross:
+                // As far either side of the join as the mouse is from it.
+                if (crossRight.getParent().isValid())
+                {
+                    const auto length = 2 * (juce::int64) std::llround (std::abs (pos - (double) crossMeet));
+                    app.setCrossfade (dragged, crossRight, crossMeet, length < (juce::int64) (4.0 * spp) ? 0 : length);
+                    const auto over = (juce::int64) dragged[ids::start] + (juce::int64) dragged[ids::length] - (juce::int64) crossRight[ids::start];
+                    hover = over > 0 ? "crossfade " + juce::String ((double) over / app.sampleRate() * 1000.0, 1) + " ms" : juce::String ("no crossfade: the clips butt");
+                }
+                break;
+
+            case Drag::gain:
+            {
+                // A tenth of a dB a pixel (shift: a fiftieth), in tenths.
+                const auto db = juce::jlimit (-96.0, 24.0, std::round ((origDb + (double) (downY - e.position.y) * (e.mods.isShiftDown() ? 0.02 : 0.1)) * 10.0) / 10.0);
+
+                if (std::abs (db) < 0.05)
+                    dragged.removeProperty (ids::clipDb, app.um());
+                else
+                    dragged.setProperty (ids::clipDb, db, app.um());
+
+                hover = "clip gain " + formatDb (db) + " dB";
+                break;
+            }
+
             case Drag::ruler:
                 app.moveTo (snap (pos, free, false));
                 break;
@@ -605,6 +1055,7 @@ private:
                 break;
             }
 
+            case Drag::scroll:
             case Drag::none:
                 break;
         }
@@ -614,8 +1065,28 @@ private:
 
     void mouseUp (const juce::MouseEvent&) override
     {
-        // A moved clip takes its automation with it (in the same undo step).
-        if (drag == Drag::move && dragged.isValid() && (juce::int64) dragged[ids::start] != origStart && app.session != nullptr)
+        // The grabber pressed and let go without moving: the clip is selected.
+        if (drag == Drag::move && ! moved && dragged.getParent().isValid() && app.session != nullptr)
+        {
+            app.timeAnchor = (juce::int64) dragged[ids::start];
+            app.timeHead = app.timeAnchor + (juce::int64) dragged[ids::length];
+
+            if (! app.engine.isRolling())
+                app.setCursor (app.timeAnchor);
+        }
+
+        // Put down over other clips (moved, copied, trimmed out), it cuts what it covers out of
+        // them; a fade made shorter leaves less of them under it. (The same undo step.)
+        if (moved && dragged.getParent().isValid() && app.session != nullptr)
+        {
+            if (drag == Drag::move || drag == Drag::trimStart || drag == Drag::trimEnd)
+                app.layOver (dragged);
+            else if (drag == Drag::fadeIn || drag == Drag::fadeOut)
+                app.carveUnder (dragged);
+        }
+
+        // A moved clip takes its automation with it (in the same undo step); a copy leaves it.
+        if (drag == Drag::move && moved && ! copying && dragged.isValid() && (juce::int64) dragged[ids::start] != origStart && app.session != nullptr)
         {
             const auto spb = app.session->samplesPerBeat();
             if (track.hasType (ids::TRACK)) // a playlist's clip: the automation is the track's, and stays
@@ -623,15 +1094,47 @@ private:
         }
 
         drag = Drag::none;
-        dragged = {};
+        dragged = crossRight = {};
+        moved = copying = false;
         repaint();
     }
 
-    // Double-click a clip: select all of it.
+    // " 12.5 ms, equal power" for a clip's fade (nothing when it has none).
+    juce::String fadeText (const juce::ValueTree& clip, bool in) const
+    {
+        const auto n = (juce::int64) clip[in ? ids::fadeIn : ids::fadeOut];
+
+        if (n <= 0)
+            return {};
+
+        static const char* const words[] = { "equal power", "linear", "S-curve", "exponential" };
+        return " " + juce::String ((double) n / app.sampleRate() * 1000.0, 1) + " ms, " + words[(int) fadeShapeFromName (clip[in ? ids::fadeInShape : ids::fadeOutShape])];
+    }
+
+    // Double-click a clip: select all of it. On a fade's handle: its next curve; on the gain: 0 dB.
     void mouseDoubleClick (const juce::MouseEvent& e) override
     {
-        if (app.session == nullptr || e.y < laneTop())
+        if (app.session == nullptr || e.y < laneTop() || e.y >= laneBottom())
             return;
+
+        drag = Drag::none; // the second press began one
+
+        if (auto hit = zoneAt (e.position); hit.zone == Zone::gain)
+        {
+            app.beginEdit ("clip gain");
+            hit.clip.removeProperty (ids::clipDb, app.um());
+            repaint();
+            return;
+        }
+        else if ((hit.zone == Zone::fadeIn || hit.zone == Zone::fadeOut) && (juce::int64) hit.clip[hit.zone == Zone::fadeIn ? ids::fadeIn : ids::fadeOut] > 0)
+        {
+            const auto& id = hit.zone == Zone::fadeIn ? ids::fadeInShape : ids::fadeOutShape;
+            app.beginEdit ("fade curve");
+            hit.clip.setProperty (id, juce::String (fadeShapeName ((FadeShape) (((int) fadeShapeFromName (hit.clip[id]) + 1) % 4))), app.um());
+            hover = (hit.zone == Zone::fadeIn ? "fade in" : "fade out") + fadeText (hit.clip, hit.zone == Zone::fadeIn);
+            repaint();
+            return;
+        }
 
         if (const auto c = clipAt (posAt (e.position.x)))
         {
@@ -668,6 +1171,15 @@ private:
         viewStart = at - x * spp;
     }
 
+    // The keys' zoom: taw's cursor ends up in the middle of the view, so what you zoomed in on
+    // is there without scrolling to it. While taw plays with follow on it's the playhead.
+    void zoomToCursor (double factor)
+    {
+        const auto middle = (double) (app.engine.isRolling() && app.editorFollow ? app.heardPlayhead() : app.cursor);
+        spp = juce::jlimit (0.02, 1.0e6, spp * factor);
+        viewStart = std::max (-getWidth() * spp * 0.5, middle - getWidth() * spp * 0.5);
+    }
+
     bool keyPressed (const juce::KeyPress& kp) override
     {
         if (app.session == nullptr)
@@ -676,16 +1188,19 @@ private:
         const auto ch = kp.getTextCharacter();
         const auto mods = kp.getModifiers();
 
-        // + and - (and r t, as on taw's timeline) zoom this window around taw's cursor when it's
-        // in view, else the middle. The session's zoom stays as it is.
-        const auto cursorX = xOf ((double) app.cursor);
-        const auto around = cursorX >= 0.0f && cursorX <= (float) getWidth() ? cursorX : (float) getWidth() * 0.5f;
+        // + and - (and r t, as on taw's timeline) zoom this window, taw's cursor to its middle.
+        // The session's zoom stays as it is.
         const bool plain = ! ctrlOrCmd (mods) && ! mods.isAltDown();
 
         if (((ch == '+' || ch == '=') && ! ctrlOrCmd (mods)) || (ch == 't' && plain))
-            zoomAround (around, 1.0 / 1.5);
+            zoomToCursor (1.0 / 1.5);
         else if ((ch == '-' && ! ctrlOrCmd (mods)) || (ch == 'r' && plain))
-            zoomAround (around, 1.5);
+            zoomToCursor (1.5);
+        else if (ctrlOrCmd (mods) && mods.isShiftDown() && (kp.getKeyCode() == juce::KeyPress::upKey || kp.getKeyCode() == juce::KeyPress::downKey))
+            // As in Pro Tools: the gain of the clips in the selection (or the one at the cursor) half a dB up or down.
+            app.say (app.execute (kp.getKeyCode() == juce::KeyPress::upKey ? "clip gain by 0.5" : "clip gain by -0.5"));
+        else if (ch == 'm' && plain)
+            app.say (app.execute ("clip mute")); // the clips in the selection, else the one at the cursor: muted, or back
         else if (kp.getKeyCode() == juce::KeyPress::escapeKey)
             app.console.focusTerminal(); // the keyboard back to taw
         else
@@ -709,12 +1224,29 @@ private:
         if (app.session == nullptr || ! track.isValid())
             return;
 
-        if (app.engine.isRolling() && drag == Drag::none)
+        // The setting is shared (the follow command, project, another editor's box).
+        if (followButton.getToggleState() != app.editorFollow)
+            followButton.setToggleState (app.editorFollow, juce::dontSendNotification);
+
+        // Playback takes the view along only with follow on, and never under a drag.
+        if (app.editorFollow && app.engine.isRolling() && drag == Drag::none)
         {
             const auto at = (double) app.heardPlayhead();
 
             if (at < viewStart || at > viewStart + getWidth() * spp)
                 viewStart = at - getWidth() * spp * 0.1;
+        }
+
+        // The cursor moved from the keys (arrows, tab, a marker) to somewhere out of view: the
+        // view goes with it, the cursor a little in from the side it left by.
+        if (! app.engine.isRolling() && drag == Drag::none && app.cursor != lastCursor && lastCursor >= 0)
+        {
+            const auto at = (double) app.cursor, width = getWidth() * spp;
+
+            if (at < viewStart)
+                viewStart = std::max (-width * 0.5, at - width * 0.1);
+            else if (at > viewStart + width)
+                viewStart = at - width * 0.9;
         }
 
         if (dirty || app.engine.isRolling() || app.cursor != lastCursor || app.timeAnchor != lastAnchor || app.timeHead != lastHead)

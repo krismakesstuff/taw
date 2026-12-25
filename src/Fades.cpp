@@ -280,7 +280,141 @@ Result App::fadeSelection (const std::vector<int>& tracks)
 // clip fade alone: as ctrl+f.
 Result App::clipCommand (const juce::StringArray& args)
 {
-    static const auto usage = L"clip fade in 10ms \x00b7 clip fade out 1/4 \x00b7 clip fade off (shapes: eqp lin s exp)";
+    static const auto usage = L"clip gain -3 \x00b7 clip mute \x00b7 clip fade in 10ms \x00b7 clip fade out 1/4 \x00b7 clip fade off (shapes: eqp lin s exp)";
+
+    // clip gain -3 / clip gain off / clip gain: the audio clips in the time selection on the
+    // chosen tracks, else the clip under the cursor. On the clip's own audio, so before the
+    // track's inserts, sends and fader.
+    // clip tidy: clips lying hidden under other clips, cut down to what shows (every audio track).
+    if (args[0].equalsIgnoreCase ("tidy"))
+    {
+        const auto n = tidyOverlaps();
+        return Result::good (n == 0 ? juce::String ("no audio clip lies under another")
+                                    : juce::String (n) + (n == 1 ? " clip" : " clips") + L" cut down to what shows (trimmed, split or removed where another lay over them) \x00b7 ctrl+z puts them back");
+    }
+
+    // clip mute / clip unmute: the same clips, silent where they are (clip mute again, with all of
+    // them muted, brings them back; clip mute on / off says which).
+    const bool muting = args[0].equalsIgnoreCase ("mute") || args[0].equalsIgnoreCase ("unmute");
+
+    if (args[0].equalsIgnoreCase ("gain") || muting)
+    {
+        std::vector<juce::ValueTree> found;
+
+        if (hasTimeSelection())
+        {
+            const auto range = timeSelection();
+
+            // Where clips lie over one another, the ones on top: a clip counts when some of it
+            // shows in the selection, not when the clips over it (muted or not) cover all of it
+            // there. So selecting a clip and muting it never reaches the one underneath.
+            for (auto t : defaultTargets())
+                if (Session::isAudioTrack (session->track (t)))
+                {
+                    const auto all = Session::clips (clipHolder (t));
+
+                    for (size_t i = 0; i < all.size(); ++i)
+                    {
+                        const auto s = std::max ((juce::int64) all[i][ids::start], range.getStart());
+                        const auto e = std::min ((juce::int64) all[i][ids::start] + (juce::int64) all[i][ids::length], range.getEnd());
+
+                        if (e <= s)
+                            continue;
+
+                        std::vector<std::pair<juce::int64, juce::int64>> over;
+
+                        for (size_t j = i + 1; j < all.size(); ++j) // later clips play on top
+                            over.push_back ({ (juce::int64) all[j][ids::start], (juce::int64) all[j][ids::start] + (juce::int64) all[j][ids::length] });
+
+                        std::sort (over.begin(), over.end());
+                        auto shownFrom = s; // the first sample of it nothing covers, so far
+
+                        for (const auto& [os, oe] : over)
+                            if (os <= shownFrom && oe > shownFrom)
+                                shownFrom = oe;
+
+                        if (shownFrom < e)
+                            found.push_back (all[i]);
+                    }
+                }
+
+            if (found.empty())
+                return Result::fail ("no audio clips in the selection");
+        }
+        else if (auto clip = clipUnderCursor(); clip.isValid())
+            found.push_back (clip);
+        else
+            return Result::fail ("no audio clip under the cursor on the focused track");
+
+        const auto what = found.size() == 1 ? L"the clip at " + formatBars ((juce::int64) found.front()[ids::start]) : juce::String ((int) found.size()) + " clips";
+        const auto word = args[1].toLowerCase();
+
+        if (muting)
+        {
+            const bool all = std::all_of (found.begin(), found.end(), [] (const juce::ValueTree& c) { return (bool) c[ids::clipMute]; });
+            const bool mute = args[0].equalsIgnoreCase ("unmute") || word == "off" || word == "x" ? false : word == "on" ? true : ! all;
+
+            for (auto& c : found)
+            {
+                if (mute)
+                    c.setProperty (ids::clipMute, true, um());
+                else
+                    c.removeProperty (ids::clipMute, um());
+            }
+
+            return Result::good ((mute ? "muted " : "unmuted ") + what + (mute ? L" \x00b7 clip mute again brings it back" : L""));
+        }
+
+        if (word.isEmpty())
+        {
+            juce::StringArray levels;
+
+            for (const auto& c : found)
+                levels.addIfNotAlreadyThere (formatDb (c.getProperty (ids::clipDb, 0.0)) + " dB");
+
+            return Result::good ("clip gain " + levels.joinIntoString (", ") + " on " + what + L" \x00b7 clip gain -3 sets it");
+        }
+
+        // clip gain by -0.5: each clip's gain that much up or down from where it is.
+        if (word == "by")
+        {
+            if (args[2].isEmpty() || ! args[2].containsOnly ("+-.0123456789"))
+                return Result::fail (L"clip gain by 0.5 (dB, up) \x00b7 clip gain by -0.5");
+
+            juce::StringArray levels;
+
+            for (auto& c : found)
+            {
+                const auto db = juce::jlimit (-96.0, 24.0, std::round (((double) c.getProperty (ids::clipDb, 0.0) + args[2].getDoubleValue()) * 10.0) / 10.0);
+
+                if (db == 0.0)
+                    c.removeProperty (ids::clipDb, um());
+                else
+                    c.setProperty (ids::clipDb, db, um());
+
+                levels.addIfNotAlreadyThere (formatDb (db) + " dB");
+            }
+
+            return Result::good ("clip gain " + levels.joinIntoString (", ") + " on " + what);
+        }
+
+        const bool off = word == "off" || word == "x";
+
+        if (! off && ! word.containsOnly ("+-.0123456789"))
+            return Result::fail (L"clip gain -3 (dB, -96 to +24) \x00b7 clip gain off");
+
+        const auto db = off ? 0.0 : juce::jlimit (-96.0, 24.0, word.getDoubleValue());
+
+        for (auto& c : found)
+        {
+            if (db == 0.0)
+                c.removeProperty (ids::clipDb, um());
+            else
+                c.setProperty (ids::clipDb, db, um());
+        }
+
+        return Result::good ("clip gain " + formatDb (db) + " dB on " + what + L" \x00b7 before the track's inserts and fader");
+    }
 
     if (! args[0].equalsIgnoreCase ("fade"))
         return Result::fail (usage);
@@ -366,6 +500,40 @@ Result App::crossfadeCommand (const juce::StringArray& args)
     timeAnchor = from;
     timeHead = from + length;
     return applyFades (plan, args[1].isNotEmpty() ? std::optional<FadeShape> (fadeShapeFromName (args[1])) : std::nullopt);
+}
+
+// The audio editor's crossfade handle: the two clips (left ends inside or against right) cross
+// over length samples centred on meet, as far as their files' audio lets them reach; 0 and they
+// butt at meet. The one on top takes the fade, with the shape it had. The caller begins the edit.
+void App::setCrossfade (juce::ValueTree left, juce::ValueTree right, juce::int64 meet, juce::int64 length)
+{
+    if (! left.isValid() || ! right.isValid() || left.getParent() != right.getParent())
+        return;
+
+    const auto sL = (juce::int64) left[ids::start], sR = (juce::int64) right[ids::start];
+    const auto eR = sR + (juce::int64) right[ids::length];
+    const auto* leftData = clipFor (left);
+    const auto leftReach = leftData == nullptr ? sL + (juce::int64) left[ids::length]
+                                               : sL + (juce::int64) leftData->audio->getNumSamples() - (juce::int64) left[ids::offset];
+    const auto rightReach = std::max<juce::int64> (0, sR - (juce::int64) right[ids::offset]);
+    meet = juce::jlimit (sL + 1, eR - 1, meet);
+    const auto half = std::max<juce::int64> (0, length / 2);
+    const auto from = juce::jlimit (std::max (sL + 1, rightReach), meet, meet - half);
+    const auto to = juce::jlimit (meet, std::min (eR - 1, leftReach), meet + half);
+
+    left.setProperty (ids::length, to - sL, um());
+    right.setProperty (ids::offset, (juce::int64) right[ids::offset] + (from - sR), um()).setProperty (ids::start, from, um()).setProperty (ids::length, eR - from, um());
+
+    // Only the top clip fades; a fade on the one under would dip it twice.
+    const auto holder = left.getParent();
+    const bool rightOnTop = holder.indexOf (right) > holder.indexOf (left);
+    auto top = rightOnTop ? right : left, under = rightOnTop ? left : right;
+    under.removeProperty (rightOnTop ? ids::fadeOut : ids::fadeIn, um());
+
+    if (to > from)
+        top.setProperty (rightOnTop ? ids::fadeIn : ids::fadeOut, to - from, um());
+    else
+        top.removeProperty (rightOnTop ? ids::fadeIn : ids::fadeOut, um());
 }
 
 // declick 2 (ms) / declick off: the fade on every audio clip edge that has none.

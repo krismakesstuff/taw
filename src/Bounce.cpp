@@ -277,6 +277,15 @@ Bounce::Bounce (std::unique_ptr<Graph> g, juce::Range<juce::int64> r, double rat
     : juce::Thread ("taw bounce"), graph (std::move (g)), range (r), sampleRate (rate), format (f), target (std::move (file)), picture (std::move (pic))
 {
     bus.setSize (2, blockSize);
+    keyTmp.setSize (2, blockSize);
+
+    // Tracks an insert is keyed from keep their signal for the block (left and right, by track).
+    if (std::any_of (graph->tracks.begin(), graph->tracks.end(), [] (const TrackPlay& tp) { return tp.keySource; }))
+    {
+        keyTaps.setSize ((int) graph->tracks.size() * 2, blockSize);
+        keyTaps.clear();
+    }
+
     buses.setSize (juce::jmax (1, juce::jmin (graph->numBuses, Graph::maxBuses) * 2), blockSize);
 
     for (int ch = 0; ch < buses.getNumChannels(); ++ch)
@@ -308,7 +317,8 @@ bool Bounce::renderBlock (juce::int64 pos, int n, juce::AudioBuffer<float>& out)
         const auto& tp = graph->tracks[(size_t) t];
 
         // Muted for the whole bounce: skipped. With mute automation it may come back in.
-        if (! tp.audible && (tp.muteCurve.empty() || ! tp.soloAudible))
+        // (Not one an insert is keyed from: muted, it still keys, as live.)
+        if (! tp.audible && (tp.muteCurve.empty() || ! tp.soloAudible) && ! tp.keySource)
             continue;
 
         juce::FloatVectorOperations::clear (bl, n);
@@ -338,8 +348,13 @@ bool Bounce::renderBlock (juce::int64 pos, int n, juce::AudioBuffer<float>& out)
         if (tp.plugin != nullptr)
             tp.plugin->render (tp.sequence, transport, n, nullptr, 0, bl, br);
 
-        for (const auto& fx : tp.inserts)
-            fx->process (transport, n, bl, br);
+        runInserts (tp, transport, n, bl, br, keyTaps, keyTmp.getWritePointer (0), keyTmp.getWritePointer (1));
+
+        if (tp.keySource && t * 2 + 1 < keyTaps.getNumChannels())
+        {
+            juce::FloatVectorOperations::copy (keyTaps.getWritePointer (t * 2), bl, n);
+            juce::FloatVectorOperations::copy (keyTaps.getWritePointer (t * 2 + 1), br, n);
+        }
 
         mixTrack (graph->tracks[(size_t) t], pos, bl, br, n, busPtrs.data(), numBuses, l, r);
     }

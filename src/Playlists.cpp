@@ -214,6 +214,15 @@ Result App::playlistCommand (const juce::StringArray& args)
     return makeMain (focused, p);
 }
 
+// Only the audio that plays is loaded (the main playlist's): the other playlists' files are
+// loaded when their lanes are shown, which draw what's loaded.
+void App::loadPlaylistAudio (const juce::ValueTree& track)
+{
+    for (const auto& p : Session::playlists (track))
+        for (const auto& c : Session::clips (p))
+            clipFor (c);
+}
+
 // shift+P: the focused track's playlists as lanes under it (its automation lanes close).
 Result App::togglePlaylistLanes()
 {
@@ -229,7 +238,7 @@ Result App::togglePlaylistLanes()
         return Result::good (L"playlists closed \x00b7 shift+P shows them");
     }
 
-    track.setProperty (ids::playlists, true, nullptr); // a view, not an edit
+    track.setProperty (ids::playlists, true, nullptr); // a view, not an edit (the graph's rebuild loads their audio)
     track.setProperty (ids::lanes, false, nullptr);    // never with the automation lanes
     focusedLane = -1;
     const auto n = (int) Session::playlists (track).size();
@@ -352,6 +361,7 @@ juce::ValueTree App::takePlaylist (juce::ValueTree track, juce::ValueTree take)
 
     p.appendChild (take, nullptr); // on top: it plays over what was there
     track.appendChild (p, um());
+    layOver (take); // and cuts what it covers out of the copies, as on the main (an audio take)
     return p;
 }
 
@@ -510,7 +520,9 @@ juce::String App::placeLoopTake (int trackIndex, const juce::String& rel, juce::
     if (whole == 0)
     {
         const auto offset = start < 0 ? -start : (juce::int64) 0;
-        track.appendChild (Session::makeClip (rel, start + offset, offset, length - offset), um());
+        auto clip = Session::makeClip (rel, start + offset, offset, length - offset);
+        track.appendChild (clip, um());
+        layOver (clip);
         return {};
     }
 
@@ -526,7 +538,10 @@ juce::String App::placeLoopTake (int trackIndex, const juce::String& rel, juce::
         if (k < whole - 1)
             takePlaylist (track, clip);
         else
+        {
             track.appendChild (clip, um());
+            layOver (clip); // the last pass replaces what's on the main there
+        }
     }
 
     return juce::String (whole) + (whole == 1 ? " pass" : " passes") + L": the last on the main, the others in playlists (shift+P)";

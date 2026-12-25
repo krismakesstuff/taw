@@ -169,7 +169,8 @@ off View > Allow Mouse Reporting (Terminal.app).
 - Click a track's lane: that track gets the focus and the cursor goes there (as in Pro Tools).
   Shift-click stretches the time and track selections to it.
 - Double-click a clip: selects it and opens it in its editor, MIDI or audio (shift+E, or
-  `edit`, from the keyboard).
+  `edit`, from the keyboard). On a sample track or a kit, a double-click anywhere on its lane
+  opens the hit editor.
 - Drag a clip (audio, MIDI or hits; the one on top): it moves along its track, by the grid's
   step when the grid is on (`grid 16`: sixteenths; a column, zoomed out past that), as one undo
   step, and is selected as it goes. Its automation goes with it when the
@@ -193,20 +194,95 @@ else the nearest one. Shift+E again, or the close button, closes it; one is open
 cursor is in). Both sit over the terminal like the plugin windows, keep the keyboard while
 they're in front (Esc hands it back) and pass on the keys they don't use.
 
+On an automation lane (a track's, or the mix's), shift+E, `edit` or a double-click on the lane
+opens that lane in the automation editor instead. On a sample track or a kit it opens the hit
+editor.
+
+### The hit editor
+
+A drum grid (`HitEditor`): time across, one row per sample track. On a sample track it has that
+one row; on a kit, a row for every pad in pad order (`kitMembers`), so every programmed beat of
+the kit is in one place. It isn't one clip's: it shows the hits that play (`placedHits`), each
+edited in the clip it's in, and each track's clips are shaded behind its row and drawn along the
+ruler's foot. It opens on four bars from the cursor's bar; `f` fits everything.
+
+- Double-click a cell: a hit at the cell's start (the snap box: bar to 1/32, triplets, or off;
+  alt: exactly where the mouse is), heard as it lands. It goes on the track as the pad key's
+  hits do (`addHit`: into the clip there, else the clip ending in that bar grows, else a new
+  bar-long clip). Double-click a hit, or right-click it: takes it away.
+- Ctrl+click an empty cell: a hit at once; drag on from there and every cell of that row the
+  mouse crosses gets one (hats, rolls). One undo step for the stroke.
+- Drag a hit: in time, to the grid (ctrl: off it); alt+drag leaves it and moves a copy. A clip
+  grows to take in a hit dragged past its edge. Hits stay on their row.
+- Drag over empty space: selects the hits inside (shift adds); the selected ones move together.
+  Ctrl+A selects them all, Esc lets them go (then hands the keyboard back), Delete removes them.
+- Arrows on the selection: left / right a grid step, up / down harder or softer (5%; shift: 1%).
+- The lane underneath: a stalk per hit of the row last clicked (and of whatever is selected).
+  Drag a stalk, or across several, to set how hard they hit; a selected one takes the others
+  with it. A hit's height in its row shows the same thing. A new hit gets the last velocity
+  touched.
+- A row's name: click to hear its sample (and to put its velocities in the lane).
+- Ctrl+wheel zooms around the mouse; `r` `t` / `+` `-` zoom and put taw's cursor in the middle
+  of the window. The wheel scrolls in time, as does the scroll bar along the bottom;
+  shift+wheel scrolls the rows of a kit with more pads than fit. The ruler moves taw's cursor
+  (drag: the time selection); the view follows the cursor and the playhead.
+
+One undo step per gesture, in taw's undo; everything else (space, ctrl+z, ctrl+s) is taw's.
+Not while recording: a pass's hits go into the pass's clip.
+
+### The automation editor
+
+One lane's curve against the parameter's own scale (dB, pan, the plugin's values down the
+side), zoomable in time (ctrl+wheel around the mouse; `r` `t` / `+` `-`, taw's cursor to the
+middle of the window) and in value (alt+wheel; shift+wheel moves up and down; `f` fits the
+points), so a move can be placed finely. A scroll bar for time runs along the bottom. The
+track's clips show along the ruler's foot. The lane box picks another of the track's lanes.
+
+- Double-click: a point there, on the snap grid; on a point, takes it away. A lane's first
+  point starts the curve at the parameter's setting, at the session's start.
+- Drag a point: in time to the grid (alt: off it), in value freely; shift moves the value a
+  tenth as far, ctrl moves the value only. Points keep their order: one stops at its neighbour.
+- Drag over empty space: selects the points inside (shift adds); the selected ones move
+  together. Ctrl+A selects them all, Esc lets them go (then hands the keyboard back).
+- Arrows nudge the selected points: up / down a small step in value (0.1 dB, 1% of pan, 0.2% of
+  a plugin's range; shift: ten times that), left / right a grid step.
+- The value box shows the selected points' value; Enter goes to it, and a typed value (`-6`,
+  `l30`, `40%`, as `pt` takes them) sets them.
+- Delete takes the selected points away. The ruler moves taw's cursor (drag: the time selection).
+
+One undo step per gesture, in taw's undo; everything else (space, ctrl+z, ctrl+s) is taw's.
+
 ### The audio editor
 
 The focused audio track's clips, zoomable from the whole take down to single samples (a line
 through them, then dots). The time selection, cursor and playhead are taw's, so the editor is
 for placing them precisely and taw's keys do the editing.
 
-- **Drag across the waveform:** taw's time selection on this track, snapped to the editor's
-  grid (bar to 1/32, or off: to the sample; alt: free) and, with "zero crossings" on, to the
-  nearest zero crossing. Then Delete, ctrl+x / c / v, ctrl+d, `l`, `b` act on exactly that.
-  A click puts the cursor there; the ruler too. Double-click a clip: select all of it.
-- **A clip's edges:** drag to trim (it's a window into its file: never past the file, nothing
-  lost). **Its name bar:** drag to move it.
+The mouse does what the place it's over calls for, as Pro Tools' Smart Tool (the cursor's shape
+and the toolbar say which):
+
+- **A clip's upper half (and empty lane): select.** Drag for taw's time selection on this
+  track, snapped to the editor's grid (bar to 1/32, or off: to the sample; ctrl: free) and, with
+  "zero crossings" on, to the nearest zero crossing. Then Delete, ctrl+x / c / v, ctrl+d, `l`,
+  `b` act on exactly that. A click puts the cursor there; the ruler too.
+- **Its lower half (and its name bar): grab.** Drag to move the clip (its automation follows);
+  alt+drag leaves it and moves a copy; a click selects the whole clip, as a double-click does
+  anywhere on it.
+- **Its edges: trim** (it's a window into its file: never past the file, nothing lost).
+- **Its top corners: fades.** Drag in from a corner for a fade in or out; the handle sits where
+  the fade ends, and dragging it back to the edge takes the fade away. Double-click the handle:
+  the next curve. Fades are drawn: the curve, and what it takes away shaded.
+- **The foot of a join** (two clips meeting or overlapping; a triangle marks it): drag away
+  from the join for a crossfade that far either side of it (`App::setCrossfade`: both clips
+  reach into their files' audio, the one on top fades), back to it for none.
+- **The level in the name bar: clip gain.** Drag up or down, a tenth of a dB a pixel (shift:
+  finer); double-click: 0 dB. The box needs room (the number alone from 60 pixels of clip, none
+  under that: a line under the name says the clip has gain), so on any clip shift+drag up or
+  down on the grab half does the same, and ctrl+shift+up / down moves the gain of the clips in
+  the selection (or at the cursor) half a dB (`clip gain by 0.5`).
+- `m` mutes the clips in the selection (or the one at the cursor).
 - **Height:** starts scaled to the track's loudest peak (a quiet take isn't a flat line); alt+wheel
-  changes it. Ctrl+wheel (or `r` `t` / `+` `-`, around the cursor) zooms; the wheel scrolls.
+  changes it. Ctrl+wheel zooms around the mouse, `r` `t` / `+` `-` zoom and put taw's cursor in the middle of the window; the wheel scrolls.
 
 ### The MIDI editor
 
@@ -239,7 +315,7 @@ One MIDI clip, for fine work with the mouse.
   selected notes and ctrl+V pastes them at taw's cursor (into this clip, or another one opened
   since; the cursor goes to their end, so pastes follow on; with no notes selected ctrl+C is
   taw's, as before), `q` quantize, `r` `t`
-  (or `+` `-`) zoom the window around taw's cursor (the session's zoom stays), Esc clears the selection, then hands the keys back to taw. Everything else goes to taw:
+  (or `+` `-`) zoom the window and put taw's cursor in its middle (the session's zoom stays; ctrl+wheel zooms around the mouse), Esc clears the selection, then hands the keys back to taw. Everything else goes to taw:
   space plays, ctrl+z undoes, ctrl+s saves, shift+E closes it.
 - **Scroll bar** along the bottom: drag its thumb to move through time (it reaches a few bars
   past the last clip); a press beside the thumb brings the view there.
@@ -289,6 +365,8 @@ records the selected tracks, else whatever is armed.
 | `click` | toggle the click (metronome) |
 | `click rec` / `click always` (`click a`) | click only while recording / during playback too |
 | `click -12` | click level in dB |
+| `noise` / `noise on` / `noise off` | noise meter mode: every meter's bar covers -120 to -40 dB (not -60 to 0) and the peak readouts go down to -150 dB, to see which track a hiss or hum comes from. Shown in the transport bar while on; not saved; also in `project` |
+| `follow` / `follow on` / `follow off` | whether the editor windows (audio, MIDI, automation, hits) scroll to keep the playhead in sight while taw plays. Off, an editor's view stays where you put it; the timeline is unaffected. Also a `follow` box in each editor's toolbar and a row in `project`; kept for every session (`settings.json` `editorFollow`). Whatever it's set to, an editor never scrolls under a mouse drag, and the view still goes with the cursor when the keys move it out of sight while stopped |
 | `lowlat` / `lowlat 256` | low latency mode on/off / its limit in samples (plugins over it sit out) |
 | `count 4` / `count off` | count-in: clicks before recording starts (default 4; also in `project`) |
 | `count always` (`count a`) / `count rec` | count in on plain playback too / only when recording starts (default) |
@@ -296,7 +374,9 @@ records the selected tracks, else whatever is armed.
 | `dark` / `light` / `grey` | colour theme, for every session (saved in `settings.json`) |
 | `dev` | choose audio device; ←→ on a row picks its input (CoreAudio: another device, or none) |
 | `panel` | open the ASIO driver control panel |
+| `buffer` / `buffer 128` | the device's buffer size and the sizes its driver offers / set it (the nearest offered size; kept with the device for every session; also in `project`). Nothing to do with `lowlat`, which is about plugin latency |
 | `save` (or `Ctrl+S`), `close` (or `Ctrl+W`), `exit` (or `Ctrl+Q`) | save; go back to the sessions; quit (`q` alone is a view key). With unsaved changes, closing and quitting ask: `s` save (and bounce last-saved), `o` save only, `d` don't save, `esc` stay |
+| `save as Song 2` (or `saveas`; `Ctrl+Shift+S` puts `save as <this name>` on the line) | the session as it is now, unsaved edits and plugin states too, into a new folder beside this one (a full path puts it there), and taw carries on in it. The original stays as it was last saved (its `unsaved\` goes). Refused if the folder is there already. See Saving below |
 
 ### Rolling keys
 
@@ -559,6 +639,8 @@ TRACK { …, out? }                    # the busId it plays into; absent = the m
 | `2 ins b` | open or close insert B's window (empty: the picker for B) |
 | `2 ins b x` / `2 ins l3 x` / `2 ins x` | remove insert B / the one whose name matches / the only one (`del` and `remove` work as `x` does); with several and none named, it says which are there |
 | `2 ins b off` / `on` (by name or the only one too) / `2 ins b>d` | bypass, back on, swap B and D |
+| `2 ins b key 1` / `key kick` / `key off` / `key` | sidechain: insert B's key input hears track 1 (any track or bus, by number or name); off; what it's keyed from. The INSERT keeps the source's uid (`key`); the graph taps that track after its inserts, before pan and fader (muted or not), runs the keyed track after it (in order, not in the parallel pass), and delays a key that would come early. A key from a track this one plays into is refused |
+| `2 ins copy 5` / `2 ins copy 5-7` / `2 ins b copy 5 [c]` | copy all of track 2's inserts (or B) onto other tracks, with their settings (a state file each), bypass and key; same slot where free, else the first free one; a named slot is replaced |
 | `bus Verb` / `add bus Verb` | new bus track (no input, no clips, nothing to arm) |
 | `2 send verb` | a send to Verb: the slot already going there, else the first free one; a name no bus has makes the bus |
 | `2 send b verb` / `2 send b 6` | slot B to Verb / to bus track 6 |
@@ -724,6 +806,7 @@ sample tracks, MIDI clips on instrument tracks.
 | `Ctrl+C` | `copy` | copy the range (clips trimmed to it) |
 | `Ctrl+X` | `cut` | copy, then clear the range |
 | `Ctrl+V` | `paste` | paste at the cursor (also during playback) onto the focused track, extra lanes on the tracks below |
+| `Ctrl+Shift+V`, `Shift+Insert` | | the clipboard's text onto the command line, never run ([Pasting text](#pasting-text)) |
 | `Ctrl+D` | `dup` | paste right after the range, then select the copy (press again to keep repeating) |
 | `Delete` | `del` | clear the range |
 | | `sel 3 5` | select bars 3 to 5 (any `@` position: `sel 1.2 1:30`) |
@@ -744,7 +827,9 @@ sample tracks, MIDI clips on instrument tracks.
 - Each edit is one undo step. Hits are positioned in beats, so they follow tempo changes.
 - `Ctrl+C` with no range clears a typed command line; it never quits. Terminals turn `Ctrl+V`
   into pasted text, so `Ctrl+C` also puts `taw:paste` on the Windows clipboard; that text
-  arriving is taken as the paste.
+  arriving is taken as the paste. Where `Ctrl+V` comes as a key instead, taw reads the
+  clipboard itself: the marker (or no text, or a clip copied and nothing typed) is this paste;
+  other text goes on the command line (see [Pasting text](#pasting-text)).
 
 ### Fades
 
@@ -761,7 +846,11 @@ Several at once are all made; a whole clip inside the selection gets nothing. `C
 on the same fades moves each to its next curve: equal power (`eqp`, default), linear (`lin`),
 S-curve (`s`), exponential (`exp`). Typed (not `fade`: `f` is a hotkey): `clip fade` (as
 `Ctrl+F`), `clip fade in 10ms [shape]`, `clip fade out 1/4`, `clip fade off` on the clip under
-the cursor; `xfade 20ms [shape]` where two clips meet nearest the cursor (left selected, so
+the cursor (`clip gain -3` / `clip gain off`: the clip's own level, `clipDb`, applied in
+`renderClips` before everything on the track; the clips in the time selection, else the one
+under the cursor; `clip mute` (alt+M) on the same clips: `clipMute`, a clip that stays where it is and
+goes into the graph at zero gain, so it's silence that still covers what's under it, in bounces and consolidate too; `m` in
+the audio editor); `xfade 20ms [shape]` where two clips meet nearest the cursor (left selected, so
 `Ctrl+F` changes its curve); `declick 2` / `declick off`. Lengths: `ms`, `s`, note values
 (`1/4` a beat), a bare number in ms.
 
@@ -925,8 +1014,49 @@ Into an empty session the file's first tempo comes too; a tempo map doesn't (taw
 **Drag and drop imports immediately.** A console window turns dropped files into typed text.
 taw spots that as a burst of characters faster than anyone types, holds it back from the key
 handlers (a drop during playback must never fire hotkeys), and once the burst has finished
-arriving checks it: if it's nothing but existing absolute paths, they're imported at once (a
-new track each); anything else was an ordinary paste and lands on the command line.
+arriving checks it: if nothing is typed and it's nothing but existing absolute paths, they're
+imported at once (a new track each); anything else was an ordinary paste and lands on the
+command line (see [Pasting text](#pasting-text)). With a command typed (`video`, `index`) the
+path goes after it, and enter runs it.
+
+### Pasting text
+
+Commands and paths can be pasted wherever a line takes typing: the command line (a marker's
+name, `save as`, `2n` renames: all on it), the session screen's name (at its cursor), its `:`
+line and ctrl+l's sessions folder, the hub page's line, and the plugin, bus and automation
+pickers' filters; in the sample browser's window, its filter (`App::takeKeys`, `insertText`).
+
+- **The terminal pastes** (Windows Terminal's ctrl+v / ctrl+shift+v, conhost's ctrl+v,
+  right-click, shift+insert, a Mac's cmd+V) by typing the text: a burst, held back from the key
+  handlers as a drop is. A burst is 4 or more plain characters in one poll of the keys, or 2 or
+  more in a quick poll (under 40 ms, a normal frame: nobody types two keys that close together),
+  so short pastes like `2m` don't fall through as hotkeys. Not a burst: a key held down (Windows
+  marks repeats; one character over and over anywhere), or a poll with an arrow or a ctrl key
+  in it (typing during a slow frame). In keys mode a burst is a chord, as before
+  (`App::looksPasted`).
+- **ctrl+v as a key** (conhost with its ctrl shortcuts off, Windows Terminal with the binding
+  removed, the browser and editor windows): taw reads the system clipboard itself
+  (`Console::getClipboardText`: CF_UNICODETEXT on Windows, `pbpaste` on a Mac, `wl-paste`,
+  `xclip` or `xsel` on Linux, nothing without one). In a session it's taw's clip paste when
+  the clipboard holds Ctrl+C's `taw:paste`, holds no text, or a clip is copied and nothing is
+  typed; otherwise the text goes on the line. On the session screen and the hub page it's
+  always text.
+- **ctrl+shift+v and shift+insert** always paste the clipboard's text, clip or not (with the
+  marker on the clipboard they say ctrl+v pastes the clip). Most terminals paste on these
+  keys themselves, which comes to the same thing.
+- **The text is made one line:** line breaks at either end are dropped (a copied line's
+  trailing CR LF), line breaks inside become spaces (so a list of paths stays a list), tabs
+  become spaces and other control characters go. Quotes and backslashes stay, so
+  `video "D:\a b\c.mp4"` arrives as written. A path pasted onto a typed command that doesn't
+  end in a space gets one (`video` + `D:\x.mp4`).
+- **It never runs and never fires a hotkey:** a pasted line break is text, not enter; you press
+  enter. The one thing a burst does by itself is the drop above: nothing typed, and nothing in
+  it but existing absolute paths. A paste key never imports.
+- **Agents can't paste.** It's keys only: agents send commands, and the clip paste (`paste`)
+  is on their refused list already; no command reads the clipboard.
+
+`taw --pastetest out` covers the cleaning, what counts as a paste, what ctrl+v picks, and where
+the text lands in each place (the clipboard read through a stand-in, not the system's).
 
 **Paths from Mac drives and SMB shares.** Those names map characters Windows forbids (a
 trailing space, a trailing period, `:` …) into the Unicode private use area, and a console drop
@@ -980,7 +1110,7 @@ files are only read. What didn't come across is listed in the new session's
 For finding the right sample among thousands: taw measures each one once, sorts them by kind
 and lays them out on a map where samples that sound alike sit together. `index <folder>` (on its
 own thread; `taw --index <folder> ...` from a shell prints a report) adds folders; typing
-`index` and dropping a folder on the input line does the same, as a drop alone imports.
+`index` and dropping (or pasting) a folder on the input line, then enter, does the same.
 `index remove <folder>` (or `index remove` and a drop) takes a folder's samples out again, and
 `library` lists the indexed folders with how many samples each holds. The folders are kept in
 the index; one inside an indexed folder isn't listed twice.
@@ -1202,8 +1332,29 @@ own, it shows the frame for where the playhead is, so it can't drift.
   offset isn't applied: it's for the screen. FFmpeg's log is silenced (it would draw over the
   screen).
 - **Session:** `videoFile` (relative to the session if inside it), `videoStart`,
-  `videoOffset`, `videoShown`. `syncVideo` reconciles the player with the tree every frame, so
-  undo and opening sessions need nothing else.
+  `videoOffset`, `videoShown`, `videoFollow`. `syncVideo` reconciles the player with the tree
+  every frame, so undo and opening sessions need nothing else. Another file for an open player
+  (a new version, undo) opens in the same window, which keeps its place.
+- **Re-rendered picture:** for scoring while the picture is still being made in another app
+  (Unreal's Movie Render Queue writing `shot_v003.mp4`). `video refresh` (`r`, `reload`) opens
+  the same file again in place (`reloadVideo`): it's probed with a `VideoDecoder` of its own
+  first, so a file that won't open yet leaves the picture as it was; start, offset and window
+  stay, and the clock puts it on the playhead's frame. `watchVideo` runs each frame but looks
+  at the file's size and time only twice a second (no work on the audio or decoder threads):
+  a `FileSettle` counts a change once the stamp has stopped changing for 1.5 s and the probe
+  opens it (a render is written progressively, and an MP4's index comes last, so a part-written
+  one doesn't open); one that holds still for 20 s and still won't open is given up on until it
+  changes again. While taw plays or records it only says so, and reloads at the stop: the
+  audio never notices either way, but opening a file stalls the message thread for a moment.
+  Versions: `videoVersion` reads a number after a `v` at the end of the name (`_v001`, `-v3`,
+  `v0005`); `latestVideoVersion` takes the highest sibling with the same prefix and extension
+  (case aside; the newer file on a tie). `video latest` sets `videoFile` to it, one undo step,
+  start and offset kept. `video follow` (saved) has `watchVideo` scan the folder every 2 s and
+  switch to a newer version once it settles and opens, never while rolling, as an undo step of
+  its own; the version it last switched to isn't switched to again after an undo, only a newer
+  one. Agents can't run these: `video` is one of the verbs left to the user.
+  `--videoreloadtest` covers the names, the siblings, settling, and refresh / latest / follow on
+  a session with videos made by the ffmpeg command line.
 
 ## Keycast
 
@@ -1351,6 +1502,17 @@ session screen (any key stays, esc quits now and drops it).
 If taw crashes or the window is closed on unsaved changes, they stay in `unsaved\`; the next
 open picks them up, says so, and they're still unsaved until you save. Headless runs (`--exec`)
 save to `session.json` as they go, as before.
+
+**Save as.** `save as Song 2` (`ctrl+shift+s` puts `save as <this name>` on the line to edit)
+writes the session as it is now into a new folder beside this one (a full path puts it there
+instead), and taw carries on in the new one: its name, lock, recent sessions and last-saved
+bounce are the new folder's, and the undo history carries over. The name is taken as typed (no
+date added) and a folder that's there already is refused. The new folder gets everything the
+old one holds (`audio\`, `plugins\`, samples, `history.log`, credits) except its `.taw-lock`,
+`unsaved\`, `backups\` and bounces, then the plugin states written while editing and every
+loaded plugin's state as it is now, and `session.json` last. The original is left as it was
+last saved: the edits it was holding went into the copy, so its `unsaved\` is deleted, as `d`
+(don't save) would. Not while recording, bouncing or importing. Agents can't (it's a save).
 
 The session screen: a new session at the top (type its name; the templates under it), then two
 columns, recent sessions on the left and bounces on the right, each in a frame; the one with

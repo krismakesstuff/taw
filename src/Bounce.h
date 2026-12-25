@@ -53,6 +53,7 @@ private:
     Picture picture;
 
     juce::AudioBuffer<float> bus;
+    juce::AudioBuffer<float> keyTaps, keyTmp; // sidechain: key sources' signals this block; a delayed key
     juce::AudioBuffer<float> buses; // left and right for each bus track
     std::array<float*, Graph::maxBuses * 2> busPtrs {};
     std::atomic<float> progressValue { 0.0f };

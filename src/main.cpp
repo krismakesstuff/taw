@@ -1,4 +1,4 @@
-﻿#include "App.h"
+#include "App.h"
 #include "AlsImport.h"
 #include "Bounce.h"
 #include "Hum.h"
@@ -31,6 +31,256 @@
  #include <shellapi.h>
  #pragma comment(lib, "shell32.lib")
 #endif
+
+namespace taw
+{
+// taw --pastetest <scratch-dir>: pasting text. What counts as a paste (a burst of characters,
+// not a key held or typed during a slow frame), how pasted text is cleaned (line breaks, quoted
+// Windows paths), what ctrl+v does (taw's clip or the clipboard's text, the clipboard read
+// through readClipboard, not the system's), and where the text lands in each place that takes
+// typing. Never run, never a hotkey.
+struct PasteTest
+{
+    static int run (const juce::File& scratch)
+    {
+        int failures = 0;
+        auto check = [&] (bool ok, const juce::String& what)
+        {
+            std::printf ("%s  %s\n", ok ? "ok    " : "FAILED", what.toRawUTF8());
+            failures += ok ? 0 : 1;
+        };
+
+        auto chars = [] (const juce::String& s, bool repeat = false)
+        {
+            std::vector<Key> keys;
+
+            for (auto p = s.getCharPointer(); ! p.isEmpty();)
+            {
+                const auto c = p.getAndAdvance();
+                Key k;
+                const bool lineBreak = c == '\n' || c == '\r'; // terminals send them as Enter
+                k.code = lineBreak ? Key::Enter : c == '\t' ? Key::Tab : Key::Char;
+                k.ch = lineBreak || c == '\t' ? 0 : (wchar_t) c;
+                k.repeat = repeat;
+                keys.push_back (k);
+            }
+
+            return keys;
+        };
+        auto key = [] (Key::Code code, wchar_t ch = 0, bool ctrl = false, bool shift = false, bool alt = false)
+        {
+            Key k;
+            k.code = code;
+            k.ch = ch;
+            k.ctrl = ctrl;
+            k.shift = shift;
+            k.alt = alt;
+            return k;
+        };
+        const juce::String windowsPath = "\"D:\\a b\\c.mp4\"";
+#if JUCE_WINDOWS
+        const juce::String quoted = windowsPath, root = "C:\\x";
+#else
+        const juce::String quoted = "'/tmp/a b/c.mp4'", root = "/x";
+#endif
+
+        // Cleaning.
+        check (App::cleanPaste ("2m\r\n") == "2m", "trailing CR LF dropped");
+        check (App::cleanPaste ("\n\nsel 1 5\n") == "sel 1 5", "line breaks at either end dropped");
+        check (App::cleanPaste ("one\r\ntwo\nthree\rfour") == "one two three four", "line breaks inside become spaces");
+        check (App::cleanPaste ("a\tb\x01" "c\x7f") == "a bc", "tab a space, control characters gone");
+        check (App::cleanPaste (windowsPath + "\r\n") == windowsPath, "a quoted Windows path intact");
+        check (App::cleanPaste ("video " + windowsPath) == "video " + windowsPath, "a command with a quoted path intact");
+        check (App::cleanPaste (" x ") == " x ", "spaces kept (a space before a path matters)");
+
+        // What's a paste.
+        check (App::looksPasted (chars ("2m"), 20.0), "2 characters in a quick poll: a paste");
+        check (! App::looksPasted (chars ("2m"), 120.0), "2 characters in a slow poll: typing");
+        check (App::looksPasted (chars ("sel 1"), 500.0), "4 or more in any poll: a paste");
+        check (App::looksPasted (chars ("ab\n"), 20.0), "with its line break: a paste");
+        check (! App::looksPasted (chars ("r"), 5.0), "one character: a key");
+        check (! App::looksPasted (chars ("]]]]]"), 5.0), "one character over and over (held): keys");
+        check (! App::looksPasted (chars ("ab", true), 5.0), "repeats (held): keys");
+        check (! App::looksPasted ({}, 5.0), "nothing: not a paste");
+        {
+            auto keys = chars ("abcd");
+            keys.push_back (key (Key::Left));
+            check (! App::looksPasted (keys, 5.0), "with an arrow: typing during a slow frame");
+            keys = chars ("abcd");
+            keys.push_back (key (Key::Char, 'z', true));
+            check (! App::looksPasted (keys, 5.0), "with a ctrl key: typing");
+        }
+
+        // The paste keys.
+        {
+            bool textOnly = true;
+            check (App::isPasteKey (key (Key::Char, 'v', true), textOnly) && ! textOnly, "ctrl+v: a paste key");
+            check (App::isPasteKey (key (Key::Char, 'v', true, true), textOnly) && textOnly, "ctrl+shift+v: text");
+            check (App::isPasteKey (key (Key::Insert, 0, false, true), textOnly) && textOnly, "shift+insert: text");
+            check (! App::isPasteKey (key (Key::Insert), textOnly), "insert alone: not");
+            check (! App::isPasteKey (key (Key::Char, 'v', true, false, true), textOnly), "ctrl+alt+v (AltGr): not");
+            check (! App::isPasteKey (key (Key::Char, 'v'), textOnly), "v: not");
+        }
+
+        // ctrl+v: taw's clip or the text.
+        check (App::ctrlVPastesClip (pasteMarker, false, false), "ctrl+v, the marker on the clipboard: the clip");
+        check (App::ctrlVPastesClip ("", false, true), "ctrl+v, no text: the clip (it says what's wrong)");
+        check (App::ctrlVPastesClip ("\r\n", false, true), "ctrl+v, only a line break: the clip");
+        check (! App::ctrlVPastesClip ("hello", false, true), "ctrl+v, text, no clip: the text");
+        check (App::ctrlVPastesClip ("hello", true, true), "ctrl+v, text, a clip, nothing typed: the clip");
+        check (! App::ctrlVPastesClip ("hello", true, false), "ctrl+v, text, a clip, something typed: the text");
+
+        // In an app.
+        const auto dir = scratch.getChildFile ("paste song");
+        {
+            juce::String error;
+
+            if (Session::create (dir, {}, 44100.0, error) == nullptr)
+            {
+                std::printf ("couldn't make a session: %s\n", error.toRawUTF8());
+                return 1;
+            }
+        } // let go of its lock
+
+        auto app = std::make_unique<App> (dir, juce::File(), juce::String(), juce::String());
+
+        while (app->hasBackgroundWork())
+            app->pumpBackgroundWork();
+
+        if (app->session == nullptr)
+            return 1;
+
+        juce::String clip;
+        app->readClipboard = [&clip] { return clip; };
+        auto& a = *app;
+        auto paste = [&a] (const std::vector<Key>& keys, double ms = 10.0)
+        {
+            a.takeKeys (keys, ms);
+            a.takeKeys ({}, 16.0); // the poll after: it's finished arriving
+        };
+        auto fresh = [&a]
+        {
+            a.commandLine.clear();
+            a.message.clear();
+        };
+
+        fresh();
+        const auto zoom0 = a.zoomLevel;
+        paste (chars ("r+\n"));
+        check (a.commandLine == "r+" && a.zoomLevel == zoom0 && a.message.isEmpty(), "a short paste on an empty line: text, no hotkey, not run");
+
+        fresh();
+        a.takeKeys (chars ("r"), 100.0);
+        check (a.commandLine.isEmpty() && a.zoomLevel != zoom0 && ! a.dropPending, "a key typed alone is still its hotkey");
+        a.zoomLevel = zoom0;
+
+        fresh();
+        a.commandLine = "video";
+        paste (chars (quoted + "\r\n"));
+        check (a.commandLine == "video " + quoted && a.message.isEmpty(), "a path after video: a space, the quotes kept, not run");
+
+        fresh();
+        a.commandLine = "video ";
+        const auto real = "\"" + dir.getChildFile ("session.json").getFullPathName() + "\"";
+        paste (chars (real));
+        check (a.commandLine == "video " + real && a.import == nullptr, "an existing file after a typed command: text, not a drop");
+
+        fresh();
+        paste (chars ("one\ntwo\n"));
+        check (a.commandLine == "one two", "lines pasted: one line, spaces between");
+
+        // ctrl+v as a key.
+        fresh();
+        clip = "sel 1 5\r\n";
+        a.pressKey (key (Key::Char, 'v', true));
+        check (a.commandLine == "sel 1 5" && a.message.isEmpty(), "ctrl+v: the clipboard's text on the line, not run");
+
+        fresh();
+        clip = pasteMarker;
+        a.pressKey (key (Key::Char, 'v', true));
+        check (a.commandLine.isEmpty() && a.message.isNotEmpty(), "ctrl+v, the marker: taw's paste (nothing copied: it says so)");
+
+        a.clipboard.lanes.push_back ({}); // a clip copied
+        fresh();
+        clip = "hello";
+        a.pressKey (key (Key::Char, 'v', true));
+        check (a.commandLine.isEmpty(), "ctrl+v, a clip and nothing typed: the clip, not the text");
+
+        fresh();
+        a.commandLine = "x ";
+        a.pressKey (key (Key::Char, 'v', true));
+        check (a.commandLine == "x hello", "ctrl+v, a clip but something typed: the text");
+
+        fresh();
+        a.pressKey (key (Key::Char, 'v', true, true));
+        check (a.commandLine == "hello", "ctrl+shift+v: the text, clip or not");
+
+        fresh();
+        a.pressKey (key (Key::Insert, 0, false, true));
+        check (a.commandLine == "hello", "shift+insert: the text");
+
+        fresh();
+        clip = pasteMarker;
+        a.pressKey (key (Key::Insert, 0, false, true));
+        check (a.commandLine.isEmpty() && a.message.contains ("clip"), "shift+insert, the marker: no text, says ctrl+v pastes it");
+        a.clipboard = {};
+
+        fresh();
+        clip = {};
+        a.pressKey (key (Key::Char, 'v', true, true));
+        check (a.commandLine.isEmpty() && a.message.contains ("no text"), "ctrl+shift+v, nothing on the clipboard: says so");
+
+        // Naming a marker: the line is its name.
+        fresh();
+        a.addMarker (0);
+        clip = "Chorus 2";
+        a.pressKey (key (Key::Char, 'v', true));
+        check (a.namingMarker.isValid() && a.commandLine == "Chorus 2", "naming a marker: ctrl+v types the name, it's still being named");
+        a.pressKey (key (Key::Escape));
+
+        // The session screen: the name (at its cursor), ctrl+l's path, the ":" line.
+        a.mode = Mode::TemplatePicker;
+        a.pickArea = App::PickArea::templates;
+        a.newSessionName = "ab";
+        a.newSessionCursor = 1;
+        paste (chars ("XYZ"));
+        check (a.newSessionName == "aXYZb" && a.newSessionCursor == 4, "session screen: into the name at its cursor");
+
+        a.pressKey (key (Key::Char, 'l', true));
+        paste (chars ("\"D:\\new place\"\r\n"));
+        check (a.editingFolder && a.folderEdit == "\"D:\\new place\"", "ctrl+l: the path replaces the old one, still editing");
+        a.pressKey (key (Key::Escape));
+
+        paste (chars (":dev"));
+        check (a.screenCommandOpen && a.screenCommand == "dev", "session screen: \":...\" opens its command line");
+        clip = root;
+        a.screenCommand = "index";
+        a.pressKey (key (Key::Char, 'v', true));
+        check (a.screenCommandOpen && a.screenCommand == "index " + root,"session screen's line: ctrl+v, the path after a space");
+        a.pressKey (key (Key::Escape));
+
+        // The hub page's line.
+        a.mode = Mode::Hub;
+        a.hubLine.clear();
+        paste (chars ("name app1 Bus"));
+        check (a.hubLine == "name app1 Bus", "hub page: onto its line");
+        a.hubLine.clear();
+
+        // Where a burst stays keys.
+        a.mode = Mode::DevicePicker;
+        check (! a.takesPastes(), "device picker: no paste");
+
+        a.mode = Mode::Main;
+        a.liveKeys.setOn (true);
+        check (! a.takesPastes(), "keys mode: chords, not pastes");
+        a.liveKeys.setOn (false);
+
+        app.reset();
+        std::printf ("%s\n", failures == 0 ? "all ok" : "FAILURES");
+        return failures;
+    }
+};
+} // namespace taw
 
 // taw                 open ./session.json, or start a new session here
 // taw <dir>           open <dir>, or create a session called <dir>
@@ -88,7 +338,24 @@ int main (int argc, char** argv)
 #if JUCE_WINDOWS
         SetErrorMode (SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);
 #endif
-        return taw::agents::runBridge (args);
+        // The bridge waits on stdin, on a thread of its own, and this thread answers window
+        // messages meanwhile. JUCE gave this process a hidden message window, and other JUCE
+        // programs (plugins in taw, too) send every such window a message and wait up to 8 s for
+        // each one that doesn't answer: a bridge that only read stdin froze taw's screen for
+        // 8 s per open bridge, every time a plugin did that.
+        std::atomic<bool> done { false };
+        int result = 0;
+        std::thread bridge ([&]
+                            {
+                                result = taw::agents::runBridge (args);
+                                done = true;
+                            });
+
+        while (! done.load())
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (50);
+
+        bridge.join();
+        return result;
     }
 
     taw::safety::installCrashHandler();
@@ -633,6 +900,192 @@ int main (int argc, char** argv)
     }
 #endif
 
+    // taw --videoreloadtest <scratch-dir>   re-rendered picture: version numbers in names, the
+    // newest sibling, a file settling while it's written, then video refresh / latest / follow on
+    // a session made there (no device; the window isn't opened). Its videos are made with the
+    // ffmpeg command line: without it (or FFmpeg's libraries) that part is skipped.
+    if (args[0] == "--videoreloadtest" && args.size() >= 2)
+    {
+        const auto scratch = juce::File::getCurrentWorkingDirectory().getChildFile (args[1]);
+        scratch.deleteRecursively();
+        scratch.createDirectory();
+        namespace ids = taw::ids;
+
+        int failures = 0;
+        auto check = [&] (bool ok, const char* what)
+        {
+            std::printf ("%s  %s\n", ok ? "ok    " : "FAILED", what);
+            failures += ok ? 0 : 1;
+        };
+
+        // Names.
+        auto is = [] (const char* name, const char* prefix, int number)
+        {
+            const auto v = taw::videoVersion (name);
+            return v.number == number && (number < 0 || v.prefix == prefix);
+        };
+        check (is ("LS_111Hz_Short_Vertical_v001.mp4", "LS_111Hz_Short_Vertical_v", 1), "LS_111Hz_Short_Vertical_v001.mp4: version 1");
+        check (is ("shot_v12.mov", "shot_v", 12), "shot_v12.mov: 12");
+        check (is ("shot-v3.mp4", "shot-v", 3), "shot-v3.mp4: 3");
+        check (is ("shotv0005.mp4", "shotv", 5), "shotv0005.mp4: 5");
+        check (is ("Shot_V7.MP4", "Shot_V", 7), "Shot_V7.MP4: 7");
+        check (is ("shot.mp4", "", -1), "shot.mp4: none");
+        check (is ("shot_2.mp4", "", -1), "shot_2.mp4 (no v): none");
+        check (is ("shot_v.mp4", "", -1), "shot_v.mp4 (no number): none");
+        check (is ("shot_v002_final.mp4", "", -1), "shot_v002_final.mp4 (not at the end): none");
+
+        // The newest sibling.
+        const auto renders = scratch.getChildFile ("renders");
+        renders.createDirectory();
+
+        for (auto* n : { "shot_v001.mp4", "shot_v002.mp4", "shot_v010.mp4", "shot_v011.mov", "Shot_V003.mp4", "other_v099.mp4", "shot_v020_final.mp4", "shot_x_v050.mp4" })
+            renders.getChildFile (n).replaceWithText ("x");
+
+        check (taw::latestVideoVersion (renders.getChildFile ("shot_v001.mp4")) == renders.getChildFile ("shot_v010.mp4"),
+               "shot_v001.mp4: shot_v010.mp4 is the latest (not .mov, other_, _final or shot_x_)");
+        check (taw::latestVideoVersion (renders.getChildFile ("shot_v010.mp4")) == renders.getChildFile ("shot_v010.mp4"), "shot_v010.mp4: itself");
+        renders.getChildFile ("plain.mp4").replaceWithText ("x");
+        check (taw::latestVideoVersion (renders.getChildFile ("plain.mp4")) == renders.getChildFile ("plain.mp4"), "plain.mp4 (no version): itself");
+
+        // Settling: a change counts once the file has held still for 1.5 s.
+        {
+            taw::FileSettle f;
+            f.reset ({ 100, 1 });
+            check (! f.settled ({ 100, 1 }, 0), "settle: unchanged is nothing");
+            check (! f.settled ({ 200, 2 }, 1000), "settle: a change, not yet");
+            check (! f.settled ({ 300, 3 }, 2000), "settle: still growing, not yet");
+            check (! f.settled ({ 300, 3 }, 3000), "settle: still for 1 s, not yet");
+            check (f.settled ({ 300, 3 }, 3600), "settle: still for 1.6 s, settled");
+            f.accept();
+            check (! f.settled ({ 300, 3 }, 5000), "settle: once accepted, nothing more");
+            check (! f.settled ({}, 6000), "settle: a missing file is no change");
+        }
+
+        // The session part: real videos.
+        const auto exe = juce::File::getSpecialLocation (juce::File::currentExecutableFile).getSiblingFile ("ffmpeg.exe");
+        const auto cli = exe.existsAsFile() ? exe.getFullPathName() : juce::String ("ffmpeg");
+        const auto cuts = scratch.getChildFile ("cuts");
+        cuts.createDirectory();
+
+        auto make = [&] (const juce::String& name, int seconds)
+        {
+            const auto out = cuts.getChildFile (name);
+            const auto temp = cuts.getChildFile ("making.mp4");
+            juce::ChildProcess p;
+            juce::StringArray cmd { cli, "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=duration=" + juce::String (seconds) + ":size=160x90:rate=25",
+                                    "-c:v", "mpeg4", "-pix_fmt", "yuv420p", temp.getFullPathName() };
+            return p.start (cmd) && p.waitForProcessToFinish (60000) && p.getExitCode() == 0 && temp.existsAsFile() && temp.copyFileTo (out) && temp.deleteFile();
+        };
+
+        juce::String why;
+
+        if (! taw::videoAvailable (why) || ! make ("clip_v001.mp4", 2))
+        {
+            std::printf ("skipped the session part: %s\n", why.isNotEmpty() ? why.toRawUTF8() : "the ffmpeg command line didn't make a video");
+        }
+        else
+        {
+            const auto dir = scratch.getChildFile ("song");
+
+            {
+                juce::String error;
+
+                if (taw::Session::create (dir, {}, 44100.0, error) == nullptr)
+                {
+                    std::printf ("couldn't make a session: %s\n", error.toRawUTF8());
+                    return 1;
+                }
+            }
+
+            auto app = std::make_unique<taw::App> (dir, juce::File(), juce::String(), juce::String());
+            app->interactive = true;
+
+            while (app->hasBackgroundWork())
+                app->pumpBackgroundWork();
+
+            if (app->session == nullptr)
+                return 1;
+
+            auto run = [&] (const juce::String& line)
+            {
+                const auto r = app->execute (line);
+                std::printf ("       %s -> %s\n", line.toRawUTF8(), r.message.toRawUTF8());
+                return r;
+            };
+            auto current = [&] { return app->videoFile().getFileName(); };
+
+            check (run ("video " + cuts.getChildFile ("clip_v001.mp4").getFullPathName()).ok, "video clip_v001.mp4");
+            run ("video at 2");
+            run ("video offset 1");
+            const auto start = (juce::int64) app->session->tree()[ids::videoStart];
+            check (start != 0, "video at 2 moved its start");
+            check (run ("video refresh").message.contains ("(2.0 s)"), "video refresh: 2.0 s");
+
+            make ("clip_v001.mp4", 3);
+            check (run ("video r").message.contains ("(3.0 s)"), "rendered again in place, 3 s: video r says 3.0 s");
+            check ((juce::int64) app->session->tree()[ids::videoStart] == start && (int) app->session->tree()[ids::videoOffset] == 1,
+                   "...its start and offset kept");
+            check (run ("video latest").ok && current() == "clip_v001.mp4", "video latest with no other version: stays");
+
+            make ("clip_v002.mp4", 4);
+            const auto r = run ("video latest");
+            check (r.ok && current() == "clip_v002.mp4" && r.message.contains ("(4.0 s)"), "video latest: clip_v002.mp4, 4.0 s");
+            check ((juce::int64) app->session->tree()[ids::videoStart] == start, "...its start kept");
+            run ("undo");
+            check (current() == "clip_v001.mp4", "undo: back to clip_v001.mp4");
+
+            // Follow: a newer version is switched to once it has settled (times made up).
+            check (run ("video follow on").ok && (bool) app->session->tree()[ids::videoFollow], "video follow on");
+            juce::int64 t = 1000000;
+            auto watch = [&] (int seconds) // a check every half second for that long
+            {
+                for (int i = 0; i < seconds * 2; ++i)
+                    app->watchVideo (t += 500);
+            };
+            app->watchVideo (t);
+            app->watchVideo (t += 500);
+            check (current() == "clip_v001.mp4", "...not at once: clip_v002.mp4 settles first");
+            watch (3);
+            check (current() == "clip_v002.mp4", "...then switched to clip_v002.mp4");
+            check (app->message.contains ("clip_v002.mp4"), "...and said so");
+
+            run ("undo");
+            watch (5);
+            check (current() == "clip_v001.mp4", "undo it: not followed again to the same version");
+
+            cuts.getChildFile ("clip_v003.mp4").replaceWithText ("still being written");
+            watch (5);
+            check (current() == "clip_v001.mp4", "a clip_v003.mp4 that won't open yet: waited for");
+            make ("clip_v003.mp4", 2);
+            watch (5);
+            check (current() == "clip_v003.mp4", "...done: switched to clip_v003.mp4");
+
+            // The same file written again, settled: reloaded by itself.
+            make ("clip_v003.mp4", 5);
+            app->message.clear();
+            watch (1);
+            check (! app->message.contains ("reloaded"), "rendered again: not reloaded before it settles");
+            watch (3);
+            check (app->message.contains ("reloaded") && app->message.contains ("(5.0 s)"), "...then reloaded, 5.0 s");
+
+            run ("video follow off");
+            check (! (bool) app->session->tree()[ids::videoFollow], "video follow off");
+
+            // A missing file: said, no crash.
+            app->session->tree().setProperty (ids::videoFile, "gone_v001.mp4", nullptr);
+            check (! run ("video refresh").ok && app->videoFile().getFileName() == "gone_v001.mp4", "a missing file: video refresh says so");
+            check (! run ("video latest").ok, "...video latest too");
+            cuts.getChildFile ("plain.mp4").replaceWithText ("x");
+            app->session->tree().setProperty (ids::videoFile, cuts.getChildFile ("plain.mp4").getFullPathName(), nullptr);
+            check (! run ("video latest").ok, "a name with no version: video latest says so");
+
+            app.reset();
+        }
+
+        std::printf ("%s\n", failures == 0 ? "all ok" : "FAILURES");
+        return failures;
+    }
+
     // taw --miditest [output]   open every MIDI input the way taw does, send a note out of a
     // loopback port (LoopBe by default), and check it comes back in. Then lists what each sent.
     if (args[0] == "--miditest")
@@ -1018,15 +1471,22 @@ int main (int argc, char** argv)
         const auto spb = s.samplesPerBeat();
         const auto pass = (juce::int64) std::llround (4.0 * spb); // a bar's loop from the start
 
-        // Audio: a take through two whole passes and half a third, 100 samples early (latency).
-        audio.appendChild (Session::makeClip ("audio/m.wav", 0, 0, 10), nullptr);
+        // Audio: a take through two whole passes and half a third, 100 samples early (latency),
+        // over a clip on the main that runs on past the loop: the pass on the main cuts what it
+        // covers out of that clip (clips cut what they cover), leaving its part past the loop.
+        audio.appendChild (Session::makeClip ("audio/m.wav", 0, 0, pass + 10), nullptr);
         app.placeLoopTake (0, "audio/take.wav", -100, pass * 5 / 2 + 100, { 0, pass });
         const auto audioLists = Session::playlists (audio);
         const auto mainClips = Session::clips (audio);
         check ("two passes: one playlist, the last on the main", audioLists.size() == 1 && mainClips.size() == 2);
+        check ("...cutting what it covers of the main's clip", mainClips.size() == 2 && (juce::int64) mainClips[0][ids::start] == pass
+                                                                  && (juce::int64) mainClips[0][ids::offset] == pass && (juce::int64) mainClips[0][ids::length] == 10);
         check ("the playlist is the main as it was plus pass 1",
                audioLists.size() == 1 && Session::clips (audioLists[0]).size() == 2 && (juce::int64) Session::clips (audioLists[0])[1][ids::offset] == 100
                    && (juce::int64) Session::clips (audioLists[0])[1][ids::start] == 0 && (juce::int64) Session::clips (audioLists[0])[1][ids::length] == pass);
+        check ("...pass 1 cutting what it covers there too", audioLists.size() == 1 && Session::clips (audioLists[0]).size() == 2
+                                                                && (juce::int64) Session::clips (audioLists[0])[0][ids::start] == pass
+                                                                && (juce::int64) Session::clips (audioLists[0])[0][ids::length] == 10);
         check ("pass 2 on the main, from the loop's start", mainClips.size() == 2 && (juce::int64) mainClips[1][ids::offset] == pass + 100
                                                                && (juce::int64) mainClips[1][ids::start] == 0 && (juce::int64) mainClips[1][ids::length] == pass);
         check ("named after the track", audioLists.size() == 1 && audioLists[0][ids::name].toString() == audio[ids::name].toString() + ".01");
@@ -1056,10 +1516,33 @@ int main (int argc, char** argv)
         check ("pl 1: the playlist plays", Session::mainPlaylistName (audio) == audio[ids::name].toString() + ".01"
                                                && Session::clips (audio).size() == 2 && (juce::int64) Session::clips (audio)[1][ids::offset] == 100);
         app.execute ("pl 1");
-        check ("pl 1 again: back as it was", ! audio.hasProperty (ids::playlist) && (juce::int64) Session::clips (audio)[1][ids::offset] == pass + 100);
+        check ("pl 1 again: back as it was", ! audio.hasProperty (ids::playlist) && Session::clips (audio).size() == 2
+                                                 && (juce::int64) Session::clips (audio)[1][ids::offset] == pass + 100);
         app.execute ("pl new");
         check ("pl new: an empty main named .02", Session::clips (audio).empty() && Session::mainPlaylistName (audio).endsWith (".02")
                                                      && Session::playlists (audio).size() == 2);
+
+        // Only what plays is loaded, and the playlists' lanes draw what's loaded: showing them
+        // loads theirs (a take that's only on a playlist drew as an empty lane).
+        {
+            const auto file = dir.getChildFile ("audio").getChildFile ("lane.wav");
+            file.getParentDirectory().createDirectory();
+            {
+                std::unique_ptr<juce::OutputStream> stream = std::make_unique<juce::FileOutputStream> (file);
+                auto writer = juce::WavAudioFormat().createWriterFor (stream, juce::AudioFormatWriterOptions{}.withSampleRate (44100.0).withNumChannels (1).withBitsPerSample (24));
+                juce::AudioBuffer<float> b (1, 2205);
+                b.clear();
+                writer->writeFromAudioSampleBuffer (b, 0, b.getNumSamples());
+            }
+
+            Session::playlists (audio)[0].appendChild (Session::makeClip ("audio/lane.wav", 0, 0, 2205), nullptr);
+            app.buildPlayback();
+            check ("a playlist's audio stays unloaded while its lanes are closed", app.clips.count ("audio/lane.wav") == 0);
+            audio.setProperty (ids::playlists, true, nullptr);
+            app.buildPlayback();
+            check ("...and is loaded once they're shown", app.clips.count ("audio/lane.wav") == 1);
+        }
+
         return failures;
     }
 
@@ -1225,6 +1708,452 @@ int main (int argc, char** argv)
 
         r = app.execute ("3 dup track");
         check ("a bus copy is a bus of its own", r.ok && Session::isBusTrack (s.track (3)) && (int) s.track (3)[ids::busId] != (int) s.track (2)[ids::busId]);
+        return failures;
+    }
+
+    // taw --repeattest <session>   "repeat" on an empty session (made with --new; no device
+    // needed): a section again after itself on every track, what came after moved along: audio
+    // and hit clips (one cut at the section's end), a playlist, automation, markers, the loop.
+    if (args[0] == "--repeattest" && args.size() >= 2)
+    {
+        const auto dir = juce::File::getCurrentWorkingDirectory().getChildFile (args[1]);
+        auto appOwned = std::make_unique<taw::App> (dir, juce::File(), juce::String(), juce::String());
+        auto& app = *appOwned;
+        int failures = 0;
+        auto check = [&] (const char* what, bool ok)
+        {
+            std::printf ("%s  %s\n", ok ? "ok    " : "FAILED", what);
+            failures += ok ? 0 : 1;
+        };
+
+        if (app.session == nullptr)
+            return 1;
+
+        using taw::Session;
+        namespace ids = taw::ids;
+        auto& s = *app.session;
+        const auto spb = s.samplesPerBeat();
+        auto at = [spb] (double beat) { return (juce::int64) std::llround (beat * spb); };
+        auto same = [] (double x, double y) { return std::abs (x - y) < 1e-6; };
+        app.execute ("add Vox");
+        app.execute ("add Kick");
+        auto vox = s.track (0), kick = s.track (1);
+        kick.setProperty (ids::kind, "sample", nullptr);
+
+        // A take right through (beats 0 to 40), one inside the section, one after it; another
+        // take on a playlist.
+        vox.appendChild (Session::makeClip ("audio/v.wav", 0, 0, at (40.0)), nullptr);
+        vox.appendChild (Session::makeClip ("audio/in.wav", at (10.0), 0, at (2.0)), nullptr);
+        vox.appendChild (Session::makeClip ("audio/late.wav", at (48.0), 0, at (4.0)), nullptr);
+        juce::ValueTree alt (ids::PLAYLIST);
+        alt.setProperty (ids::name, "Vox.01", nullptr);
+        alt.appendChild (Session::makeClip ("audio/alt.wav", at (20.0), 0, at (4.0)), nullptr);
+        vox.appendChild (alt, nullptr);
+
+        // Hits on every beat from 0 to 32, in one clip.
+        auto hits = Session::makeHitClip (0.0, 0.0, 32.0);
+
+        for (int b = 0; b < 32; ++b)
+            hits.appendChild (Session::makeHit ((double) b, 0.8f), nullptr);
+
+        kick.appendChild (hits, nullptr);
+
+        // A pad: one clip (beats 0 to 40) with a drone held right through, a note inside the
+        // section, one that starts in it and rings past its end, and one after it.
+        app.execute ("add Pad");
+        auto pad = s.track (2);
+        pad.setProperty (ids::kind, "instrument", nullptr);
+        auto chords = Session::makeMidiClip (0.0, 0.0, 40.0);
+        chords.appendChild (Session::makeNote (0.0, 40.0, 60, 100), nullptr);
+        chords.appendChild (Session::makeNote (10.0, 2.0, 64, 100), nullptr);
+        chords.appendChild (Session::makeNote (14.0, 6.0, 67, 100), nullptr);
+        chords.appendChild (Session::makeNote (30.0, 2.0, 72, 100), nullptr);
+        pad.appendChild (chords, nullptr);
+
+        // Volume: a ramp over the section, level after it.
+        juce::ValueTree lane (ids::AUTO);
+        lane.setProperty (ids::param, "vol", nullptr);
+
+        for (const auto& [beat, val] : std::vector<std::pair<double, double>> { { 8.0, 0.2 }, { 16.0, 0.8 }, { 20.0, 0.5 } })
+            lane.appendChild (Session::makePoint (beat, val), nullptr);
+
+        vox.appendChild (lane, nullptr);
+
+        // Markers: "a" a moment late, as dropped while playing; "beat in" at the section's end.
+        app.addMarker (at (8.04), "a");
+        app.addMarker (at (16.0), "beat in");
+        app.addMarker (at (4.0), "intro");
+        s.tree().setProperty (ids::loopStart, at (16.0), nullptr).setProperty (ids::loopEnd, at (24.0), nullptr);
+
+        auto markerAt = [&] (const char* name)
+        {
+            for (const auto& m : s.tree())
+                if (m.hasType (ids::MARKER) && m[ids::name].toString() == name)
+                    return (double) (juce::int64) m[ids::position] / spb;
+
+            return -1.0;
+        };
+
+        check ("nothing selected: says how", ! app.execute ("again").ok);
+
+        // Beats 8 to 16, by its marker.
+        auto r = app.execute ("repeat a");
+        std::printf ("       %s\n", r.message.toRawUTF8());
+        check ("repeat a: the marker's section, from the beat it was dropped by", r.ok);
+
+        auto clips = Session::clips (vox);
+        auto has = [&] (const std::vector<juce::ValueTree>& list, double start, double length, double offset)
+        {
+            for (const auto& c : list)
+                if (c.hasType (ids::CLIP) && (juce::int64) c[ids::start] == at (start) && (juce::int64) c[ids::length] == at (length) && (juce::int64) c[ids::offset] == at (offset))
+                    return true;
+
+            return false;
+        };
+        check ("the take is cut at the section's end: its head stays", has (clips, 0.0, 16.0, 0.0));
+        check ("...the section of it plays again", has (clips, 16.0, 8.0, 8.0));
+        check ("...and the rest carries on after that", has (clips, 24.0, 24.0, 16.0));
+        check ("a clip inside the section is there twice", has (clips, 10.0, 2.0, 0.0) && has (clips, 18.0, 2.0, 0.0));
+        check ("a clip after it moved later", has (clips, 56.0, 4.0, 0.0) && ! has (clips, 48.0, 4.0, 0.0) && clips.size() == 6);
+        check ("the playlist's clip moved too", has (Session::clips (alt), 28.0, 4.0, 0.0));
+
+        const auto placed = Session::placedHits (kick);
+        int inCopy = 0, afterIt = 0;
+        bool onBeats = placed.size() == 40;
+
+        for (const auto& h : placed)
+        {
+            inCopy += h.beat > 15.5 && h.beat < 23.5 ? 1 : 0;
+            afterIt += h.beat > 23.5 ? 1 : 0;
+            onBeats = onBeats && same (h.beat, std::round (h.beat));
+        }
+
+        check ("hits: 8 more, a hit on every beat still (0 to 40)", onBeats && inCopy == 8 && afterIt == 16);
+
+        auto sounds = [&] (int pitch, double start, double end)
+        {
+            for (const auto& n : Session::placedNotes (pad))
+                if ((int) n.node[ids::pitch] == pitch && same (n.start, start) && same (n.end, end))
+                    return true;
+
+            return false;
+        };
+        check ("a held note holds through the repeat: one note, one clip", sounds (60, 0.0, 48.0) && Session::beatClips (pad).size() == 2
+                                                                               && Session::placedNotes (pad).size() == 6);
+        check ("...the section's notes play again, one ringing past its end stops there", sounds (64, 10.0, 12.0) && sounds (64, 18.0, 20.0)
+                                                                                              && sounds (67, 14.0, 16.0) && sounds (67, 22.0, 24.0));
+        check ("...a note after it moved later", sounds (72, 38.0, 40.0));
+
+        std::vector<std::pair<double, double>> pts;
+
+        for (const auto& p : Session::points (vox.getChildWithName (ids::AUTO)))
+            pts.push_back ({ (double) p[ids::beat], (double) p[ids::val] });
+
+        auto point = [&] (double beat, double val)
+        {
+            for (const auto& [b, v] : pts)
+                if (same (b, beat) && same (v, val))
+                    return true;
+
+            return false;
+        };
+        check ("automation: the ramp again (0.2 at its start, 0.8 at its end), what followed later",
+               point (8.0, 0.2) && point (16.0, 0.8) && point (16.0, 0.2) && point (24.0, 0.8) && point (28.0, 0.5) && ! point (20.0, 0.5));
+        check ("markers: beat in moved with what it marks, a and intro stayed",
+               same (markerAt ("beat in"), 24.0) && same (markerAt ("a"), 8.04) && same (markerAt ("intro"), 4.0));
+        check ("the loop after it moved", (juce::int64) s.tree()[ids::loopStart] == at (24.0) && (juce::int64) s.tree()[ids::loopEnd] == at (32.0));
+
+        app.execute ("undo");
+        check ("undo puts it all back", Session::clips (vox).size() == 3 && Session::placedHits (kick).size() == 32 && same (markerAt ("beat in"), 16.0)
+                                            && (juce::int64) s.tree()[ids::loopStart] == at (16.0));
+
+        // By bars, twice (4/4: bar 3 is beat 8).
+        r = app.execute ("repeat 3 5 x2");
+        std::printf ("       %s\n", r.message.toRawUTF8());
+        check ("repeat 3 5 x2: twice", r.ok && Session::placedHits (kick).size() == 48 && same (markerAt ("beat in"), 32.0)
+                                           && has (Session::clips (vox), 16.0, 8.0, 8.0) && has (Session::clips (vox), 24.0, 8.0, 8.0)
+                                           && has (Session::clips (vox), 32.0, 24.0, 16.0));
+        app.execute ("undo");
+
+        check ("no such marker says so", ! app.execute ("repeat nowhere").ok && Session::clips (vox).size() == 3);
+        check ("a marker with nothing after it asks for an end", ! app.execute ("repeat beat in").ok);
+        app.execute ("sel 3 5");
+        check ("again: the selection", app.execute ("again").ok && Session::placedHits (kick).size() == 40);
+
+        // Clip gain: the audio clips in the selection on the track (beats 16 to 24 after "again":
+        // the copy of the take), or the one under the cursor.
+        auto gains = [&]
+        {
+            juce::StringArray out;
+
+            for (const auto& c : Session::clips (vox))
+                if (c.hasProperty (ids::clipDb))
+                    out.add (juce::String ((double) (juce::int64) c[ids::start] / spb, 1) + ":" + c[ids::clipDb].toString());
+
+            return out.joinIntoString (" ");
+        };
+        r = app.execute ("1 clip gain -3");
+        std::printf ("       %s\n       %s\n", r.message.toRawUTF8(), gains().toRawUTF8());
+        check ("clip gain -3: the clips in the selection, no others", r.ok && gains() == "16.0:-3.0 18.0:-3.0");
+        check ("clip gain alone says what it is", app.execute ("1 clip gain").message.contains ("-3.0 dB"));
+        check ("clip gain off takes it away", app.execute ("1 clip gain off").ok && gains().isEmpty());
+        check ("not a number: refused", ! app.execute ("1 clip gain loud").ok && gains().isEmpty());
+        app.execute ("sel none");
+        app.cursor = at (1.0);
+        app.timeAnchor = app.timeHead = -1;
+        r = app.execute ("1 clip gain +4.5");
+        std::printf ("       %s\n", r.message.toRawUTF8());
+        check ("no selection: the clip under the cursor", r.ok && gains() == "0.0:4.5");
+        check ("...and no other clip", Session::clips (vox).size() > 1);
+        app.execute ("undo");
+        check ("...one undo step", gains().isEmpty());
+        return failures;
+    }
+
+    // taw --keytest <session>   sidechain and copying inserts, on an empty session (made with
+    // --new; no device, no installed plugins: a test plugin that ducks by its key input).
+    if (args[0] == "--keytest" && args.size() >= 2)
+    {
+        struct Ducker final : juce::AudioPluginInstance
+        {
+            Ducker() : juce::AudioPluginInstance (BusesProperties().withInput ("In", juce::AudioChannelSet::stereo(), true)
+                                                                   .withOutput ("Out", juce::AudioChannelSet::stereo(), true)
+                                                                   .withInput ("Sidechain", juce::AudioChannelSet::stereo(), false)) {}
+            const juce::String getName() const override { return "Ducker"; }
+            void prepareToPlay (double, int) override {}
+            void releaseResources() override {}
+            bool isBusesLayoutSupported (const BusesLayout&) const override { return true; }
+            void processBlock (juce::AudioBuffer<float>& b, juce::MidiBuffer&) override
+            {
+                if (getChannelCountOfBus (true, 1) <= 0)
+                    return;
+
+                const auto* key = b.getReadPointer (getChannelIndexInProcessBlockBuffer (true, 1, 0));
+
+                for (int i = 0; i < b.getNumSamples(); ++i)
+                    for (int ch = 0; ch < 2; ++ch)
+                        b.getWritePointer (ch)[i] *= 1.0f - 0.5f * std::abs (key[i]); // a key at 1: half
+            }
+            using juce::AudioPluginInstance::processBlock;
+            double getTailLengthSeconds() const override { return 0.0; }
+            bool acceptsMidi() const override { return false; }
+            bool producesMidi() const override { return false; }
+            juce::AudioProcessorEditor* createEditor() override { return nullptr; }
+            bool hasEditor() const override { return false; }
+            int getNumPrograms() override { return 1; }
+            int getCurrentProgram() override { return 0; }
+            void setCurrentProgram (int) override {}
+            const juce::String getProgramName (int) override { return {}; }
+            void changeProgramName (int, const juce::String&) override {}
+            void getStateInformation (juce::MemoryBlock& m) override { m.append ("duck", 4); }
+            void setStateInformation (const void*, int) override {}
+            void fillInPluginDescription (juce::PluginDescription& d) const override { d.name = "Ducker"; }
+        };
+
+        auto ducker = []
+        {
+            juce::PluginDescription d;
+            d.name = "Ducker";
+            auto slot = std::make_shared<taw::PluginSlot> (std::make_unique<Ducker>(), d);
+            slot->prepare (44100.0, 8192);
+            return slot;
+        };
+
+        int failures = 0;
+        auto check = [&] (const char* what, bool ok, const juce::String& got = {})
+        {
+            std::printf ("%s  %s%s\n", ok ? "ok    " : "FAILED", what, got.isEmpty() ? "" : (": " + got).toRawUTF8());
+            failures += ok ? 0 : 1;
+        };
+
+        // The engine: two pads of 1.0; the second's insert is keyed from the first.
+        {
+            const int block = 256;
+            auto ones = std::make_shared<juce::AudioBuffer<float>> (1, 40000);
+            juce::FloatVectorOperations::fill (ones->getWritePointer (0), 1.0f, 40000);
+            std::vector<float> l ((size_t) block), r ((size_t) block);
+            float* outs[] = { l.data(), r.data() };
+
+            auto played = [&] (bool keyed, bool sourceHeard, int delay)
+            {
+                // An engine each time: nothing of the last one's pads still ringing.
+                auto engineOwned = std::make_unique<taw::AudioEngine>();
+                auto& engine = *engineOwned;
+                engine.runWithoutDevice (44100.0, block, 0);
+                auto g = std::make_unique<taw::Graph>();
+
+                for (int note : { 36, 37 })
+                {
+                    taw::TrackPlay tp;
+                    tp.sample = ones;
+                    tp.sampleLength = 40000;
+                    tp.padNote = note;
+                    g->tracks.push_back (tp);
+                }
+
+                auto slot = ducker();
+                slot->setSidechain (true);
+                g->tracks[0].audible = sourceHeard;
+                g->tracks[0].keySource = keyed;
+                g->tracks[1].keyed = keyed;
+                g->tracks[1].inserts.push_back (slot);
+                g->tracks[1].keys.push_back ({ keyed ? 0 : -1, delay > 0 ? std::make_shared<taw::RouteDelay> (delay) : nullptr });
+                g->order = { 0, 1 };
+                engine.setGraph (std::move (g));
+                engine.renderWithoutDevice (outs, 2, block); // the graph goes live
+                engine.playTyped (taw::MidiMsg::noteOn (0, 36, 127));
+                engine.playTyped (taw::MidiMsg::noteOn (0, 37, 127));
+                engine.renderWithoutDevice (outs, 2, block);
+                const auto first = l[10];
+                engine.renderWithoutDevice (outs, 2, block);
+                const auto last = l[(size_t) block - 1];
+                engine.setGraph (std::make_unique<taw::Graph>());
+                return std::make_pair (first, last);
+            };
+
+            auto close = [] (float x, float y) { return std::abs (x - y) < 1e-4f; };
+            auto p = played (false, true, 0);
+            check ("no key: the insert leaves it alone (1 + 1)", close (p.second, 2.0f), juce::String (p.second, 3));
+            p = played (true, true, 0);
+            check ("keyed: the second track is ducked by the first (1 + 0.5)", close (p.second, 1.5f), juce::String (p.second, 3));
+            p = played (true, false, 0);
+            check ("the key's track muted: it still keys (0 + 0.5)", close (p.second, 0.5f), juce::String (p.second, 3));
+            p = played (true, false, 100);
+            check ("a delayed key arrives that much later (1, then 0.5)", close (p.first, 1.0f) && close (p.second, 0.5f),
+                   juce::String (p.first, 3) + " then " + juce::String (p.second, 3));
+        }
+
+        // The session: commands, the order tracks run in, copies.
+        const auto dir = juce::File::getCurrentWorkingDirectory().getChildFile (args[1]);
+        auto appOwned = std::make_unique<taw::App> (dir, juce::File(), juce::String(), juce::String());
+        auto& app = *appOwned;
+
+        if (app.session == nullptr)
+            return 1;
+
+        namespace ids = taw::ids;
+        using taw::Session;
+        auto& s = *app.session;
+
+        for (auto* line : { "add Bass", "add Kick", "add Pad", "bus Drums", "2 out drums", "1 send drums" })
+            app.execute (line);
+
+        auto insertOn = [&] (int track, const char* slot)
+        {
+            juce::ValueTree node (ids::INSERT);
+            node.setProperty (ids::slot, slot, nullptr).setProperty (ids::plugin, "test-ducker", nullptr).setProperty (ids::pluginName, "Ducker", nullptr);
+            s.track (track).appendChild (node, nullptr);
+            app.hostForTest (node, ducker());
+            return node;
+        };
+        auto comp = insertOn (0, "a");
+        auto run = [&] (const char* line)
+        {
+            const auto r = app.execute (line);
+            std::printf ("       %-22s %s\n", line, r.message.toRawUTF8());
+            return r.ok;
+        };
+        auto placeOf = [] (const taw::Graph& g, int t) { return (int) (std::find (g.order.begin(), g.order.end(), t) - g.order.begin()); };
+
+        check ("1 ins a key 2: keyed from the kick", run ("1 ins a key 2") && comp[ids::key].toString() == s.track (1)[ids::uid].toString());
+        {
+            const auto g = app.liveGraph();
+            check ("...the bass runs after the kick, with its key", g->tracks[0].keyed && g->tracks[1].keySource && g->tracks[0].keys.size() == 1
+                                                                        && g->tracks[0].keys[0].source == 1 && placeOf (*g, 1) < placeOf (*g, 0));
+        }
+        check ("by name: 1 ins a key pad", run ("1 ins a key pad") && comp[ids::key].toString() == s.track (2)[ids::uid].toString());
+        check ("1 ins a key says what it's keyed from", app.execute ("1 ins a key").message.contains ("Pad"));
+        check ("a key from a bus the track plays into: refused", ! run ("1 ins a key drums") && comp[ids::key].toString() == s.track (2)[ids::uid].toString());
+        check ("a key from itself: refused", ! run ("1 ins a key 1"));
+        check ("no such track: refused", ! run ("1 ins a key 9"));
+        check ("1 ins a key off", run ("1 ins a key off") && ! comp.hasProperty (ids::key));
+        {
+            const auto g = app.liveGraph();
+            check ("...nothing keyed", ! g->tracks[0].keyed && ! g->tracks[2].keySource && g->tracks[0].keys[0].source < 0);
+        }
+
+        // The pad keyed from the drum bus: the bus runs first, and what feeds it before that.
+        auto padComp = insertOn (2, "b");
+        check ("3 ins key drums (the only insert there)", run ("3 ins key drums"));
+        {
+            const auto g = app.liveGraph();
+            check ("...the pad runs after the bus", g->tracks[2].keyed && g->tracks[3].keySource && placeOf (*g, 3) < placeOf (*g, 2) && placeOf (*g, 1) < placeOf (*g, 3));
+        }
+
+        // Copies: the bass's insert onto the kick and the pad, settings and all.
+        app.execute ("1 ins a key 3");
+        check ("1 ins copy 2-3", run ("1 ins copy 2-3"));
+        const auto onKick = Session::insert (s.track (1), 0), onPad = Session::insert (s.track (2), 0);
+        check ("...on both, in the same slot", onKick.isValid() && onPad.isValid() && onKick[ids::pluginName].toString() == "Ducker");
+        check ("...each with a state file of its own, the settings in it",
+               onKick[ids::pluginState].toString().isNotEmpty() && onKick[ids::pluginState] != onPad[ids::pluginState]
+                   && dir.getChildFile (onKick[ids::pluginState].toString()).existsAsFile());
+        check ("...the key goes along, but not onto the track it comes from", onKick[ids::key].toString() == s.track (2)[ids::uid].toString() && ! onPad.hasProperty (ids::key));
+        check ("1 ins a copy 3 e: one insert, to a slot", run ("1 ins a copy 3 e") && Session::insert (s.track (2), 4).isValid());
+        check ("the slot taken: the next free one", run ("1 ins a copy 2") && Session::insert (s.track (1), 1).isValid());
+        check ("onto itself: refused", ! run ("1 ins copy 1"));
+        check ("no inserts to copy: refused", ! run ("4 ins copy 1"));
+        app.execute ("undo");
+        check ("undo takes a copy off", ! Session::insert (s.track (1), 1).isValid() && Session::insert (s.track (1), 0).isValid());
+        return failures;
+    }
+
+    // taw --solotest <session>   solo on an empty session (made with --new; no device needed):
+    // every soloed track is heard, with the buses they feed; nothing else is.
+    if (args[0] == "--solotest" && args.size() >= 2)
+    {
+        const auto dir = juce::File::getCurrentWorkingDirectory().getChildFile (args[1]);
+        auto appOwned = std::make_unique<taw::App> (dir, juce::File(), juce::String(), juce::String());
+        auto& app = *appOwned;
+        int failures = 0;
+
+        if (app.session == nullptr)
+            return 1;
+
+        for (auto* line : { "add A", "add B", "add C", "add D", "bus Verb", "1 send verb", "3 send verb" })
+            std::printf ("%-14s %s\n", line, app.execute (line).message.toRawUTF8());
+
+        auto heard = [&]
+        {
+            juce::String out;
+            const auto g = app.offlineGraph();
+
+            for (int t = 0; t < (int) g->tracks.size(); ++t)
+                out << (g->tracks[(size_t) t].audible && g->tracks[(size_t) t].out != taw::TrackPlay::nowhere ? app.session->track (t)[taw::ids::name].toString() + " " : juce::String());
+
+            return out.trim();
+        };
+        auto check = [&] (const char* what, const juce::String& want)
+        {
+            const auto got = heard();
+            std::printf ("%s  %s: %s\n", got == want ? "ok    " : "FAILED", what, got.toRawUTF8());
+            failures += got == want ? 0 : 1;
+        };
+
+        check ("no solo: everything", "A B C D Verb");
+        app.execute ("1s");
+        check ("one solo, and the bus it sends to", "A Verb");
+        app.execute ("2s");
+        check ("two solos", "A B Verb");
+        app.execute ("4s");
+        check ("three solos", "A B D Verb");
+        app.execute ("1s");
+        check ("one off: the others stay, the bus has nothing soloed feeding it", "B D");
+        app.execute ("2s");
+        app.execute ("4s");
+        check ("all off", "A B C D Verb");
+
+        // By the keys, a track at a time (shift+S on the focused track).
+        for (int t : { 0, 1, 3 })
+        {
+            app.focusTrack (t);
+            taw::Key k;
+            k.code = taw::Key::Char;
+            k.ch = 'S';
+            app.pressKey (k);
+        }
+
+        check ("shift+S on three tracks in turn", "A B D Verb");
         return failures;
     }
 
@@ -1450,6 +2379,16 @@ int main (int argc, char** argv)
         // An edit, then "don't save".
         {
             auto app = open();
+
+            // Last-saved bounces bar 1 to the end of the last clip: a session with nothing on its
+            // tracks' mains (only on playlists, say) has nothing to bounce, and can't test it.
+            if (app->session == nullptr || app->session->contentEnd() <= 0)
+            {
+                std::printf ("FAILED  %s has nothing to bounce (no clips on its tracks' mains): give --savetest a session that plays\n",
+                             source.getFileName().toRawUTF8());
+                return 1;
+            }
+
             check (! app->unsaved, "freshly opened: nothing unsaved");
             const auto before = sessionFile.getLastModificationTime();
             std::printf ("       %s\n", app->execute ("bpm " + juce::String (bpm0 + 7)).message.toRawUTF8());
@@ -1513,7 +2452,8 @@ int main (int argc, char** argv)
             check (key (taw::Key::Tab, false) == Area::templates, "tab: round to the new session");
             check (key (taw::Key::Tab, false, true) == Area::bounces, "shift+tab: back to bounces");
             check (key (taw::Key::Tab, false, true) == Area::sessions, "shift+tab: sessions");
-            check (key (taw::Key::Right, false) == Area::sessions, "right stays in the area");
+            // Left and right step between areas too (nothing playing, so they don't seek).
+            check (key (taw::Key::Right, false) == Area::bounces && key (taw::Key::Left, false) == Area::sessions, "right and left: between areas");
 
             // The name is a text field: typing from a list starts it, the arrows move in it.
             type ("big song");
@@ -1564,13 +2504,23 @@ int main (int argc, char** argv)
 
             app->playBounce (mp3);
 
-            while (! app->bouncePlayer->loaded.load())
-                juce::Thread::sleep (10);
+            // With no audio device there's nothing to play it through: taw says so and plays nothing.
+            if (app->engine.devices().getCurrentAudioDevice() == nullptr)
+            {
+                check (app->bouncePlayer == nullptr && app->messageIsError && app->message.contains ("no audio device"),
+                       "no audio device: says so, nothing plays");
+                std::printf ("       %s\n", app->message.toRawUTF8());
+            }
+            else
+            {
+                while (app->bouncePlayer != nullptr && ! app->bouncePlayer->loaded.load())
+                    juce::Thread::sleep (10);
 
-            app->pollBackgroundBounces();
-            check (app->bouncePlayer != nullptr && app->bounceLengthSeconds() > 1.0, "it plays");
-            std::printf ("       %.1f s long\n", app->bounceLengthSeconds());
-            app->stopBounce();
+                app->pollBackgroundBounces();
+                check (app->bouncePlayer != nullptr && app->bounceLengthSeconds() > 1.0, "it plays");
+                std::printf ("       %.1f s long\n", app->bounceLengthSeconds());
+                app->stopBounce();
+            }
         }
 
         // "Save only": session.json, no bounce.
@@ -1608,6 +2558,139 @@ int main (int argc, char** argv)
             check (juce::exactlyEqual ((double) app->session->tree()[taw::ids::bpm], bpm0 + 11), "...with the edit");
             close (*app, "d");
         }
+
+        std::printf ("%s\n", failures == 0 ? "all ok" : "FAILURES");
+        return failures;
+    }
+
+    // taw --pastetest <scratch-dir>: pasting text (taw::PasteTest, above main).
+    if (args[0] == "--pastetest" && args.size() >= 2)
+    {
+        const auto scratch = juce::File::getCurrentWorkingDirectory().getChildFile (args[1]);
+        scratch.deleteRecursively();
+        scratch.createDirectory();
+        return taw::PasteTest::run (scratch);
+    }
+
+    // taw --saveastest <scratch-dir>: save as. A session made there (audio, a plugin state, an
+    // edit not saved yet, a plugin state written while editing, bounces and backups) is saved
+    // as a new name: the copy has the edit and what the session needs, not what's the folder's
+    // own; taw works in the copy (its lock, name, undo history), and the original is as it was
+    // last saved, its unsaved\ gone. Taken and bad names are refused.
+    if (args[0] == "--saveastest" && args.size() >= 2)
+    {
+        const auto scratch = juce::File::getCurrentWorkingDirectory().getChildFile (args[1]);
+        scratch.deleteRecursively();
+        scratch.createDirectory();
+        const auto dir = scratch.getChildFile ("orig song");
+        namespace ids = taw::ids;
+
+        int failures = 0;
+        auto check = [&] (bool ok, const char* what)
+        {
+            std::printf ("%s  %s\n", ok ? "ok    " : "FAILED", what);
+            failures += ok ? 0 : 1;
+        };
+
+        {
+            juce::String error;
+            auto s = taw::Session::create (dir, {}, 44100.0, error);
+
+            if (s == nullptr)
+            {
+                std::printf ("couldn't make a session: %s\n", error.toRawUTF8());
+                return 1;
+            }
+        } // let go of its lock
+
+        dir.getChildFile ("audio").getChildFile ("imp-a.wav").replaceWithText ("not really audio");
+        dir.getChildFile ("plugins").createDirectory();
+        dir.getChildFile ("plugins").getChildFile ("synth.state").replaceWithText ("saved state");
+        dir.getChildFile ("history.log").replaceWithText ("earlier history\n");
+        dir.getChildFile ("bounces").createDirectory();
+        dir.getChildFile ("bounces").getChildFile ("orig song-last-saved.mp3").replaceWithText ("mp3");
+        dir.getChildFile ("backups").createDirectory();
+        dir.getChildFile ("backups").getChildFile ("session-1.json").replaceWithText ("{}");
+
+        const auto sessionFile = dir.getChildFile ("session.json");
+        const auto savedJson = sessionFile.loadFileAsString();
+        auto bpmIn = [] (const juce::File& f) { return (double) taw::varToTree (juce::JSON::parse (f))[ids::bpm]; };
+        const auto bpm0 = bpmIn (sessionFile);
+
+        auto app = std::make_unique<taw::App> (dir, juce::File(), juce::String(), juce::String());
+        app->interactive = true;
+
+        while (app->hasBackgroundWork())
+            app->pumpBackgroundWork();
+
+        if (app->session == nullptr)
+            return 1;
+
+        app->execute ("bpm " + juce::String (bpm0 + 5));
+        app->pumpBackgroundWork();
+        const auto work = dir.getChildFile ("unsaved");
+        work.getChildFile ("plugins").createDirectory();
+        work.getChildFile ("plugins").getChildFile ("removed.state").replaceWithText ("written while editing");
+        check (app->unsaved && work.getChildFile ("session.json").existsAsFile(), "an edit, not saved: in unsaved\\");
+
+        auto run = [&] (const juce::String& line)
+        {
+            const auto r = app->execute (line);
+            std::printf ("       %s -> %s\n", line.toRawUTF8(), r.message.toRawUTF8());
+            return r;
+        };
+
+        check (! run ("save as").ok, "save as with no name: refused");
+        check (! run ("save as bad:name").ok, "a name with a colon: refused");
+        check (! run ("save as a/b").ok, "part of a path: refused");
+        check (! run ("save as nul").ok, "a name Windows keeps: refused");
+        scratch.getChildFile ("taken").createDirectory();
+        check (! run ("save as taken").ok, "a folder that's there: refused");
+        check (! run ("save as orig song").ok, "its own name: refused");
+        check (app->session->folder() == dir && app->unsaved, "...and nothing changed");
+
+        const auto copy = scratch.getChildFile ("orig song short");
+        const auto r = run ("save as orig song short");
+        check (r.ok, "save as orig song short");
+        check (app->session->folder() == copy && app->session->name() == "orig song short", "taw works in the copy, named after it");
+        check (! app->unsaved && ! app->hasUnsavedChanges(), "...with nothing unsaved");
+        check (juce::exactlyEqual (bpmIn (copy.getChildFile ("session.json")), bpm0 + 5), "the copy's session.json has the edit");
+        check (taw::varToTree (juce::JSON::parse (copy.getChildFile ("session.json")))[ids::name].toString() == "orig song short", "...and its name");
+        check (copy.getChildFile ("audio").getChildFile ("imp-a.wav").loadFileAsString() == "not really audio", "audio\\ copied");
+        check (copy.getChildFile ("plugins").getChildFile ("synth.state").loadFileAsString() == "saved state", "plugins\\ copied");
+        check (copy.getChildFile ("plugins").getChildFile ("removed.state").loadFileAsString() == "written while editing", "plugin states written while editing copied");
+        check (copy.getChildFile ("history.log").loadFileAsString().startsWith ("earlier history")
+                   && copy.getChildFile ("history.log").loadFileAsString().contains ("saved as orig song short"),
+               "history.log carried on, the save as in it");
+        check (! copy.getChildFile ("bounces").exists() && ! copy.getChildFile ("backups").exists() && ! copy.getChildFile ("unsaved").exists(),
+               "no bounces, backups or unsaved\\ in the copy");
+        check ((juce::uint32) (juce::int64) juce::JSON::parse (copy.getChildFile (".taw-lock"))["pid"] == taw::safety::thisProcess(), "the lock is in the copy");
+
+        check (! dir.getChildFile (".taw-lock").exists(), "the original's lock is gone");
+        check (! work.exists(), "the original's unsaved\\ is gone");
+        check (sessionFile.loadFileAsString() == savedJson, "the original's session.json is as it was saved");
+        check (dir.getChildFile ("bounces").getChildFile ("orig song-last-saved.mp3").existsAsFile()
+                   && dir.getChildFile ("audio").getChildFile ("imp-a.wav").existsAsFile(),
+               "the original's files are all there");
+
+        // The undo history came along; edits now go to the copy's unsaved\.
+        check (app->um() != nullptr && app->um()->canUndo(), "the undo history carried over");
+        run ("undo");
+        app->pumpBackgroundWork();
+        check (juce::exactlyEqual (app->session->bpm(), bpm0), "undo: back to the old tempo");
+        check (app->unsaved && copy.getChildFile ("unsaved").getChildFile ("session.json").existsAsFile() && ! work.exists(),
+               "...unsaved, in the copy's unsaved\\ (not the original's)");
+        run ("save");
+        check (juce::exactlyEqual (bpmIn (copy.getChildFile ("session.json")), bpm0) && sessionFile.loadFileAsString() == savedJson,
+               "save writes the copy, not the original");
+
+        // saveas: the same.
+        check (run ("saveas third").ok && app->session->folder() == scratch.getChildFile ("third")
+                   && scratch.getChildFile ("third").getChildFile ("session.json").existsAsFile() && ! copy.getChildFile (".taw-lock").exists(),
+               "saveas third: the lock moved on again");
+
+        app.reset();
+        check (! scratch.getChildFile ("third").getChildFile (".taw-lock").exists(), "closed: the lock is let go");
 
         std::printf ("%s\n", failures == 0 ? "all ok" : "FAILURES");
         return failures;
@@ -2518,6 +3601,84 @@ int main (int argc, char** argv)
             }
         }
 
+        // Credits (Credits.h): who made what, kept on the notes and hits themselves.
+        if (app->session != nullptr)
+        {
+            using taw::Credits;
+            using taw::Session;
+            namespace ids = taw::ids;
+            auto& cs = *app->session;
+            const auto hat = cs.track (cs.trackById ("t2"));
+            const auto requests = [&]
+            {
+                int n = 0;
+
+                for (const auto& c : cs.tree())
+                    n += c.hasType (ids::REQUEST) ? 1 : 0;
+
+                return n;
+            };
+            const auto hitAt = [&] (double beat)
+            {
+                for (const auto& h : Session::placedHits (hat))
+                    if (std::abs (h.beat - beat) < 1e-6)
+                        return h.node;
+
+                return juce::ValueTree();
+            };
+
+            const auto asked = juce::String (R"("request":"put a hit on the and of two","choices":"a quiet one, 0.5")");
+            const auto first = tool ("write_hits", R"({"track":"t2","clip":0,"hits":[{"beat":1.5,"vel":0.5}],)" + asked + "}");
+            auto made = hitAt (1.5);
+            check (! first.error && made[ids::by].toString() == "mcptest" && made[ids::req].toString() == "r1", "an agent's hit is its own, on request r1");
+
+            const auto request = cs.tree().getChildWithName (ids::REQUEST);
+            check (requests() == 1 && request[ids::said].toString() == "put a hit on the and of two" && request[ids::chose].toString() == "a quiet one, 0.5"
+                       && request[ids::by].toString() == "mcptest",
+                   "...the request kept: what was asked, what the agent chose");
+
+            const auto again = tool ("write_hits", R"({"track":"t2","clip":0,"hits":[{"beat":2.5,"vel":0.5}],)" + asked + "}");
+            check (! again.error && requests() == 1 && hitAt (2.5)[ids::req].toString() == "r1", "the same request on another call: one request");
+
+            // A person changes the agent's hit: both hands. Undo: the agent's alone again.
+            app->beginEdit ("velocity");
+            made.setProperty (ids::vel, 0.9f, app->um());
+            app->credits.flush (Credits::human());
+            check (made[ids::ed].toString() == "human" && made[ids::by].toString() == "mcptest", "a person changes it: changed by human");
+            check (Credits::summary (cs.tree()).contains ("both hands") && Credits::report (cs.tree(), "song").contains ("changed by human"), "...and the report says both hands");
+            check (app->undoEdit().ok && ! made.hasProperty (ids::ed) && juce::approximatelyEqual ((float) made[ids::vel], 0.5f), "undo: the change and its credit both go");
+
+            // A person's own hit is theirs, with no request.
+            app->beginEdit ("hit");
+            Session::hitClips (hat)[0].appendChild (Session::makeHit (3.25, 0.7f), app->um());
+            app->credits.flush (Credits::human());
+            const auto mine = hitAt (3.25);
+            check (mine[ids::by].toString() == "human" && ! mine.hasProperty (ids::req), "a person's hit is human, no request");
+
+            // A copy keeps its credit (the paste is the person's, the hit is still the agent's).
+            app->beginEdit ("copy");
+            Session::hitClips (hat)[0].appendChild (made.createCopy().setProperty (ids::beat, 3.75, nullptr), app->um());
+            app->credits.flush (Credits::human());
+            check (hitAt (3.75)[ids::by].toString() == "mcptest", "a copy of the agent's hit is still the agent's");
+
+            const auto written = app->creditsCommand (false); // no file explorer in a test
+            const auto text = cs.folder().getChildFile ("credits.txt").loadFileAsString();
+            check (written.ok && text.contains ("asked: put a hit on the and of two") && text.contains ("chose: a quiet one, 0.5") && text.contains ("mcptest (r1)"),
+                   "credits: " + written.message.substring (0, 70));
+
+            app->credits.tick();
+            app->credits.note (Credits::human(), "test");
+            const auto history = cs.folder().getChildFile ("history.log").loadFileAsString();
+            check (history.contains ("mcptest") && history.contains ("+1 hits") && history.contains ("r1 put a hit"), "history.log has the agent's edit and its request");
+
+            // Undoing the agent's edits takes the request with them.
+            app->undoEdit();
+            app->undoEdit();
+            app->undoEdit();
+            app->undoEdit();
+            check (requests() == 0 && ! hitAt (1.5).isValid(), "undo back past the agent's edits: the hits and the request are gone");
+        }
+
         app.reset();
         std::printf ("%s\n", failures == 0 ? "all ok" : "FAILURES");
         return failures;
@@ -3319,6 +4480,13 @@ int main (int argc, char** argv)
             expectF (50, 1.0f * mid + 2.0f * mid, "equal power: both at -3 dB halfway");
             expectF (60, 2.0f, "after the crossfade: the later clip");
 
+            // Clip gain: on the clip's own audio (its fades too), not on what's under it.
+            x.clips[1].gain = 0.5f;
+            render (x, 100, 100);
+            expectF (39, 1.0f, "clip gain: the clip under is untouched");
+            expectF (50, 1.0f * mid + 1.0f * mid, "...the crossfade takes the gained clip");
+            expectF (60, 1.0f, "...and its body is at its gain");
+
             // Each shape runs 0 to 1, and backwards under the other clip.
             for (int s = 0; s < 4; ++s)
             {
@@ -3548,6 +4716,38 @@ int main (int argc, char** argv)
         return failures;
     }
 
+    // taw --camtest   open the first camera (or the one named), wait for a picture and say its
+    // size. Turns the camera on for a moment; nothing is kept.
+    if (args[0] == "--camtest")
+    {
+        const auto names = taw::Cam::devices();
+        std::cout << names.size() << " camera(s): " << names.joinIntoString (", ") << std::endl;
+
+        if (names.isEmpty())
+            return 0;
+
+        taw::Cam cam;
+
+        if (const auto error = cam.show (args.size() > 1 ? args[1] : juce::String()); error.isNotEmpty())
+        {
+            std::cout << "FAIL  " << error << std::endl;
+            return 1;
+        }
+
+        for (int i = 0; i < 100 && ! cam.hasPicture(); ++i)
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (50);
+
+        const auto size = cam.pictureSize();
+        std::cout << (cam.hasPicture() ? "ok    " : "FAIL  no picture from ") << cam.device() << " " << size.getWidth() << "x" << size.getHeight() << std::endl;
+        cam.tick();
+        const auto before = cam.pictures();
+        juce::MessageManager::getInstance()->runDispatchLoopUntil (2000);
+        std::cout << "      " << (cam.pictures() - before) / 2 << " pictures a second" << std::endl;
+        const bool ok = cam.hasPicture();
+        cam.hide();
+        return ok ? 0 : 1;
+    }
+
     // taw --keycasttest   check what the keycast window shows for keys: names, typing as
     // words, repeats counted, fading, and the colours its command takes.
     if (args[0] == "--keycasttest")
@@ -3662,7 +4862,7 @@ int main (int argc, char** argv)
         auto describe = [] (const std::vector<taw::Key>& keys)
         {
             static const char* names[] = { "None", "Char", "Enter", "Backspace", "Escape", "Tab", "Left", "Right", "Up",
-                                           "Down", "Home", "End", "PageUp", "PageDown", "Delete", "F1", "Mouse" };
+                                           "Down", "Home", "End", "PageUp", "PageDown", "Delete", "F1", "Insert", "Mouse" };
             juce::StringArray out;
 
             for (const auto& k : keys)
@@ -3680,7 +4880,7 @@ int main (int argc, char** argv)
             { "\x1b[1;7C", "ctrl+alt+Right" }, { "\x1b[1;6D", "ctrl+shift+Left" }, { "\x1b[1;2A", "shift+Up" },
             { "\x1b" "b", "alt+Left" }, { "\x1b\x10", "ctrl+alt+p" }, { "\x1b" "f", "alt+Right" }, { "\x1b\x1b[C", "alt+Right" }, { "\x1b/", "alt+/" },
             { "\x1b[H", "Home" }, { "\x1b[F", "End" }, { "\x1b[1;2H", "shift+Home" }, { "\x1b[5~", "PageUp" },
-            { "\x1b[6~", "PageDown" }, { "\x1b[3~", "Delete" }, { "\x1bOP", "F1" }, { "\x1bOD", "Left" },
+            { "\x1b[6~", "PageDown" }, { "\x1b[3~", "Delete" }, { "\x1bOP", "F1" }, { "\x1bOD", "Left" }, { "\x1b[2;2~", "shift+Insert" },
             { "\x1a", "ctrl+z" }, { "\x19", "ctrl+y" }, { "\x03", "ctrl+c" }, { "\x16", "ctrl+v" }, { "\x1d", "ctrl+]" },
             { "]", "]" }, { "[", "[" }, { "2m", "2 m" }, { "\xc3\xa9", "\xc3\xa9" }, { "\x1b[Z", "shift+Tab" },
             // kitty keyboard protocol (iTerm2, Ghostty, kitty, WezTerm); cmd counts as alt
@@ -4049,8 +5249,11 @@ int main (int argc, char** argv)
         // the take's own tempo): a row of steps for each drum, or the notes by beat.
         if (args.contains ("drums") || args.contains ("notes"))
         {
-            const auto part = taw::arrange (*heard, args.contains ("drums"), args[2].getDoubleValue()); // near the bpm given, if one is
-            std::printf ("\nas a part: %.2f bpm, %g beats, from %.3f s\n", part.bpm, part.beats, part.firstOnset);
+            // Near the bpm given, if one is; "click 0.1": made to a click at it, beat one 0.1 s in.
+            const int click = args.indexOf ("click");
+            const auto part = taw::arrange (*heard, args.contains ("drums"), args[2].getDoubleValue(), click > 0 ? args[click + 1].getDoubleValue() : -1.0);
+            std::printf ("\nas a part: %.2f bpm, %g beats, from %.3f s%s\n", part.bpm, part.beats, part.firstOnset,
+                         click > 0 ? (", " + juce::String (juce::roundToInt (part.late * 1000.0)) + " ms late").toRawUTF8() : "");
             juce::StringArray kinds;
 
             for (const auto& hit : part.hits)
@@ -4453,7 +5656,7 @@ int main (int argc, char** argv)
                 check ("a track for each drum heard, with all its hits", made == juce::StringArray { "Kick", "Hihat", "Snare", "Open hat" } && hits == 16);
 
                 const int then = s.numTracks();
-                check ("a melody sent as notes is taken", sendAs (args[3], "notes"));
+                check ("a melody sent as notes is taken", sendAs (args[3], "notes", "&scale=key"));
                 check ("its recording is muted too, and its notes are on an instrument track",
                        s.numTracks() == then + 2 && (bool) s.track (then)[taw::ids::mute] && taw::Session::isInstrumentTrack (s.track (then + 1))
                            && count (s.track (then + 1), taw::ids::NOTE) == 9);
@@ -4467,7 +5670,7 @@ int main (int argc, char** argv)
                 };
                 const double unclicked = firstBeat (then + 1);
                 const int again = s.numTracks();
-                check ("a melody recorded to the click is taken", sendAs (args[3], "notes", "&at=0&bpm=" + juce::String (s.bpm(), 2)));
+                check ("a melody recorded to the click is taken", sendAs (args[3], "notes", "&scale=key&at=0&bpm=" + juce::String (s.bpm(), 2)));
                 const double clickedAt = firstBeat (again + 1);
                 std::printf ("       first note at beat %.2f without the click, %.2f with beat one at the file's start\n", unclicked, clickedAt);
                 check ("its notes fall from the click's beat one, not from the first note",
@@ -4489,7 +5692,7 @@ int main (int argc, char** argv)
                 check ("a key is found from the first sung part, and its notes are in it",
                        [&] { for (const int p : pitches (then + 1)) if (! app->phoneKey->has (p)) return false; return true; }());
                 const int free = s.numTracks();
-                check ("a melody sent in another key, off the grid, is taken", sendAs (args[3], "notes", "&grid=0&key=F%23%20major"));
+                check ("a melody sent in another key, off the grid, is taken", sendAs (args[3], "notes", "&grid=0&scale=key&key=F%23%20major"));
                 bool inKey = app->phoneKeyName() == "F# major", offGrid = false;
 
                 for (const auto& note : s.track (free + 1).getChild (0))
@@ -4500,6 +5703,34 @@ int main (int argc, char** argv)
                 }
 
                 check ("its notes are in that key, where they were sung", inKey && offGrid);
+
+                // One drum asked for: every hit on its one track.
+                const int one = s.numTracks();
+                check ("a beat sent as kicks alone is taken", sendAs (args[2], "drums", "kick"));
+                check ("every hit is a kick, on one track",
+                       s.numTracks() == one + 2 && s.track (one + 1)[taw::ids::name].toString() == "Kick" && count (s.track (one + 1), taw::ids::HIT) == 16);
+                const int other = s.numTracks();
+                check ("a beat sent as some other drum is taken", sendAs (args[2], "drums", "other"));
+                check ("its hits wait on a sample track with no sample",
+                       s.numTracks() == other + 2 && taw::Session::isSampleTrack (s.track (other + 1)) && count (s.track (other + 1), taw::ids::HIT) == 16);
+
+                // Chromatic (what the page asks unless told): the notes as sung, though the key is F# major.
+                const int sung = s.numTracks();
+                check ("a melody sent with no scale is taken", sendAs (args[3], "notes"));
+                check ("its notes are as sung, not in the key", pitches (sung + 1) == pitches (then + 1) && pitches (sung + 1) != pitches (free + 1));
+
+                // A pentatonic, and chords.
+                const int five = s.numTracks();
+                check ("a melody sent for a pentatonic is taken", sendAs (args[3], "notes", "&scale=minor%20pentatonic&key=A%20minor"));
+                check ("its notes are the five", [&] { for (const int p : pitches (five + 1)) if (! juce::Array<int> { 9, 0, 2, 4, 7 }.contains (p % 12)) return false; return true; }());
+                const int chorded = s.numTracks();
+                check ("a melody sent as chords is taken", sendAs (args[3], "notes", "&scale=key&part=chords&key=C%20major"));
+                bool triads = pitches (chorded + 1).size() == 27;
+
+                for (const int p : pitches (chorded + 1))
+                    triads = triads && taw::HumKey::named ("C major")->has (p);
+
+                check ("each note is a chord of the key", triads);
             }
 
             // HTTPS, asked as a browser would (curl, taking the certificate as it is).
@@ -4520,13 +5751,61 @@ int main (int argc, char** argv)
                     }
 
                     reading.join();
-                    check ("the page is served over HTTPS", answer.contains ("Upload a file") && answer.contains ("Record with a count-in") && answer.contains ("Cancel (nothing is sent)"));
+                    check ("the page is served over HTTPS", answer.contains ("Upload a file") && answer.contains ("with a count-in") && answer.contains ("nothing is sent"));
                 }
                 else
                     std::printf ("       (no curl: HTTPS not asked)\n");
             }
             else
                 check ("the link is HTTPS", false);
+
+            // A layer of a loop: five seconds made to the click, the phone's loop one bar. The clip
+            // is cut to the bar, and play from the phone loops that bar.
+            {
+                juce::MemoryBlock longWav;
+                {
+                    std::unique_ptr<juce::OutputStream> stream = std::make_unique<juce::MemoryOutputStream> (longWav, false);
+
+                    if (auto w = juce::WavAudioFormat().createWriterFor (stream, juce::AudioFormatWriterOptions{}.withSampleRate (44100.0).withNumChannels (1).withBitsPerSample (16)))
+                    {
+                        juce::AudioBuffer<float> b (1, 5 * 44100);
+
+                        for (int i = 0; i < b.getNumSamples(); ++i)
+                            b.setSample (0, i, 0.5f * std::sin ((float) i * 0.05f));
+
+                        w->writeFromAudioSampleBuffer (b, 0, b.getNumSamples());
+                    }
+                }
+
+                auto& s = *app->session;
+                const int before = s.numTracks(), soFar = app->phone.received();
+                check ("the page is told the transport is stopped", ask ("GET", appHome + "/transport", {}).endsWith ("\r\n\r\nstopped"));
+                check ("a loop's take is taken", ask ("POST", appHome + "/up?name=layer.wav&at=0.1&bpm=" + juce::String (s.bpm(), 0) + "&bars=1", longWav).startsWith ("HTTP/1.1 200"));
+
+                for (const auto until = juce::Time::getMillisecondCounter() + 10000; juce::Time::getMillisecondCounter() < until;)
+                {
+                    app->pumpBackgroundWork();
+                    juce::Thread::sleep (5);
+
+                    if (app->phone.received() > soFar && app->phoneJob == nullptr && app->phoneWaiting.empty() && ! app->hasBackgroundWork())
+                        break;
+                }
+
+                const auto bar = (juce::int64) std::llround (s.beatsPerBar() * s.samplesPerBeat());
+                const auto clip = s.numTracks() > before ? s.track (s.numTracks() - 1).getChildWithName (taw::ids::CLIP) : juce::ValueTree();
+                const auto from = (juce::int64) std::llround (app->phoneStartBeat * s.samplesPerBeat());
+                std::printf ("       clip %lld + %lld, a bar is %lld\n", (long long) (juce::int64) clip[taw::ids::start], (long long) (juce::int64) clip[taw::ids::length], (long long) bar);
+                check ("it ends with the loop's one bar", clip.isValid() && bar < 4 * 44100
+                                                           && (juce::int64) clip[taw::ids::start] + (juce::int64) clip[taw::ids::length] == from + bar);
+
+                check ("play is taken from the page", ask ("POST", appHome + "/transport?do=play&bars=1", {}).startsWith ("HTTP/1.1 200"));
+                check ("anything else isn't", app->phone.asksReceived().size() == 1 && ask ("POST", appHome + "/transport?do=erase", {}).startsWith ("HTTP/1.1 200")
+                                               && app->phone.asksReceived().empty());
+                const auto played = app->phonePlay (1, true); // (what the ask does; no device here, so nothing rolls)
+                std::printf ("       %s\n", played.message.toRawUTF8());
+                check ("the loop is the phone's parts' bar", (bool) s.tree()[taw::ids::loop] && (juce::int64) s.tree()[taw::ids::loopStart] == from
+                                                              && (juce::int64) s.tree()[taw::ids::loopEnd] == from + bar);
+            }
 
             check ("phone off ends it", app->execute ("phone off").ok && ! app->phone.running() && ! app->phoneVisible);
         }

@@ -113,10 +113,10 @@ juce::ValueTree clipOf (const juce::ValueTree& node)
 // controllers and clipboard.
 const juce::StringArray& usersOnly()
 {
-    static const juce::StringArray verbs { "save", "close", "q", "quit", "exit", "play", "stop", "rec", "undo", "redo", "dev", "panel",
-                                           "b", "bounce", "bv", "bounces", "hub", "scan", "midi", "crashtest", "keycast", "video",
+    static const juce::StringArray verbs { "save", "saveas", "close", "q", "quit", "exit", "play", "stop", "rec", "undo", "redo", "dev", "panel", "buffer", "buf",
+                                           "b", "bounce", "bv", "bounces", "hub", "scan", "midi", "crashtest", "keycast", "cam", "credits", "video",
                                            "help", "?", "project", "settings", "stats", "browse", "index", "io", "fill", "light",
-                                           "dark", "grey", "gray", "ed", "map", "unmap", "aw", "auto", "copy", "cut", "paste", "sel",
+                                           "dark", "grey", "gray", "noise", "follow", "ed", "map", "unmap", "aw", "auto", "copy", "cut", "paste", "sel",
                                            "agents" };
     return verbs;
 }
@@ -404,6 +404,13 @@ struct AgentTools
         app.mode = v.mode;
     }
 
+    // What the agent says it's working on (every editing tool takes them): the person's request
+    // and its own choices, for the credits.
+    Credits::Request asked() const
+    {
+        return { call.args["request"].toString().trim(), call.args["choices"].toString().trim() };
+    }
+
     // Whether an edit may run at all now.
     std::optional<Answer> cantEdit() const
     {
@@ -435,6 +442,7 @@ struct AgentTools
         const bool importing = app.import != nullptr;
         auto* um = app.um();
         Answer a;
+        app.credits.flush (Credits::human()); // what's waiting is the person's, in their own step
 
         {
             const juce::ScopedValueSetter<bool> mine (app.agentEditing, true), notUsers (app.recentEdits.agentEditing, true);
@@ -456,11 +464,15 @@ struct AgentTools
             }
 
             if (rollBack || (structured && ! a.ok))
+            {
                 um->undoCurrentTransactionOnly(); // the user's redo history comes back too
+                app.credits.discard();
+            }
             else
             {
                 um->setCurrentTransactionName (call.agent + ": " + label);
                 mark (touched);
+                app.credits.flush (call.agent, asked());
             }
 
             // It started an import (add sample, import): answered once that's in (pollAgents).
@@ -496,6 +508,7 @@ struct AgentTools
         const auto before = session().numTracks();
         auto* um = app.um();
         Answer a;
+        app.credits.flush (Credits::human());
 
         {
             const juce::ScopedValueSetter<bool> mine (app.agentEditing, true), notUsers (app.recentEdits.agentEditing, true);
@@ -528,11 +541,15 @@ struct AgentTools
             }
 
             if (rollBack)
+            {
                 um->undoCurrentTransactionOnly();
+                app.credits.discard();
+            }
             else
             {
                 um->setCurrentTransactionName (call.agent + ": " + app.agentWaitingLabel);
                 mark (touched);
+                app.credits.flush (call.agent, asked());
             }
         }
 
@@ -693,7 +710,7 @@ struct AgentTools
         else if (! Session::isBusTrack (track))
         {
             for (const auto& c : Session::clips (track))
-                clips.add (object ({ { "index", index++ }, { "beat", tidy ((double) (juce::int64) c[ids::start] / spb()) }, { "length_beats", tidy ((double) (juce::int64) c[ids::length] / spb()) }, { "seconds", tidy ((double) (juce::int64) c[ids::start] / rate) }, { "length_seconds", tidy ((double) (juce::int64) c[ids::length] / rate) }, { "file", c[ids::file] } }));
+                clips.add (object ({ { "index", index++ }, { "beat", tidy ((double) (juce::int64) c[ids::start] / spb()) }, { "length_beats", tidy ((double) (juce::int64) c[ids::length] / spb()) }, { "seconds", tidy ((double) (juce::int64) c[ids::start] / rate) }, { "length_seconds", tidy ((double) (juce::int64) c[ids::length] / rate) }, { "file", c[ids::file] }, { "muted", (bool) c[ids::clipMute] } }));
         }
 
         o->setProperty ("clips", clips);
@@ -2043,6 +2060,7 @@ void App::answerTempoAsk (TempoChoice choice)
     }
 
     {
+        credits.flush (Credits::human());
         const juce::ScopedValueSetter<bool> mine (agentEditing, true), notUsers (recentEdits.agentEditing, true);
         um()->beginNewTransaction (ask.agent + ": bpm " + bpmText (ask.to));
         session->tree().setProperty (ids::bpm, ask.to, um());

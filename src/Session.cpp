@@ -117,6 +117,7 @@ static void applyDefaults (juce::ValueTree& s)
     def (ids::lowLatencyMax, 256);
     def (ids::countInWhen, "rec");
     def (ids::mixDb, 0.0);
+    def (ids::mixMute, false);
     def (ids::loop, false);
     def (ids::loopStart, (juce::int64) 0);
     def (ids::loopEnd, (juce::int64) 0);
@@ -126,6 +127,7 @@ static void applyDefaults (juce::ValueTree& s)
     def (ids::videoStart, (juce::int64) 0);
     def (ids::videoOffset, 0);
     def (ids::videoShown, true);
+    def (ids::videoFollow, false);
 
     for (auto t : s)
     {
@@ -202,6 +204,18 @@ Session::~Session()
     // Only this taw's own lock: one taken over since (this one hung, say) isn't ours to remove.
     if (const auto file = lockFile (dir); (juce::uint32) (juce::int64) juce::JSON::parse (file)["pid"] == safety::thisProcess())
         file.deleteFile();
+}
+
+bool Session::moveTo (const juce::File& newDir, juce::String& error)
+{
+    if (! takeLock (newDir, error))
+        return false;
+
+    if (const auto file = lockFile (dir); newDir != dir && (juce::uint32) (juce::int64) juce::JSON::parse (file)["pid"] == safety::thisProcess())
+        file.deleteFile();
+
+    dir = newDir;
+    return true;
 }
 
 std::unique_ptr<Session> Session::create (const juce::File& dir, const juce::ValueTree& templateTree,

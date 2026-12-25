@@ -18,6 +18,11 @@ void write (double now, double took, const juce::String& what)
     {
         started = true;
         launched = now - took;
+
+        // The run before this one, kept: after a freeze, taw is started again before anyone looks.
+        if (file.existsAsFile())
+            file.copyFileTo (file.getSiblingFile ("timing-previous.log"));
+
         file.replaceWithText ("taw " + juce::Time::getCurrentTime().formatted ("%Y-%m-%d %H:%M:%S") + "\n");
     }
 
@@ -33,6 +38,11 @@ void mark (const juce::String& what)
     const auto now = juce::Time::getMillisecondCounterHiRes();
     write (now, started ? now - lastMark : 0.0, what);
     lastMark = now;
+}
+
+void note (const juce::String& what)
+{
+    write (juce::Time::getMillisecondCounterHiRes(), 0.0, what);
 }
 
 Scope::~Scope()

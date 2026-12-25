@@ -11,26 +11,42 @@ namespace
 {
 juce::String titled (const juce::String& kind) { return kind.substring (0, 1).toUpperCase() + kind.substring (1); }
 
-// The library's sample of a kind nearest in brightness to the mouth's version of it, or none.
-juce::String sampleFor (const Library* library, const juce::String& kind, double brightnessHz)
+// The library's sample of a kind for the mouth's version of it, or none. A mouth is nowhere near
+// a drum in Hz (its kick sits around 200 Hz, a kick drum around 50), so they're matched by where
+// each stands in its own range: a dark mouth kick is a dark kick of the library's. Of the samples
+// about that bright, the one that rings nearest as long.
+juce::String sampleFor (const Library* library, const juce::String& kind, double brightnessHz, double decayMs)
 {
-    juce::String best;
-    double nearest = 1.0e9;
+    std::vector<const SampleInfo*> found;
 
     if (library != nullptr)
         for (const auto& s : library->samples())
-        {
-            if (s.kind() != kind || s.seconds > 3.0 || s.centroidHz <= 0.0)
-                continue;
+            if (s.kind() == kind && s.seconds <= 3.0 && s.centroidHz > 0.0 && juce::File (s.path).existsAsFile())
+                found.push_back (&s);
 
-            if (const double off = std::abs (std::log2 (s.centroidHz / std::max (20.0, brightnessHz))); off < nearest && juce::File (s.path).existsAsFile())
-            {
-                nearest = off;
-                best = s.path;
-            }
+    if (found.empty())
+        return {};
+
+    std::sort (found.begin(), found.end(), [] (const SampleInfo* a, const SampleInfo* b) { return a->centroidHz < b->centroidHz; });
+
+    // What a mouth makes of each drum, darkest to brightest (a kick or tom by its body, the rest by their attack).
+    const auto [dark, bright] = kind == "kick" || kind == "tom" ? std::pair { 150.0, 450.0 }
+                              : kind == "snare" || kind == "clap" || kind == "rim" ? std::pair { 800.0, 4000.0 }
+                              : kind == "hihat" || kind == "open hat" || kind == "cymbal" ? std::pair { 2000.0, 9000.0 }
+                              : std::pair { 500.0, 6000.0 };
+    const double along = juce::jlimit (0.0, 1.0, std::log (std::max (20.0, brightnessHz) / dark) / std::log (bright / dark));
+    const int count = (int) found.size(), at = juce::roundToInt (along * (count - 1)), reach = std::max (2, count / 13);
+    const SampleInfo* best = found[(size_t) at];
+    double nearest = 1.0e9;
+
+    for (int i = std::max (0, at - reach); i <= std::min (count - 1, at + reach); ++i)
+        if (const double off = std::abs (std::log (std::max (5.0, found[(size_t) i]->decayMs) / std::max (5.0, decayMs))); off < nearest)
+        {
+            nearest = off;
+            best = found[(size_t) i];
         }
 
-    return best;
+    return best->path;
 }
 
 // How bright the take's hits of a kind are: a kick or tom by its body, a snare or hat by its attack.
@@ -41,6 +57,22 @@ double brightnessOf (const Heard& heard, const juce::String& kind)
     for (const auto& hit : heard.hits)
         if (hit.kind == kind)
             values.push_back (kind == "kick" || kind == "tom" ? hit.centroidHz : hit.attackHz);
+
+    if (values.empty())
+        return 0.0;
+
+    std::nth_element (values.begin(), values.begin() + (std::ptrdiff_t) values.size() / 2, values.end());
+    return values[values.size() / 2];
+}
+
+// How long the take's hits of a kind ring (the middle one).
+double decayOf (const Heard& heard, const juce::String& kind)
+{
+    std::vector<double> values;
+
+    for (const auto& hit : heard.hits)
+        if (hit.kind == kind)
+            values.push_back (hit.decayMs);
 
     if (values.empty())
         return 0.0;
@@ -77,11 +109,38 @@ void App::pollPhone()
     else
         phone.setSession ({});
 
+    phone.setTransport (recording ? "recording" : engine.isRolling() ? "playing" : "stopped");
+
+    // Play and stop, from the phone. A recording made at the keys isn't the phone's to stop.
+    for (const auto& ask : phone.asksReceived())
+    {
+        if (session == nullptr)
+            continue;
+
+        if (ask.play)
+            say (phonePlay (ask.bars, true));
+        else if (recording)
+            say (Result::fail ("the phone asked for stop: taw is recording, so it's left to you"));
+        else if (engine.isRolling())
+            say (stop());
+    }
+
     for (auto& take : phone.takeReceived())
         phoneWaiting.push_back (std::move (take));
 
     if (phoneJob != nullptr)
-        return stepPhoneJob();
+    {
+        const bool playAfter = phoneJob->take.playAfter;
+        const int bars = phoneJob->take.bars;
+        stepPhoneJob();
+
+        // The take is in (or wasn't to be): the loop plays, if the phone asked, once nothing more is waiting.
+        if (phoneJob == nullptr && playAfter && phoneWaiting.empty() && session != nullptr && ! recording)
+            if (const auto r = phonePlay (bars, false); ! r.ok)
+                say (r);
+
+        return;
+    }
 
     if (phoneWaiting.empty() || session == nullptr || import != nullptr || recording)
         return;
@@ -105,6 +164,35 @@ void App::pollPhone()
 
     say (Result::good ("from the phone: " + job->take.file.getFileName() + (job->take.as != "audio" ? ", to be made into " + job->take.as : juce::String())));
     phoneJob = std::move (job);
+}
+
+Result App::phonePlay (int bars, bool restart)
+{
+    if (session == nullptr)
+        return Result::fail ("no session open");
+
+    if (recording)
+        return Result::fail ("the phone asked for play: taw is recording");
+
+    if (engine.isRolling() && ! restart)
+        return Result::good();
+
+    // The loop: from the bar the phone's parts start on. (Not an undo step: ctrl+z after a take takes the take back.)
+    if (bars > 0 && phoneStartBeat >= 0.0 && phoneStartIn == session->folder())
+    {
+        const double spb = session->samplesPerBeat();
+        const auto from = (juce::int64) std::llround (phoneStartBeat * spb);
+        const auto to = (juce::int64) std::llround ((phoneStartBeat + bars * juce::jmax (1, session->beatsPerBar())) * spb);
+        auto s = session->tree();
+
+        if ((juce::int64) s[ids::loopStart] != from || (juce::int64) s[ids::loopEnd] != to || ! (bool) s[ids::loop])
+            s.setProperty (ids::loopStart, from, nullptr).setProperty (ids::loopEnd, to, nullptr).setProperty (ids::loop, true, nullptr);
+    }
+
+    if (engine.isRolling())
+        return returnPlayhead();
+
+    return play();
 }
 
 void App::writePhoneHits (int index, const juce::String& kind)
@@ -135,10 +223,13 @@ void App::stepPhoneJob()
     const bool first = job.tracksBefore == 0;
     const bool clicked = job.take.downbeat >= 0.0 && job.take.bpm > 0.0;
 
+    // A layer of a loop (made to the click, the phone's loop so many bars): nothing of it past the loop's end.
+    const double loopBeats = clicked ? job.take.bars * (double) juce::jmax (1, session->beatsPerBar()) : 0.0;
+
     // Every part starts on the same bar line, so one take sits over the last: the first bar
     // line the first take's first beat could reach from the cursor ("phone here" moves it).
     // The recording moves along to sit under its part, losing what won't fit before it.
-    const auto place = [this] (juce::ValueTree take, double leadSeconds)
+    const auto place = [this, loopBeats] (juce::ValueTree take, double leadSeconds)
     {
         const double spb = session->samplesPerBeat(), bar = juce::jmax (1, session->beatsPerBar());
         const double lead = leadSeconds * sampleRate();
@@ -153,7 +244,12 @@ void App::stepPhoneJob()
         const auto cut = juce::jmax ((juce::int64) 0, -from);
         take.setProperty (ids::start, from + cut, um());
         take.setProperty (ids::offset, (juce::int64) take[ids::offset] + cut, um());
-        take.setProperty (ids::length, juce::jmax ((juce::int64) 1, (juce::int64) take[ids::length] - cut), um());
+        auto length = juce::jmax ((juce::int64) 1, (juce::int64) take[ids::length] - cut);
+
+        if (loopBeats > 0.0)
+            length = juce::jlimit ((juce::int64) 1, length, (juce::int64) std::llround ((phoneStartBeat + loopBeats) * spb) - (from + cut));
+
+        take.setProperty (ids::length, length, um());
         return phoneStartBeat;
     };
 
@@ -204,15 +300,42 @@ void App::stepPhoneJob()
         if (first && clicked)
             session->tree().setProperty (ids::bpm, std::round (job.take.bpm), um());
 
-        job.part = clicked ? arrange (*heard, drums, session->bpm(), job.take.downbeat, job.take.onGrid)
+        // How late the phone's takes come back is found from a beat (its hits say it plainly) and
+        // kept for what's sung after it, whose notes start too softly to tell.
+        job.part = clicked ? arrange (*heard, drums, session->bpm(), job.take.downbeat, job.take.onGrid, drums ? -1.0 : phoneLate)
                            : arrange (*heard, drums, first ? 0.0 : session->bpm(), -1.0, job.take.onGrid);
+
+        if (clicked && drums && heard->hits.size() >= 3)
+            phoneLate = job.part.late;
+
+        if (loopBeats > 0.0)
+        {
+            auto& part = job.part;
+            std::erase_if (part.hits, [&] (const auto& hit) { return hit.beat >= loopBeats - 1.0e-6; });
+            std::erase_if (part.notes, [&] (const auto& note) { return note.beat >= loopBeats - 1.0e-6; });
+
+            for (auto& note : part.notes)
+                note.length = std::min (note.length, loopBeats - note.beat);
+
+            part.beats = loopBeats; // a short take's clip is the loop's length too
+        }
         job.heardTake = *heard;
+
+        // One drum asked for on the phone: every hit is that one, whatever it sounded like.
+        if (drums && juce::StringArray { "kick", "snare", "hihat", "perc", "other" }.contains (job.take.instrument))
+        {
+            for (auto& hit : job.part.hits)
+                hit.kind = job.take.instrument;
+
+            for (auto& hit : job.heardTake.hits)
+                hit.kind = job.take.instrument;
+        }
 
         // Notes kept to a key, so one sung part agrees with the next: the one the phone named,
         // else the session's so far, else the one this take fits best (the session's from now).
         juce::String inKey;
 
-        if (! drums && job.take.key != "off")
+        if (! drums)
         {
             if (const auto named = HumKey::named (job.take.key))
                 phoneKey = named;
@@ -220,8 +343,24 @@ void App::stepPhoneJob()
                 phoneKey = keyOf (job.part);
 
             phoneKeyIn = session->folder();
-            snapToKey (job.part, *phoneKey);
-            inKey = " in " + phoneKey->name();
+
+            // The scale on the key's root that the notes go to: chromatic leaves them as sung.
+            if (const auto& scale = job.take.scale; scale != "chromatic")
+            {
+                auto to = *phoneKey;
+                to.minor = scale.startsWith ("minor") || (! scale.startsWith ("major") && to.minor);
+                to.five = scale.endsWith ("pentatonic");
+                snapToKey (job.part, to);
+                inKey = " in " + to.name();
+            }
+        }
+
+        // Chords: one of the key on each note sung (its own seven notes, whatever the scale snapped to).
+        if (! drums && job.take.chords)
+        {
+            const auto key = *phoneKey;
+            chordsOf (job.part, key);
+            inKey = " as chords in " + key.name();
         }
 
         if (first && ! clicked)
@@ -284,7 +423,7 @@ void App::stepPhoneJob()
         const auto kind = job.kinds[job.kind];
         loadLibrary();
 
-        if (const auto sample = sampleFor (library.get(), kind, brightnessOf (job.heardTake, kind));
+        if (const auto sample = sampleFor (library.get(), kind, brightnessOf (job.heardTake, kind), decayOf (job.heardTake, kind));
             sample.isNotEmpty() && startImport ({ sample }, -1, ImportAs::sample).ok)
         {
             job.sampleComing = true;

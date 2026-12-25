@@ -1,5 +1,9 @@
 #include "Safety.h"
 #include "Session.h"
+#include "Timing.h"
+
+#include <mutex>
+#include <thread>
 
 #if JUCE_WINDOWS
  #define WIN32_LEAN_AND_MEAN
@@ -565,5 +569,97 @@ bool repairWavHeader (const juce::File& file)
     out.writeInt ((int) (juce::uint32) dataBytes);
     out.flush();
     return true;
+}
+
+//==============================================================================
+// The hang watch.
+namespace
+{
+constexpr double stuckAfterMs = 15000.0; // longer than a big plugin's load or the device changing rate
+constexpr int mostReports = 4;
+
+std::atomic<double> lastBeat { 0.0 };
+std::atomic<bool> watching { false };
+std::mutex doingLock;
+juce::String doingNow;
+
+void watch()
+{
+    bool reported = false;
+    int reports = 0;
+
+    while (watching.load())
+    {
+        juce::Thread::sleep (500);
+        const auto beat = lastBeat.load();
+        const auto stalled = juce::Time::getMillisecondCounterHiRes() - beat;
+
+        if (beat <= 0.0)
+            continue;
+
+        if (stalled < stuckAfterMs)
+        {
+            reported = false; // it reports its own end (doing), having seen how long it was
+            continue;
+        }
+
+        if (reported || reports >= mostReports)
+            continue;
+
+        reported = true;
+        ++reports;
+        juce::String what;
+        {
+            const std::scoped_lock l (doingLock);
+            what = doingNow;
+        }
+
+        const auto stamp = juce::Time::getCurrentTime().formatted ("%Y%m%d-%H%M%S");
+        const auto stem = crashFolder().getChildFile ("hang-" + stamp);
+        crashFolder().createDirectory();
+        timing::note ("STUCK: nothing for " + juce::String ((int) (stalled / 1000.0)) + " s, in: " + what + " (" + stem.getFileName() + ")");
+        stem.withFileExtension ("txt").replaceWithText ("taw " TAW_VERSION " stuck: nothing for " + juce::String ((int) (stalled / 1000.0)) + " s, in: " + what + "\r\n");
+
+#if JUCE_WINDOWS
+        // Every thread's stack as it stands (this thread's too): where the main thread is waiting.
+        const HANDLE dump = CreateFileW (stem.withFileExtension ("dmp").getFullPathName().toWideCharPointer(), GENERIC_WRITE, 0, nullptr,
+                                         CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+
+        if (dump != INVALID_HANDLE_VALUE)
+        {
+            MiniDumpWriteDump (GetCurrentProcess(), GetCurrentProcessId(), dump,
+                               (MINIDUMP_TYPE) (MiniDumpWithThreadInfo | MiniDumpWithIndirectlyReferencedMemory), nullptr, nullptr, nullptr);
+            CloseHandle (dump);
+        }
+#endif
+    }
+}
+} // namespace
+
+void startHangWatch()
+{
+    if (watching.exchange (true))
+        return;
+
+    lastBeat = juce::Time::getMillisecondCounterHiRes();
+    std::thread (watch).detach(); // it sleeps between looks, and ends with the process
+}
+
+void stopHangWatch()
+{
+    watching = false;
+}
+
+void doing (const juce::String& what)
+{
+    const auto now = juce::Time::getMillisecondCounterHiRes();
+    const auto before = lastBeat.exchange (now);
+    const std::scoped_lock l (doingLock);
+
+    // Moving again after a stall the watch reported (or would have): how long it was, in what.
+    if (watching.load() && before > 0.0 && now - before >= stuckAfterMs)
+        timing::note ("moving again after " + juce::String ((int) ((now - before) / 1000.0)) + " s in: " + doingNow);
+
+    doingNow = what;
 }
 } // namespace taw::safety

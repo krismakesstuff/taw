@@ -44,6 +44,7 @@ juce::String KeyCastLog::name (const Key& k)
         case Key::PageDown:  key = "PgDn"; break;
         case Key::Delete:    key = "Del"; break;
         case Key::F1:        key = "F1"; break;
+        case Key::Insert:    key = "Ins"; break;
         case Key::None:
         case Key::Mouse:     return {};
     }

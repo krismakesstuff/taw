@@ -2,6 +2,7 @@
 // track is armed, and the notes recorded on it.
 
 #include "App.h"
+#include "Safety.h"
 
 namespace taw
 {
@@ -82,10 +83,13 @@ std::shared_ptr<PluginSlot> App::createPlugin (const juce::ValueTree& node, doub
         ui.render (*this);
 
     const auto channels = node.hasType (ids::INSERT) && ! trackIsStereo (node.getParent()) ? 1 : 2;
+    safety::doing ("loading the plugin " + desc->name + " " + loadingWhy.upToFirstOccurrenceOf (")", true, false));
     auto slot = plugins.create (*desc, rate, block, problem, channels);
+    loadedLast = desc->name;
 
     if (slot != nullptr)
     {
+        safety::doing ("giving " + desc->name + " its saved settings");
         const auto stateFile = node[ids::pluginState].toString();
 
         if (stateFile.isNotEmpty())
@@ -97,7 +101,11 @@ std::shared_ptr<PluginSlot> App::createPlugin (const juce::ValueTree& node, doub
         }
     }
 
-    loadingPlugin.clear();
+    // One of several loading in a row: its box stays up until the next one's (no flicker of
+    // the session between them); loadNextPlugin takes it down after the last.
+    if (pluginsTotal <= 1)
+        loadingPlugin.clear();
+
     return slot;
 }
 
@@ -144,6 +152,12 @@ bool App::pluginPending (const juce::ValueTree& node) const
     return std::find (pluginQueue.begin(), pluginQueue.end(), node) != pluginQueue.end();
 }
 
+bool App::trackLoading (const juce::ValueTree& track) const
+{
+    return std::any_of (pluginQueue.begin(), pluginQueue.end(), [&] (const juce::ValueTree& node)
+                        { return node == track || (node.hasType (ids::INSERT) && node.getParent() == track); });
+}
+
 bool App::editorOpen (const juce::ValueTree& node) const
 {
     for (const auto& in : hosted)
@@ -166,7 +180,18 @@ bool App::loadNextPlugin()
                        pluginQueue.end());
 
     if (pluginQueue.empty() || session == nullptr)
+    {
+        if (pluginsTotal > 0) // the last of them went some other way
+        {
+            pluginsDone = pluginsTotal = 0;
+            doneWaiting();
+        }
+
         return false;
+    }
+
+    // This run of them: what's done and what's still queued (more can join while it runs).
+    pluginsTotal = pluginsDone + (int) pluginQueue.size();
 
     auto rank = [] (const juce::ValueTree& node)
     {
@@ -185,10 +210,20 @@ bool App::loadNextPlugin()
         hostedEntry (node);
     }
 
+    ++pluginsDone;
+
+    if (pluginQueue.empty())
+    {
+        pluginsDone = pluginsTotal = 0;
+        doneWaiting(); // the box stayed up between them
+    }
+
     if (pluginQueue.empty() && console.isOpen())
         say (Result::good ("plugins loaded"));
 
+    safety::doing ("rebuilding the playback graph after loading " + loadedLast);
     rebuildGraph(); // the track plays now
+    safety::doing ("after loading " + loadedLast);
     return true;
 }
 
@@ -277,6 +312,12 @@ void App::pollPlugins()
 
     if (audioEditor != nullptr)
         audioEditor->poll();
+
+    if (autoEditor != nullptr)
+        autoEditor->poll();
+
+    if (hitEditor != nullptr)
+        hitEditor->poll();
 
     if (browserWindow != nullptr)
         browserWindow->poll();

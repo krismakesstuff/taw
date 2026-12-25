@@ -54,6 +54,14 @@ struct UncleanExit
 // Finds (and clears) markers left by runs that died. Call before markRunning.
 UncleanExit findUncleanExit();
 
+// The hang watch: the main loop says what it's about to do (doing), and a thread notices when it
+// hasn't said anything for a while: a line in timing.log naming what it was in, and (Windows) a
+// dump of every thread's stack in <config>/crashes (hang-<time>.dmp), so a freeze that had to be
+// killed can still be read afterwards. Says so again when the loop moves on. A few a run at most.
+void startHangWatch();
+void stopHangWatch();
+void doing (const juce::String& what);
+
 // A WAV whose writer never finished has stale sizes in its header. Rewrites them from the file
 // size. Returns false if the file isn't a WAV it understands.
 bool repairWavHeader (const juce::File&);

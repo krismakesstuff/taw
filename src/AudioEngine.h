@@ -100,6 +100,7 @@ struct ClipPlay
     juce::int64 start = 0, offset = 0, length = 0;
     juce::int64 fadeIn = 0, fadeOut = 0;
     FadeShape fadeInShape = FadeShape::equalPower, fadeOutShape = FadeShape::equalPower;
+    float gain = 1.0f; // clip gain: on the clip's own audio, before everything on the track
 };
 
 // A delay on one route (a track's output or a send), so every path reaches the mix, or a bus,
@@ -224,6 +225,18 @@ struct TrackPlay
     // Effects, in slot order (bypassed ones left out): after the source, before sends and fader.
     std::vector<std::shared_ptr<PluginSlot>> inserts;
 
+    // Sidechain: an insert keyed from another track hears that track (after its inserts, before
+    // its pan and fader, muted or not) on its sidechain input. One per insert; source: the
+    // track's index, -1 none. Its delay holds the key back to meet this track's own signal there.
+    struct Key
+    {
+        int source = -1;
+        std::shared_ptr<RouteDelay> delay;
+    };
+    std::vector<Key> keys;
+    bool keyed = false;     // an insert here has a key: the track renders after its sources, in order
+    bool keySource = false; // an insert elsewhere listens to it: its signal is kept for the block
+
     std::shared_ptr<Recorder> recorder;
 
     // Routing. Buses are numbered in the graph (Graph::numBuses); -1 is the mix.
@@ -265,6 +278,7 @@ struct Graph
     int numBuses = 0;
     ClickSettings click;
     float mixGain = 1.0f;
+    bool mixMuted = false; // the mix bus muted: silence out (after its inserts, so they keep their state)
     Curve mixCurve; // the mix volume's automation, in dB
     // The mix bus's own inserts (A-E, bypassed ones left out), their automated parameters and
     // latency (counted in latency). Only inserts, parameterCurves and latency are used.
@@ -330,14 +344,14 @@ inline void renderClips (const TrackPlay& tp, juce::int64 pos, int n, float* lef
         if (bodyTo > bodyFrom)
         {
             const auto count = (int) (bodyTo - bodyFrom);
-            juce::FloatVectorOperations::copy (left + (bodyFrom - pos), srcL + (bodyFrom - c.start), count);
-            juce::FloatVectorOperations::copy (right + (bodyFrom - pos), srcR + (bodyFrom - c.start), count);
+            juce::FloatVectorOperations::copyWithMultiply (left + (bodyFrom - pos), srcL + (bodyFrom - c.start), c.gain, count);
+            juce::FloatVectorOperations::copyWithMultiply (right + (bodyFrom - pos), srcR + (bodyFrom - c.start), c.gain, count);
         }
 
         // t runs 0 to 1 into the clip: up from its start, down to its last sample.
         auto blend = [&] (juce::int64 x, FadeShape shape, float t)
         {
-            const auto in = fadeCurve (shape, t), out = fadeCurve (shape, 1.0f - t);
+            const auto in = fadeCurve (shape, t) * c.gain, out = fadeCurve (shape, 1.0f - t);
             auto& l = left[x - pos];
             auto& r = right[x - pos];
             l = l * out + srcL[x - c.start] * in;
@@ -499,6 +513,11 @@ inline void applyMixGain (const Graph& g, juce::int64 pos, float* left, float* r
 // AudioEngine.cpp.
 void mixInserts (Graph&, juce::int64 pos, const HostTransport&, float* left, float* right, int n);
 
+// A track's inserts, in place. taps: every key source's signal this block (left and right for
+// track t at 2t and 2t + 1); tmpL/tmpR: scratch for a key that's delayed. Live and bounced alike.
+void runInserts (const TrackPlay&, const HostTransport&, int n, float* left, float* right,
+                 const juce::AudioBuffer<float>& taps, float* tmpL, float* tmpR);
+
 // Adds a sample track's hits for [pos, pos + n) into its bus. Like clips, it depends only on
 // position (no voice state), so loops, seeks and offline bounces all sound the same.
 inline void renderHits (const TrackPlay& tp, juce::int64 pos, int n, float* left, float* right)
@@ -601,6 +620,7 @@ public:
     ~AudioEngine() override;
 
     juce::AudioDeviceManager& devices() { return deviceManager; }
+    const juce::AudioDeviceManager& devices() const { return deviceManager; }
     juce::AudioFormatManager& formats() { return formatManager; }
 
     // message thread ------------------------------------------------------------
@@ -628,6 +648,9 @@ public:
 
     // Frees retired graphs and returns takes whose files are now complete.
     std::vector<FinishedTake> poll();
+
+    // The last graph given to setGraph is the one playing (the one before is retired, freed by poll).
+    bool graphIsLive() const { return liveSerial.load() == postedSerial; }
 
     // any thread ----------------------------------------------------------------
     bool isRolling() const noexcept { return rolling.load(); }
@@ -785,6 +808,7 @@ private:
 
     juce::AudioBuffer<float> scratch; // see audioDeviceAboutToStart
     juce::AudioBuffer<float> trackScratch; // left and right for each track: they render in parallel, then mix in order
+    juce::AudioBuffer<float> keyTaps;      // the same, for tracks an insert is keyed from: before their pan and fader
 
     // A block's tracks render on several cores (RenderPool): each into its own buffers, then
     // they're mixed one after another, buses after what feeds them.

@@ -65,8 +65,8 @@ take Q up to 2). No added latency.
 | `mix` | Mix | 0 to 100% | 100 |
 | `sidechain` | Sidechain | internal, external | internal |
 
-The external sidechain is a second input that the host turns on: `2 ins a key 1` in taw keys insert A
-from track 1.
+A gain reduction meter in the window. External: the detector hears the plugin's second input,
+"Sidechain", off until the host turns it on. In taw, `2 ins a key 1` keys insert A from track 1.
 
 ## 3. Limiter (`taw Limiter`)
 

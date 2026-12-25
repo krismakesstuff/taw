@@ -1,14 +1,21 @@
 # Plan: stock plugins
 
-Status (2026-12-25): proposal. Nothing is built; the parameters below are to be confirmed first.
+Status (2026-12-25): parameters agreed; being built on branch `claude/awesome-goldberg-rmn9kt`.
 
 Seven VST3 plugins that come with taw: EQ, compressor, limiter, reverb, delay, an additive synth
 and a wavetable granular synth. They are also the worked examples for
 [OpenPresets](https://github.com/krismakesstuff/openpresets) 0.1: real plugins whose presets any
 agent can search and load.
 
+They speak taw's language. The same typed lines ("threshold -20", "b1 freq 2k", "preset warm") work
+in a plugin's own window, on taw's command line and through its MCP tools, read by one parser
+(`src/ParamLanguage.h`). Each has a traditional window too, and every control in it can be reached
+by keyboard. See [plugins/README.md](../plugins/README.md).
+
+Switches are named without "On" ("Low Cut", "Band 1"), so they read as typed: "low cut on".
+
 Parameter IDs (the `id` columns) are permanent once released: sessions, automation and presets
-refer to them. Names, ranges and defaults are what's being confirmed.
+refer to them.
 
 ## Sources
 
@@ -52,8 +59,11 @@ Low cut, high cut and four bands. JUCE's IIR designs. No added latency.
 | `makeup` | Makeup | -12 to +24 dB | 0 |
 | `auto_makeup` | Auto Makeup | off, on | off |
 | `mix` | Mix | 0 to 100% | 100 |
+| `sidechain` | Sidechain | internal, external | internal |
 
-A gain reduction meter in the window. No external sidechain yet: taw can't route one.
+A gain reduction meter in the window. External: the detector hears the plugin's second input,
+"Sidechain", off until the host turns it on. taw's side of that (`5 ins a key 1`) is on the
+`smart-tool` branch.
 
 ## 3. Limiter (`taw Limiter`)
 

@@ -280,3 +280,10 @@ if (TAW_WARNINGS_AS_ERRORS)
         set_property(SOURCE ${taw_own_sources} APPEND PROPERTY COMPILE_OPTIONS -Werror)
     endif()
 endif()
+
+# The plugins that come with taw (plugins/, docs/plan-stock-plugins.md), as VST3.
+option(TAW_STOCK_PLUGINS "Build the stock plugins" ON)
+
+if (TAW_STOCK_PLUGINS)
+    add_subdirectory(plugins)
+endif()

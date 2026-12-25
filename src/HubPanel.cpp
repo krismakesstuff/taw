@@ -70,7 +70,7 @@ bool App::sessionOnHub() const
 
     if (auto* sessions = hubStatus["sessions"].getArray())
         for (const auto& s : *sessions)
-            if (s["key"].toString() == session->folder().getFullPathName())
+            if (s["key"].toString() == session->location().getFullPathName())
                 return (bool) s["connected"];
 
     return false;
@@ -253,7 +253,7 @@ Result App::hubRoute (const juce::String& spec, bool add)
                 return {};
             }
 
-            e.key = session->folder().getFullPathName();
+            e.key = session->location().getFullPathName();
             return e;
         }
 

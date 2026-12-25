@@ -197,7 +197,7 @@ Result App::loadEffect (int index, int slot, const juce::PluginDescription& desc
     node.setProperty (ids::slot, Session::slotName (slot).toLowerCase(), nullptr)
         .setProperty (ids::plugin, desc.createIdentifierString(), nullptr)
         .setProperty (ids::pluginName, desc.name, nullptr)
-        .setProperty (ids::pluginState, stateFile.getRelativePathFrom (session->folder()).replaceCharacter ('\\', '/'), nullptr);
+        .setProperty (ids::pluginState, stateFile.getRelativePathFrom (session->ownFolder()).replaceCharacter ('\\', '/'), nullptr);
     track.appendChild (node, um());
 
     hosted.push_back ({ node, std::move (plugin), {}, {} });
@@ -523,7 +523,7 @@ Result App::copyInserts (int from, int slot, const std::vector<int>& to, int toS
             juce::String rel;
 
             for (int n = 1; rel.isEmpty() || reserved.contains (rel); ++n)
-                rel = newPluginStateFile (n > 1 ? base + "_" + juce::String (n) : base).getRelativePathFrom (session->folder()).replaceCharacter ('\\', '/');
+                rel = newPluginStateFile (n > 1 ? base + "_" + juce::String (n) : base).getRelativePathFrom (session->ownFolder()).replaceCharacter ('\\', '/');
 
             reserved.add (rel);
             copy.setProperty (ids::pluginState, rel, nullptr);

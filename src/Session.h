@@ -10,12 +10,37 @@ class Session
 public:
     static constexpr int currentVersion = 4; // 2: tracks hold CLIPs instead of TAKEs; 3: notes live in MIDICLIPs; 4: hits in HITCLIPs
 
+    // Session files. A folder's first session is session.json, named after the folder. Save as
+    // adds others beside it, <name>.session.json, sharing the folder's audio\, cams\, samples
+    // and bounces (takes never change once written). A session's location says which: the
+    // folder for session.json, its own file for the others; the session screen, recent.json,
+    // taw <name> and agents all go by it. What's each session file's own (its lock, unsaved\,
+    // plugin states, credits.txt, history.log, backups\, the take journal) is in its own
+    // folder: the session folder itself for session.json, <name>.session\ for the others.
+    // Plugin state paths are relative to the own folder; every other path to the folder.
+    static constexpr const char* fileSuffix = ".session.json";
+    static bool isNamedFile (const juce::File& f);           // <name>.session.json
+    static juce::File locate (const juce::File& f);          // a folder, session.json or <name>.session.json: its location
+    static juce::File fileOf (const juce::File& location);   // the session file
+    static juce::File folderOf (const juce::File& location); // where its audio is
+    static juce::File ownFolderOf (const juce::File& location);
+    static juce::String nameOf (const juce::File& location); // the folder's name, or <name>
+    static juce::File locationIn (const juce::File& folder, const juce::String& name); // session.json's when name is the folder's
+    static std::vector<juce::File> allIn (const juce::File& folder); // session.json first, then the others by name
+    // taw <what>: a session's folder or file, or a session file's name in its folder ("Song 2"
+    // in Song, "Song/Song 2" beside it). {} when there's none.
+    static juce::File find (const juce::File& cwd, const juce::String& what);
+    static juce::Time savedAt (const juce::File& location) // when its file was saved (a .zip of one: when that was made)
+    {
+        return (location.hasFileExtension ("zip") ? location : fileOf (location)).getLastModificationTime();
+    }
+
     // Creates <parentDir>/<name>/ with session.json and audio/, seeded from a template tree.
     static std::unique_ptr<Session> create (const juce::File& dir, const juce::ValueTree& templateTree,
                                             double sampleRate, juce::String& error);
-    static std::unique_ptr<Session> load (const juce::File& dir, juce::String& error);
+    static std::unique_ptr<Session> load (const juce::File& location, juce::String& error);
 
-    static bool existsIn (const juce::File& dir) { return dir.getChildFile ("session.json").existsAsFile(); }
+    static bool existsIn (const juce::File& location) { return fileOf (location).existsAsFile(); }
 
     // A saved session at a glance, without opening it (the session screen): how big it is.
     struct Summary
@@ -24,19 +49,19 @@ public:
         int tracks = 0, plugins = 0; // plugins: instruments and inserts, the mix's too
         double bpm = 0.0, seconds = 0.0; // seconds: to the end of the last clip
     };
-    static Summary summarise (const juce::File& dir);
+    static Summary summarise (const juce::File& location);
 
     bool save() const;
 
-    // Save as: the session lives in newDir from now on (its lock taken there, the old folder's
-    // let go). Nothing is written or copied: App::saveSessionAs does that. False (and why) if
-    // newDir is locked by another taw.
-    bool moveTo (const juce::File& newDir, juce::String& error);
+    // Save as and copy session: the session lives at newLocation from now on (its lock taken
+    // there, the old one let go). Nothing is written or copied: App does that. False (and why)
+    // if it's locked by another taw.
+    bool moveTo (const juce::File& newLocation, juce::String& error);
 
     // Edits wait in unsaved\ (the session as it is, and plugin states) until a save, so
     // session.json and its date only change when you save. Left there by a crash (or the window
     // closed with changes), the next open picks them up.
-    juce::File workFolder() const { return dir.getChildFile ("unsaved"); }
+    juce::File workFolder() const { return ownFolder().getChildFile ("unsaved"); }
     bool saveWork() const;
     void discardWork() const { workFolder().deleteRecursively(); }
 
@@ -51,6 +76,9 @@ public:
     juce::ValueTree& tree() { return state; }
     const juce::ValueTree& tree() const { return state; }
     const juce::File& folder() const { return dir; }
+    const juce::File& location() const { return loc; }
+    juce::File ownFolder() const { return ownFolderOf (loc); }
+    juce::File file() const { return fileOf (loc); }
     juce::File audioFolder() const { return dir.getChildFile ("audio"); }
 
     int numTracks() const;
@@ -169,9 +197,9 @@ public:
     ~Session();
 
 private:
-    Session (juce::File folder, juce::ValueTree tree) : dir (std::move (folder)), state (std::move (tree)) {}
+    Session (juce::File location, juce::ValueTree tree) : dir (folderOf (location)), loc (std::move (location)), state (std::move (tree)) {}
 
-    juce::File dir;
+    juce::File dir, loc;
     juce::ValueTree state;
     juce::UndoManager undoManager;
 };
@@ -190,9 +218,9 @@ struct Template
 
 juce::File configFolder();
 std::vector<Template> loadTemplates();
-// Recently opened session folders, newest first, only those that still exist.
+// Recently opened sessions (their locations), newest first, only those that still exist.
 std::vector<juce::File> loadRecentSessions();
-void rememberSession (const juce::File& folder);
+void rememberSession (const juce::File& location);
 void enableRecentSessions(); // interactive runs only; until called, rememberSession does nothing
 
 // Bounces taw made, newest first, only those still there (for the session screen).

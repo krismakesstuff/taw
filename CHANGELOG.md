@@ -29,11 +29,22 @@
   undone switch isn't made again until there's a newer one still. The audio is never touched.
 
 - Save as: `save as Song 2` (or ctrl+shift+s, which puts `save as <this name>` on the line to
-  edit) saves the session as it is now, unsaved edits and plugin settings too, into a new folder
-  beside this one (or a full path), and taw carries on in the new one, undo history and all.
-  Its audio, plugin states, samples and history come along; bounces and backups don't. The
-  original stays as it was last saved (the changes it was holding went into the copy). A name
-  that's taken is refused.
+  edit) saves the session as it is now, unsaved edits and plugin settings too, as `Song
+  2.session.json` in the same folder, and taw carries on in it, undo history and all. It
+  shares the folder's audio and samples, so it's instant; its own plugin states, credits,
+  history, backups and unsaved edits go in `Song 2.session\` beside it. The original stays as
+  it was last saved. A name that's taken is refused. A folder can hold several session files:
+  the session screen lists each, `taw "Song 2"` opens one, and two can be open at once.
+
+- Copy session: `copy session Song B` (or a full path) makes a new folder with real copies of
+  everything the session uses, unsaved edits too, in the background with a bar on the status
+  line, then carries on in the copy. The original stays as it was last saved.
+
+- Zip a session: `copy session zip` (or `copy session Song B zip`) writes one .zip beside the
+  session for another machine: files from outside its folder (library samples, the scoring
+  video, imported audio) gathered in, every path relative. taw stays in the session. `taw
+  Song.zip`, `open Song.zip` on the session screen's `:` line, dropping it there, or picking it
+  in the list unpacks it into the sessions folder and opens it, on Windows or macOS.
 
 - Mix mute: `mix m` (or shift+M on the Mix row) silences the mix bus in your ears, an M on the
   Mix row while it's on; again (or `mix m off`, `mix unmute`) to hear it. The mix's inserts keep

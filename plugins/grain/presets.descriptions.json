@@ -1,0 +1,98 @@
+{
+    "slow-vowels": {
+        "description": "Slow pad that moves between vowel sounds over about twelve seconds, wide and smooth. Suits held chords.",
+        "tags": ["pad", "vocal", "slow-attack", "wide", "evolving"],
+        "source": "audio",
+        "reviewed": false
+    },
+    "bowed-strings": {
+        "description": "Mellow string-like pad with a gentle ensemble blur and some stereo spread. Suits sustained chords under other parts.",
+        "tags": ["pad", "strings", "warm", "slow-attack"],
+        "source": "audio",
+        "reviewed": false
+    },
+    "harmonic-haze": {
+        "description": "Airy pad in which single overtones fade in and out across the stereo image, some an octave away. Long attack and release; suits sparse chords.",
+        "tags": ["pad", "airy", "evolving", "slow-attack", "wide"],
+        "source": "audio",
+        "reviewed": false
+    },
+    "scattered-voices": {
+        "description": "Short vocal fragments at uneven times, jumping between speakers and octaves while keeping the note. Suits backgrounds and transitions.",
+        "tags": ["texture", "vocal", "scattered", "rhythmic", "wide"],
+        "source": "audio",
+        "reviewed": false
+    },
+    "dust": {
+        "description": "Sparse, tiny pitched ticks at irregular times across the stereo image and three octaves. Suits a quiet layer over other sounds.",
+        "tags": ["texture", "sparse", "percussive", "bright", "wide"],
+        "source": "audio",
+        "reviewed": false
+    },
+    "grain-piano": {
+        "description": "Piano-like keys that start bright and dull as they decay, with a slightly blurred tone. Suits chords and simple melodies.",
+        "tags": ["keys", "piano", "soft", "decaying"],
+        "source": "audio",
+        "reviewed": false
+    },
+    "drawbar-cloud": {
+        "description": "Organ tone that holds steady while a key is down, with a light flutter from its grains. Suits held chords and comping.",
+        "tags": ["keys", "organ", "sustained", "warm"],
+        "source": "audio",
+        "reviewed": false
+    },
+    "sync-pluck": {
+        "description": "Short, bright pluck with a fast downward sweep of overtones on each note. Suits arpeggios and sequences.",
+        "tags": ["pluck", "bright", "short", "sync"],
+        "source": "audio",
+        "reviewed": false
+    },
+    "bell-grains": {
+        "description": "Bell-like pluck an octave up, metallic at the start and close to a sine by the end, with some grains an octave away. Suits slow melodies.",
+        "tags": ["pluck", "bell", "metallic", "decaying", "wide"],
+        "source": "audio",
+        "reviewed": false
+    },
+    "square-sub": {
+        "description": "Steady mono bass an octave down, dark and hollow with a short filtered attack. Centred, one note at a time; suits simple bass lines.",
+        "tags": ["bass", "mono", "dark", "sub"],
+        "source": "audio",
+        "reviewed": false
+    },
+    "metal-bass": {
+        "description": "Mono bass with a clanging, metallic attack that settles into a round, nearly pure tone. Suits moving bass lines with space between notes.",
+        "tags": ["bass", "mono", "metallic", "punchy"],
+        "source": "audio",
+        "reviewed": false
+    },
+    "pulse-lead": {
+        "description": "Bright mono lead whose pulse width moves slowly, slightly thickened by detuned grains. Suits melodies over a full mix.",
+        "tags": ["lead", "mono", "bright", "moving"],
+        "source": "audio",
+        "reviewed": false
+    },
+    "drawn-lead": {
+        "description": "Buzzy mono lead with a grainy, uneven tone that shifts slightly from moment to moment. Suits short phrases and riffs.",
+        "tags": ["lead", "mono", "buzzy", "rough"],
+        "source": "audio",
+        "reviewed": false
+    },
+    "low-organ-drone": {
+        "description": "Low drone two octaves down that shifts slowly between organ tones, fading in over three seconds. Suits a single held note.",
+        "tags": ["drone", "dark", "low", "evolving", "slow-attack"],
+        "source": "audio",
+        "reviewed": false
+    },
+    "metal-drone": {
+        "description": "Metallic drone with overtones that slide up and down inside long grains, wide and unsettled. Suits tension beds and single held notes.",
+        "tags": ["drone", "metallic", "evolving", "wide", "tense"],
+        "source": "audio",
+        "reviewed": false
+    },
+    "reverse-swarm": {
+        "description": "Swarm of short grains at scattered pitches that rises in brightness over three seconds. Has no clear note; suits build-ups and transitions.",
+        "tags": ["fx", "riser", "atonal", "noisy", "wide"],
+        "source": "audio",
+        "reviewed": false
+    }
+}

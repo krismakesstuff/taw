@@ -1,0 +1,68 @@
+{
+    "presets": [
+        {
+            "id": "slow-vowels", "name": "Slow Vowels", "category": "Pads",
+            "values": {"table": "Vowels", "position": 45, "pos_spread": 8, "size": 200, "density": 30, "jitter": 50, "shape": 0, "pitch_spread": 0.25, "pan_spread": 90, "cutoff": 6000, "amp_a": 1200, "amp_d": 1000, "amp_s": 85, "amp_r": 2000, "lfo_rate": 0.08, "lfo_pos": 80, "output": 3}
+        },
+        {
+            "id": "bowed-strings", "name": "Bowed Strings", "category": "Pads",
+            "values": {"table": "Strings", "position": 30, "pos_spread": 20, "size": 150, "density": 40, "jitter": 60, "shape": 0, "pitch_spread": 0.35, "pan_spread": 90, "cutoff": 4500, "amp_a": 600, "amp_d": 800, "amp_s": 85, "amp_r": 1200, "lfo_rate": 0.15, "lfo_cut": 10, "output": 3}
+        },
+        {
+            "id": "harmonic-haze", "name": "Harmonic Haze", "category": "Pads",
+            "values": {"table": "Harmonic Sweep", "position": 30, "pos_spread": 25, "size": 300, "density": 20, "jitter": 70, "shape": 0, "pitch_spread": 0.08, "octaves": 20, "pan_spread": 100, "cutoff": 9000, "amp_a": 1500, "amp_d": 1000, "amp_s": 90, "amp_r": 3000, "lfo_rate": 0.05, "lfo_pos": 20, "output": 3}
+        },
+        {
+            "id": "scattered-voices", "name": "Scattered Voices", "category": "Textures",
+            "values": {"table": "Voice", "position": 50, "pos_spread": 50, "size": 60, "density": 14, "jitter": 100, "shape": 20, "pitch_spread": 0.05, "octaves": 30, "pan_spread": 100, "cutoff": 7000, "amp_a": 20, "amp_d": 500, "amp_s": 90, "amp_r": 800, "output": -3}
+        },
+        {
+            "id": "dust", "name": "Dust", "category": "Textures",
+            "values": {"table": "Pulse Width", "position": 60, "pos_spread": 40, "size": 12, "density": 9, "jitter": 100, "shape": 30, "pitch_spread": 0, "octaves": 60, "pan_spread": 100, "cutoff": 9000, "amp_a": 0, "amp_d": 500, "amp_s": 100, "amp_r": 1000, "output": -5}
+        },
+        {
+            "id": "grain-piano", "name": "Grain Piano", "category": "Keys",
+            "values": {"table": "Piano", "position": 65, "pos_spread": 6, "size": 90, "density": 45, "jitter": 20, "shape": 0, "pitch_spread": 0.04, "pan_spread": 35, "cutoff": 700, "reso": 10, "amp_a": 2, "amp_d": 2500, "amp_s": 0, "amp_r": 350, "mod_d": 1200, "env_cut": 45, "vel": 85, "output": 5}
+        },
+        {
+            "id": "drawbar-cloud", "name": "Drawbar Cloud", "category": "Keys",
+            "values": {"table": "Organ", "position": 35, "pos_spread": 6, "size": 100, "density": 40, "jitter": 15, "shape": 0, "pitch_spread": 0.06, "pan_spread": 40, "cutoff": 8000, "amp_a": 8, "amp_d": 200, "amp_s": 100, "amp_r": 120, "lfo_rate": 5.5, "lfo_pos": 8}
+        },
+        {
+            "id": "sync-pluck", "name": "Sync Pluck", "category": "Plucks",
+            "values": {"table": "Hard Sync", "position": 5, "pos_spread": 3, "size": 40, "density": 60, "jitter": 10, "shape": 0, "pitch_spread": 0.03, "pan_spread": 40, "cutoff": 14000, "amp_a": 1, "amp_d": 600, "amp_s": 0, "amp_r": 250, "mod_a": 0, "mod_d": 250, "env_pos": 90, "output": 4}
+        },
+        {
+            "id": "bell-grains", "name": "Bell Grains", "category": "Plucks",
+            "values": {"table": "FM", "position": 6, "pos_spread": 5, "size": 120, "density": 30, "jitter": 30, "shape": 0, "pitch_spread": 0.04, "octaves": 15, "pan_spread": 80, "coarse": 12, "cutoff": 12000, "amp_a": 1, "amp_d": 2200, "amp_s": 0, "amp_r": 1500, "mod_a": 0, "mod_d": 900, "env_pos": 35, "output": 4}
+        },
+        {
+            "id": "square-sub", "name": "Square Sub", "category": "Bass",
+            "values": {"table": "Saw to Square", "position": 85, "pos_spread": 0, "coarse": -12, "size": 120, "density": 50, "jitter": 0, "shape": 0, "pitch_spread": 0, "pan_spread": 0, "cutoff": 220, "reso": 25, "amp_a": 3, "amp_d": 400, "amp_s": 80, "amp_r": 100, "mod_a": 0, "mod_d": 200, "mod_s": 20, "env_cut": 25, "voices": 1, "vel": 50, "output": 4}
+        },
+        {
+            "id": "metal-bass", "name": "Metal Bass", "category": "Bass",
+            "values": {"table": "FM", "position": 12, "pos_spread": 4, "coarse": -12, "size": 60, "density": 60, "jitter": 30, "shape": 0, "pitch_spread": 0.05, "pan_spread": 10, "cutoff": 4000, "reso": 10, "amp_a": 3, "amp_d": 500, "amp_s": 75, "amp_r": 120, "mod_a": 0, "mod_d": 350, "mod_s": 10, "env_pos": 50, "voices": 1, "output": 3}
+        },
+        {
+            "id": "pulse-lead", "name": "Pulse Lead", "category": "Leads",
+            "values": {"table": "Pulse Width", "position": 60, "pos_spread": 5, "size": 50, "density": 80, "jitter": 20, "shape": 0, "pitch_spread": 0.12, "pan_spread": 30, "cutoff": 5000, "reso": 20, "amp_a": 5, "amp_d": 200, "amp_s": 90, "amp_r": 150, "lfo_rate": 0.4, "lfo_pos": 35, "voices": 1, "output": 0}
+        },
+        {
+            "id": "drawn-lead", "name": "Drawn Lead", "category": "Leads",
+            "values": {"table": "Hand Drawn", "position": 70, "pos_spread": 12, "size": 35, "density": 70, "jitter": 60, "shape": 30, "pitch_spread": 0.08, "pan_spread": 40, "cutoff": 6500, "reso": 15, "amp_a": 8, "amp_d": 300, "amp_s": 85, "amp_r": 200, "voices": 1}
+        },
+        {
+            "id": "low-organ-drone", "name": "Low Organ Drone", "category": "Drones",
+            "values": {"table": "Organ", "position": 55, "pos_spread": 45, "coarse": -24, "size": 500, "density": 8, "jitter": 80, "shape": 0, "pitch_spread": 0.06, "pan_spread": 80, "cutoff": 1800, "amp_a": 3000, "amp_d": 1000, "amp_s": 100, "amp_r": 5000, "lfo_rate": 0.04, "lfo_cut": 25, "output": 4}
+        },
+        {
+            "id": "metal-drone", "name": "Metal Drone", "category": "Drones",
+            "values": {"table": "FM", "position": 50, "pos_spread": 30, "coarse": -12, "size": 450, "density": 12, "jitter": 80, "shape": 0, "pitch_spread": 0.1, "reverse": 50, "pan_spread": 100, "flt_type": "high-pass", "cutoff": 110, "amp_a": 2500, "amp_d": 1000, "amp_s": 100, "amp_r": 4000, "lfo_rate": 0.05, "lfo_pos": 45, "output": 0}
+        },
+        {
+            "id": "reverse-swarm", "name": "Reverse Swarm", "category": "FX",
+            "values": {"table": "Harmonic Sweep", "position": 55, "pos_spread": 80, "size": 70, "density": 60, "jitter": 100, "shape": 0, "pitch_spread": 7, "octaves": 60, "reverse": 100, "pan_spread": 100, "flt_type": "band-pass", "cutoff": 400, "reso": 15, "amp_a": 1500, "amp_d": 500, "amp_s": 100, "amp_r": 1500, "mod_a": 3000, "mod_s": 100, "env_cut": 40, "output": 0}
+        }
+    ]
+}

@@ -1,6 +1,8 @@
 # Plan: stock plugins
 
-Status (2026-12-25): parameters agreed; being built on branch `claude/awesome-goldberg-rmn9kt`.
+Status (2026-12-25): built, on branch `claude/awesome-goldberg-rmn9kt`. Still to do: listening to the
+presets and marking their descriptions reviewed, and merging `smart-tool`, which gives the
+compressor its external sidechain in taw.
 
 Seven VST3 plugins that come with taw: EQ, compressor, limiter, reverb, delay, an additive synth
 and a wavetable granular synth. They are also the worked examples for
@@ -21,25 +23,27 @@ refer to them.
 
 | Source | Licence | Used for |
 |---|---|---|
-| JUCE 9 (already in taw) | AGPLv3 | plugin wrapper, parameters, windows, EQ filters, oversampling |
-| [Signalsmith Basics](https://github.com/Signalsmith-Audio/basics) and [DSP](https://github.com/Signalsmith-Audio/dsp) | MIT | compressor, limiter, reverb, delay lines |
+| JUCE 9 (already in taw) | AGPLv3 | plugin wrapper, parameters, windows, FFT, the compressor's detector filter |
+| [Signalsmith DSP](https://github.com/Signalsmith-Audio/dsp) | MIT | the limiter's gain smoothing, the reverb's delays and mixing |
+| [Signalsmith Basics](https://github.com/Signalsmith-Audio/basics) | MIT | the reverb's structure, adapted from its `reverb.h` |
 | [AKWF-FREE](https://github.com/KristofferKarlAxelEkstrand/AKWF-FREE) | CC0 | single-cycle waves, for the granular synth's wavetables |
 
-The two synth engines (partials, grains, voices, envelopes) are written here: no permissively
-licensed library found so far fits either. Each dependency is pinned and goes in
+The rest is written here, from published designs credited in each plugin's `Dsp.h`, the two synth
+engines included: no permissively licensed library found fits either. Each dependency is pinned and goes in
 `THIRD_PARTY_NOTICES.md`.
 
 ## 1. EQ (`taw EQ`)
 
-Low cut, high cut and four bands. JUCE's IIR designs. No added latency.
+Low cut, high cut and four bands. State-variable filters, with the responses of JUCE's IIR designs (shelves
+take Q up to 2). No added latency.
 
 | id | Name | Range | Default |
 |---|---|---|---|
-| `lc_on`, `hc_on` | Low Cut On, High Cut On | off, on | off |
+| `lc_on`, `hc_on` | Low Cut, High Cut | off, on | off |
 | `lc_freq` | Low Cut Freq | 20 Hz to 1 kHz | 80 Hz |
 | `hc_freq` | High Cut Freq | 1 to 20 kHz | 12 kHz |
 | `lc_slope`, `hc_slope` | Low Cut Slope, High Cut Slope | 12, 24, 48 dB/oct | 24 |
-| `b1_on` to `b4_on` | Band On | off, on | on |
+| `b1_on` to `b4_on` | Band 1 to Band 4 | off, on | on |
 | `b1_type` to `b4_type` | Band Type | bell, low shelf, high shelf, notch | low shelf, bell, bell, high shelf |
 | `b1_freq` to `b4_freq` | Band Freq | 20 Hz to 20 kHz | 100, 400, 2k, 8k Hz |
 | `b1_gain` to `b4_gain` | Band Gain | -18 to +18 dB | 0 |

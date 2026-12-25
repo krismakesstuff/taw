@@ -15,21 +15,14 @@ else()
     set(TAW_STOCK_OUT ${CMAKE_BINARY_DIR}/taw_artefacts/${CMAKE_BUILD_TYPE}/plugins)
 endif()
 
-# Signalsmith Audio's DSP (MIT; hilbert-iir 0BSD), headers only. Pinned by commit.
-set(taw_signalsmith_dsp     ca390d28c41ea5108a528e2e81faa4088f2f8ac8)
-set(taw_signalsmith_linear  7bb1c8f36794d6980080ce817c91f8da8fe56a66)
-set(taw_signalsmith_hilbert-iir 9e42e09714c8215d51eaa1b52a3d54ae8dd2a3a3)
-set(taw_signalsmith_basics  369e906e03760ec219d07b06fa06dc4fd099f377)
+# Signalsmith Audio's DSP library (MIT), headers only: the limiter and the reverb. Pinned by commit.
+FetchContent_Declare(signalsmith_dsp
+    GIT_REPOSITORY https://github.com/Signalsmith-Audio/dsp.git
+    GIT_TAG        ca390d28c41ea5108a528e2e81faa4088f2f8ac8
+    SOURCE_SUBDIR  none) # its headers only, not its CMake
+FetchContent_MakeAvailable(signalsmith_dsp)
 add_library(taw_signalsmith INTERFACE)
-
-foreach(lib dsp linear hilbert-iir basics)
-    FetchContent_Declare(signalsmith_${lib}
-        GIT_REPOSITORY https://github.com/Signalsmith-Audio/${lib}.git
-        GIT_TAG        ${taw_signalsmith_${lib}}
-        SOURCE_SUBDIR  none) # its headers only, not its CMake
-    FetchContent_MakeAvailable(signalsmith_${lib})
-    target_include_directories(taw_signalsmith SYSTEM INTERFACE ${signalsmith_${lib}_SOURCE_DIR}/include)
-endforeach()
+target_include_directories(taw_signalsmith SYSTEM INTERFACE ${signalsmith_dsp_SOURCE_DIR}/include)
 
 # JUCE and the shared base, compiled once for all the plugins.
 add_library(taw_stock STATIC

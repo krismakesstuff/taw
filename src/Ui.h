@@ -99,7 +99,7 @@ public:
         // The routing column (ioX -1: hidden), the mix's row, the track panel's width, and which
         // of its track's own rows each row is (-1: a frame, an automation lane, a playlist).
         int ioX = -1, mixY = -1, headerW = 0;
-        std::vector<int> rowIn;
+        std::vector<int> rowIn {};
 
         // The routing cell at a point (App::ioFirstInsert..ioOutput), or -1: a track's inserts on
         // its first row, its sends below (name and level) with its output; the mix's inserts.

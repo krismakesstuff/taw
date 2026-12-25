@@ -357,6 +357,9 @@ Reply StockPlugin::run (const juce::String& lineIn)
     if (line.isEmpty())
         return {};
 
+    if (const auto own = command (line))
+        return *own;
+
     if (verb == "help" || verb == "?")
         return { true, "<parameter> <value>" + dot + "<parameter> up|down [n]" + dot + "reset [parameter]" + dot + "params [words]" + dot
                            + "preset <words>|next|prev" + dot + "presets [words]" + dot + "undo" + dot + "redo" };

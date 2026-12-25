@@ -36,6 +36,8 @@ struct Param
     juce::String text (float value) const;                                // "2.50 kHz", "-6.0 dB", "off"
     std::optional<float> value (const juce::String& typed) const;         // the same back, and as people type it
     std::unique_ptr<juce::RangedAudioParameter> make() const;
+
+    juce::String numberText (float value) const; // text, for a number: with its unit
 };
 
 // Makers. The range's skew: hz and times are logarithmic, others linear unless .mid() says.

@@ -1,0 +1,123 @@
+{
+  "vocal-smooth": {
+    "description": "Even, moderate compression with a wide knee and medium timing, so louder words come down gradually. Suits sung lead vocals.",
+    "tags": [
+      "vocal",
+      "smooth",
+      "soft-knee"
+    ],
+    "source": "patch",
+    "reviewed": false
+  },
+  "vocal-catch-peaks": {
+    "description": "Fast attack and release at a high ratio, so only the loudest syllables are turned down. Suits uneven vocals and rap, alone or before a slower compressor.",
+    "tags": [
+      "vocal",
+      "fast",
+      "peak-control"
+    ],
+    "source": "patch",
+    "reviewed": false
+  },
+  "spoken-word": {
+    "description": "Firm compression that narrows the gap between quiet and loud speech, with a release long enough to stay steady between words. Suits podcasts and narration.",
+    "tags": [
+      "vocal",
+      "speech",
+      "even"
+    ],
+    "source": "patch",
+    "reviewed": false
+  },
+  "drum-bus-punch": {
+    "description": "Slow attack lets the front of each hit through before the body is turned down, and the release recovers between hits. Low end has less effect on the detector.",
+    "tags": [
+      "drums",
+      "punchy",
+      "slow-attack"
+    ],
+    "source": "patch",
+    "reviewed": false
+  },
+  "parallel-drums": {
+    "description": "Very heavy, fast compression blended under the dry drums at 30%. Brings up room sound and quiet hits while the main hits stay mostly intact.",
+    "tags": [
+      "drums",
+      "parallel",
+      "dense"
+    ],
+    "source": "patch",
+    "reviewed": false
+  },
+  "kick-click": {
+    "description": "Lets the click of the kick through, then pulls down the tail behind it. Makes a kick with a long or loud body shorter and more defined.",
+    "tags": [
+      "drums",
+      "kick",
+      "tight"
+    ],
+    "source": "patch",
+    "reviewed": false
+  },
+  "bass-steady": {
+    "description": "Firm, steady reduction with a medium attack that keeps the start of each note. The release is long enough to avoid distorting low notes. Suits bass guitar and synth bass.",
+    "tags": [
+      "bass",
+      "even",
+      "sustained"
+    ],
+    "source": "patch",
+    "reviewed": false
+  },
+  "acoustic-guitar": {
+    "description": "Light, soft-knee compression that keeps the pick attack and evens out strumming. Body resonance has less effect on the detector.",
+    "tags": [
+      "guitar",
+      "acoustic",
+      "gentle"
+    ],
+    "source": "patch",
+    "reviewed": false
+  },
+  "mix-glue": {
+    "description": "A low ratio, slow attack and slow release take off a couple of dB on loud passages. The detector's low cut keeps the kick and bass from moving the whole mix.",
+    "tags": [
+      "mix-bus",
+      "glue",
+      "gentle"
+    ],
+    "source": "patch",
+    "reviewed": false
+  },
+  "slow-leveller": {
+    "description": "Slow, very soft-knee levelling that follows phrases, not single notes or hits. Suits pads, strings and submixes whose level drifts.",
+    "tags": [
+      "mix-bus",
+      "levelling",
+      "slow"
+    ],
+    "source": "patch",
+    "reviewed": false
+  },
+  "sidechain-duck": {
+    "description": "Turns the track down quickly each time the sidechain input plays, and lets it back up in time for the next beat. Needs a key, such as a kick, on the sidechain input; without one it does nothing.",
+    "tags": [
+      "bass",
+      "ducking",
+      "sidechain"
+    ],
+    "source": "patch",
+    "reviewed": false
+  },
+  "voice-over-duck": {
+    "description": "Lowers music smoothly while someone speaks and brings it back slowly afterwards. Needs the voice as a key on the sidechain input; without one it does nothing.",
+    "tags": [
+      "music",
+      "ducking",
+      "sidechain",
+      "slow"
+    ],
+    "source": "patch",
+    "reviewed": false
+  }
+}

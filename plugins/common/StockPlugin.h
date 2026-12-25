@@ -6,6 +6,7 @@
 
 #include <atomic>
 #include <map>
+#include <optional>
 #include <unordered_map>
 
 // What every stock plugin is built on (docs/plan-stock-plugins.md): its parameters declared in a
@@ -52,6 +53,10 @@ public:
     // Drawn above the controls (a curve, a meter); none by default. Height in displayHeight.
     virtual std::unique_ptr<juce::Component> createDisplay() { return nullptr; }
     virtual int displayHeight() const { return 180; }
+
+    // A typed line of the plugin's own ("reset max"), asked before the shared ones: nothing when
+    // it isn't one. For what its display does that isn't a parameter. Message thread.
+    virtual std::optional<Reply> command (const juce::String& line) { juce::ignoreUnused (line); return std::nullopt; }
 
     // Parameters -------------------------------------------------------------------------------
     // Look one up once (in the constructor) and keep the reference: reading it is one atomic load,

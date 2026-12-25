@@ -1,0 +1,374 @@
+{
+  "openpresets": "0.1",
+  "plugin": {
+    "name": "taw Compressor",
+    "vendor": "taw",
+    "version": "1.0.0",
+    "ids": {
+      "vst3": "ABCDEF019182FAEB546177615477436F"
+    }
+  },
+  "presets": [
+    {
+      "id": "vocal-smooth",
+      "name": "Smooth Vocal",
+      "author": "taw",
+      "category": "Vocal",
+      "description": "Even, moderate compression with a wide knee and medium timing, so louder words come down gradually. Suits sung lead vocals.",
+      "tags": [
+        "vocal",
+        "smooth",
+        "soft-knee"
+      ],
+      "source": "patch",
+      "reviewed": false,
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Vocal/Smooth Vocal.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Vocal",
+            "Smooth Vocal"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "vocal-catch-peaks",
+      "name": "Vocal Peak Catch",
+      "author": "taw",
+      "category": "Vocal",
+      "description": "Fast attack and release at a high ratio, so only the loudest syllables are turned down. Suits uneven vocals and rap, alone or before a slower compressor.",
+      "tags": [
+        "vocal",
+        "fast",
+        "peak-control"
+      ],
+      "source": "patch",
+      "reviewed": false,
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Vocal/Vocal Peak Catch.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Vocal",
+            "Vocal Peak Catch"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "spoken-word",
+      "name": "Spoken Word",
+      "author": "taw",
+      "category": "Vocal",
+      "description": "Firm compression that narrows the gap between quiet and loud speech, with a release long enough to stay steady between words. Suits podcasts and narration.",
+      "tags": [
+        "vocal",
+        "speech",
+        "even"
+      ],
+      "source": "patch",
+      "reviewed": false,
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Vocal/Spoken Word.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Vocal",
+            "Spoken Word"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "drum-bus-punch",
+      "name": "Drum Bus Punch",
+      "author": "taw",
+      "category": "Drums",
+      "description": "Slow attack lets the front of each hit through before the body is turned down, and the release recovers between hits. Low end has less effect on the detector.",
+      "tags": [
+        "drums",
+        "punchy",
+        "slow-attack"
+      ],
+      "source": "patch",
+      "reviewed": false,
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Drums/Drum Bus Punch.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Drums",
+            "Drum Bus Punch"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "parallel-drums",
+      "name": "Parallel Drums",
+      "author": "taw",
+      "category": "Drums",
+      "description": "Very heavy, fast compression blended under the dry drums at 30%. Brings up room sound and quiet hits while the main hits stay mostly intact.",
+      "tags": [
+        "drums",
+        "parallel",
+        "dense"
+      ],
+      "source": "patch",
+      "reviewed": false,
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Drums/Parallel Drums.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Drums",
+            "Parallel Drums"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "kick-click",
+      "name": "Kick Click",
+      "author": "taw",
+      "category": "Drums",
+      "description": "Lets the click of the kick through, then pulls down the tail behind it. Makes a kick with a long or loud body shorter and more defined.",
+      "tags": [
+        "drums",
+        "kick",
+        "tight"
+      ],
+      "source": "patch",
+      "reviewed": false,
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Drums/Kick Click.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Drums",
+            "Kick Click"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "bass-steady",
+      "name": "Steady Bass",
+      "author": "taw",
+      "category": "Bass",
+      "description": "Firm, steady reduction with a medium attack that keeps the start of each note. The release is long enough to avoid distorting low notes. Suits bass guitar and synth bass.",
+      "tags": [
+        "bass",
+        "even",
+        "sustained"
+      ],
+      "source": "patch",
+      "reviewed": false,
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Bass/Steady Bass.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Bass",
+            "Steady Bass"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "acoustic-guitar",
+      "name": "Acoustic Guitar",
+      "author": "taw",
+      "category": "Guitar",
+      "description": "Light, soft-knee compression that keeps the pick attack and evens out strumming. Body resonance has less effect on the detector.",
+      "tags": [
+        "guitar",
+        "acoustic",
+        "gentle"
+      ],
+      "source": "patch",
+      "reviewed": false,
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Guitar/Acoustic Guitar.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Guitar",
+            "Acoustic Guitar"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "mix-glue",
+      "name": "Mix Glue",
+      "author": "taw",
+      "category": "Mix Bus",
+      "description": "A low ratio, slow attack and slow release take off a couple of dB on loud passages. The detector's low cut keeps the kick and bass from moving the whole mix.",
+      "tags": [
+        "mix-bus",
+        "glue",
+        "gentle"
+      ],
+      "source": "patch",
+      "reviewed": false,
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Mix Bus/Mix Glue.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Mix Bus",
+            "Mix Glue"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "slow-leveller",
+      "name": "Slow Leveller",
+      "author": "taw",
+      "category": "Mix Bus",
+      "description": "Slow, very soft-knee levelling that follows phrases, not single notes or hits. Suits pads, strings and submixes whose level drifts.",
+      "tags": [
+        "mix-bus",
+        "levelling",
+        "slow"
+      ],
+      "source": "patch",
+      "reviewed": false,
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Mix Bus/Slow Leveller.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Mix Bus",
+            "Slow Leveller"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sidechain-duck",
+      "name": "Sidechain Duck",
+      "author": "taw",
+      "category": "Sidechain",
+      "description": "Turns the track down quickly each time the sidechain input plays, and lets it back up in time for the next beat. Needs a key, such as a kick, on the sidechain input; without one it does nothing.",
+      "tags": [
+        "bass",
+        "ducking",
+        "sidechain"
+      ],
+      "source": "patch",
+      "reviewed": false,
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Sidechain/Sidechain Duck.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Sidechain",
+            "Sidechain Duck"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "voice-over-duck",
+      "name": "Voice-Over Duck",
+      "author": "taw",
+      "category": "Sidechain",
+      "description": "Lowers music smoothly while someone speaks and brings it back slowly afterwards. Needs the voice as a key on the sidechain input; without one it does nothing.",
+      "tags": [
+        "music",
+        "ducking",
+        "sidechain",
+        "slow"
+      ],
+      "source": "patch",
+      "reviewed": false,
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Sidechain/Voice-Over Duck.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Sidechain",
+            "Voice-Over Duck"
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -7,6 +7,12 @@ namespace taw::stock
 using Unit = Param::Unit;
 using Kind = Param::Kind;
 
+// juce::String (v, 0) isn't a whole number but every digit there is.
+static juce::String fixed (float v, int places)
+{
+    return places > 0 ? juce::String (v, places) : juce::String (juce::roundToInt (v));
+}
+
 juce::String Param::text (float v) const
 {
     if (kind == Kind::toggle)
@@ -18,21 +24,28 @@ juce::String Param::text (float v) const
     if (minText.isNotEmpty() && v <= min + (max - min) * 1.0e-6f)
         return minText;
 
+    // A hair under zero (a knob's position turned back into dB) isn't "-0.0".
+    const auto shown = numberText (v);
+    return shown.startsWithChar ('-') && ! shown.containsAnyOf ("123456789") ? shown.substring (1) : shown;
+}
+
+juce::String Param::numberText (float v) const
+{
     const auto places = [this] (float x, int most)
     {
         const auto a = std::abs (x);
-        return juce::String (x, decimals >= 0 ? decimals : a >= 100.0f ? 0 : a >= 10.0f ? juce::jmin (1, most) : most);
+        return fixed (x, decimals >= 0 ? decimals : a >= 100.0f ? 0 : a >= 10.0f ? juce::jmin (1, most) : most);
     };
 
     switch (unit)
     {
-        case Unit::hz:        return v >= 1000.0f ? juce::String (v / 1000.0f, 2) + " kHz" : places (v, 2) + " Hz";
-        case Unit::db:        return juce::String (v, decimals >= 0 ? decimals : 1) + " dB";
-        case Unit::ms:        return v >= 1000.0f ? juce::String (v / 1000.0f, 2) + " s" : places (v, 2) + " ms";
-        case Unit::seconds:   return v < 1.0f ? juce::String (juce::roundToInt (v * 1000.0f)) + " ms" : juce::String (v, 2) + " s";
-        case Unit::percent:   return juce::String (v, decimals >= 0 ? decimals : 0) + " %";
+        case Unit::hz:        return v >= 1000.0f ? fixed (v / 1000.0f, 2) + " kHz" : places (v, 2) + " Hz";
+        case Unit::db:        return fixed (v, decimals >= 0 ? decimals : 1) + " dB";
+        case Unit::ms:        return v >= 1000.0f ? fixed (v / 1000.0f, 2) + " s" : places (v, 2) + " ms";
+        case Unit::seconds:   return v < 1.0f ? juce::String (juce::roundToInt (v * 1000.0f)) + " ms" : fixed (v, 2) + " s";
+        case Unit::percent:   return fixed (v, decimals >= 0 ? decimals : 0) + " %";
         case Unit::semitones: return places (v, 2) + " st";
-        case Unit::cents:     return juce::String (v, decimals >= 0 ? decimals : 0) + " ct";
+        case Unit::cents:     return fixed (v, decimals >= 0 ? decimals : 0) + " ct";
         case Unit::ratio:     return places (v, 1) + ":1";
         case Unit::times:     return places (v, 2) + "x";
         case Unit::perSecond: return places (v, 1) + " /s";

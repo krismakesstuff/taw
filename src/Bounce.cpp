@@ -390,13 +390,15 @@ void Bounce::run()
     {
         mp4 = std::make_unique<VideoMuxer> (partial, picture.file, picture.from, range.getLength(), sampleRate, error);
     }
-    else if (format == Format::wav)
+    else if (format == Format::wav || format == Format::exact)
     {
         std::unique_ptr<juce::OutputStream> stream = std::make_unique<juce::FileOutputStream> (partial);
         wav = juce::WavAudioFormat().createWriterFor (stream, juce::AudioFormatWriterOptions{}
                                                                   .withSampleRate (sampleRate)
                                                                   .withNumChannels (2)
-                                                                  .withBitsPerSample (24));
+                                                                  .withBitsPerSample (format == Format::exact ? 32 : 24)
+                                                                  .withSampleFormat (format == Format::exact ? juce::AudioFormatWriterOptions::SampleFormat::floatingPoint
+                                                                                                             : juce::AudioFormatWriterOptions::SampleFormat::automatic));
         if (wav == nullptr)
             error = "can't write " + target.getFullPathName();
     }

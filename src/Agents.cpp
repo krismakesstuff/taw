@@ -19,7 +19,10 @@ namespace
 {
 constexpr juce::uint32 connectionMagic = 0x74617761; // "tawa" (the hub's control channel is "tawc")
 
-juce::String toJson (const juce::var& v) { return juce::JSON::toString (v, true); }
+juce::String toJson (const juce::var& v)
+{
+    return juce::JSON::toString (v, juce::JSON::FormatOptions().withSpacing (juce::JSON::Spacing::singleLine).withMaxDecimalPlaces (9)); // not -22.140000000000001
+}
 
 void sendJson (juce::InterprocessConnection& c, const juce::var& v)
 {
@@ -259,6 +262,16 @@ juce::var toolList()
   "description": "One track in full: as in get_session, with every MIDI clip's notes and every hit clip's hits. Note and hit beats are from their clip's start.",
   "inputSchema": { "type": "object", "properties": {
     "track": { "type": "string", "description": "Its id from get_session (\"t3\"); its number as on screen or its exact name also work." } }, "required": ["track"] }
+},
+{
+  "name": "get_analysis",
+  "description": "Hear by measuring: renders the song (or part of it, or one track by itself) offline and answers with its loudness (LUFS), and for the whole and each section (marker to marker, else every eight bars) the RMS and peak in dBFS, the level in nine frequency bands (bands_db, in bands_hz's order), brightness (spectral centroid) and left/right correlation (1 mono, below 0 trouble in mono), with a spectrogram as a picture: time across, pitch up (log), brighter is louder, sections marked. Use it to check a mix: whether a part comes through, what masks what (analyse tracks by themselves and compare their bands in the same section), whether a section lifts, whether it clips. It measures; it can't say whether it sounds good. It works while taw plays, changes nothing in the session, and takes some seconds for a song.",
+  "inputSchema": { "type": "object", "properties": {
+    "track": { "type": "string", "description": "One track (id, number or name) by itself, with its effects, its sends and the buses it goes through, before the mix's volume and effects. Left out or \"mix\": the mix, as it bounces." },
+    "from_beat": { "type": "number", "description": "Where to start, in beats from the session start (default 0)." },
+    "to_beat": { "type": "number", "description": "Where to stop (default: the end, and what rings on after it)." },
+    "file": { "type": "string", "description": "An audio file instead (a full path): a bounce, a sample, a reference track." },
+    "picture": { "type": "boolean", "description": "false: only the numbers. Default true." } } }
 },
 {
   "name": "run_command",
@@ -663,6 +676,7 @@ juce::String Bridge::handle (const juce::String& line)
                                   "credits (who made what, for the artist to publish): on every edit give request, the user's own words that asked "
                                   "for it, and choices, what you decided yourself that they didn't say, so both are credited truthfully. Positions are "
                                   "beats from the session start; tracks go by the ids get_session gives (\"t3\"), which never change. "
+                                  "get_analysis measures how it sounds and shows a spectrogram: use it to check your work, you can't hear it. "
                                   "write_automation draws volume, pan, mute, sends and plugin parameters (get_parameters finds them). "
                                   "set_parameters sets a plugin in its own units (\"-20 dB\"); search_presets finds presets by how they sound "
                                   "and load_preset loads one, often the quickest start for a sound. A tempo "
@@ -704,7 +718,15 @@ juce::String Bridge::handle (const juce::String& line)
         else if (! a.data.isVoid())
             text = (text.isNotEmpty() ? text + "\n" : juce::String()) + toJson (a.data); // one line: fewer tokens
 
-        return reply (object ({ { "content", juce::Array<juce::var> { object ({ { "type", "text" }, { "text", text } }) } }, { "isError", ! a.ok } }));
+        juce::Array<juce::var> content { object ({ { "type", "text" }, { "text", text } }) };
+
+        // A picture goes along as one, so the agent sees it.
+        if (const auto path = a.data["picture"].toString(); name == "get_analysis" && a.ok && juce::File::isAbsolutePath (path)
+                                                            && (bool) params["arguments"].getProperty ("picture", true))
+            if (juce::MemoryBlock png; juce::File (path).loadFileAsData (png))
+                content.add (object ({ { "type", "image" }, { "data", juce::Base64::toBase64 (png.getData(), png.getSize()) }, { "mimeType", "image/png" } }));
+
+        return reply (object ({ { "content", content }, { "isError", ! a.ok } }));
     }
 
     return error (-32601, "no method " + method.quoted());

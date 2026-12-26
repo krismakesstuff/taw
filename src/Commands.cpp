@@ -129,7 +129,7 @@ std::vector<int> App::tracksNamed (const juce::String& textIn, juce::String& err
 namespace
 {
 // Every verb, so a verb glued to its argument can be split off: "2i2", "2v-6", "bpm92".
-const char* const verbs[] = { "r", "rec", "play", "stop", "mark", "click", "c", "l", "loop", "b", "bounce", "bounces", "import", "imp", "undo", "redo", "dev", "panel", "buffer", "buf",
+const char* const verbs[] = { "r", "rec", "play", "stop", "mark", "click", "c", "l", "loop", "b", "bounce", "bounces", "analyse", "analyze", "import", "imp", "undo", "redo", "dev", "panel", "buffer", "buf",
                               "help", "q", "quit", "exit", "save", "cons", "consolidate", "sep", "separate", "split", "bpm", "grid", "height", "light", "dark", "grey", "gray", "project", "settings", "sig", "snap", "lat", "add", "new",
                               "a", "arm", "m", "mute", "s", "solo", "mon", "x", "i", "in", "v", "vol", "n", "name",
                               "sample", "audio", "remove", "rm", "pat", "sel", "copy", "cut", "paste", "dup", "repeat", "again", "del", "close", "open",
@@ -999,6 +999,15 @@ Result App::execute (const juce::String& line)
             focusTrack (session->numTracks());
 
         return v == "auto" ? openAutoPanel() : laneByName (-1, p.rest);
+    }
+
+    // analyse: the mix. 3 analyse: track 3 by itself. analyse <file>: any audio file.
+    if (v == "analyse" || v == "analyze")
+    {
+        if (p.hasSelector && ! p.mix && p.tracks.size() != 1)
+            return Result::fail ("one track at a time, e.g. 3 analyse");
+
+        return analyseCommand (p.rest.trim(), p.hasSelector && ! p.mix ? p.tracks.front() : -1);
     }
 
     if (p.mix)

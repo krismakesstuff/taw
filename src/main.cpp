@@ -2757,6 +2757,14 @@ int main (int argc, char** argv)
         return failures;
     }
 
+    // taw --analyse <audio file> [picture.png]: its loudness, levels and bands, and its spectrogram.
+    if (args[0] == "--analyse" || args[0] == "--analyze")
+        return taw::analyseFile (args);
+
+    // taw --analysistest <scratch-dir>: those measurements, on sounds whose answers are known.
+    if (args[0] == "--analysistest" && args.size() >= 2)
+        return taw::analysisTest (juce::File::getCurrentWorkingDirectory().getChildFile (args[1]));
+
     // taw --copysessiontest <scratch-dir>: copy session, a new folder with real copies made in
     // the background, taw carrying on in it; refusals, a cancel, a named session file's copy.
     if (args[0] == "--copysessiontest" && args.size() >= 2)
@@ -2904,7 +2912,7 @@ int main (int argc, char** argv)
                 if (t["inputSchema"]["type"].toString() == "object")
                     names.add (t["name"].toString());
 
-            check (names.size() == 19 && names.contains ("get_session") && names.contains ("run_command") && names.contains ("write_hits") && names.contains ("set_tempo")
+            check (names.size() == 20 && names.contains ("get_analysis") && names.contains ("get_session") && names.contains ("run_command") && names.contains ("write_hits") && names.contains ("set_tempo")
                        && names.contains ("new_session"),
                    "tools/list: " + names.joinIntoString (", "));
             check (method ("ping", "{}")["result"].isObject(), "ping");
@@ -2953,6 +2961,37 @@ int main (int argc, char** argv)
             check (read.data["clips"][0]["hits"].size() == 8 && juce::approximatelyEqual ((double) read.data["clips"][0]["hits"][1]["vel"], 0.4), "get_track: the hits, with velocities");
             const auto summary = tool ("get_session", "{}");
             check ((int) summary.data["tracks"][1]["clips"][0]["note_count"] == 5, "get_session: note counts without include_notes");
+        }
+
+        // get_analysis: rendered and measured on other threads, answered when it's done.
+        {
+            const auto undo = app->um()->getUndoDescription();
+            const auto beep = scratch.getChildFile ("beep.wav");
+            {
+                juce::AudioBuffer<float> b (2, 48000);
+
+                for (int i = 0; i < b.getNumSamples(); ++i)
+                    for (int c = 0; c < 2; ++c)
+                        b.setSample (c, i, 0.5f * (float) std::sin (juce::MathConstants<double>::twoPi * 1000.0 * i / 48000.0));
+
+                beep.deleteFile();
+                std::unique_ptr<juce::OutputStream> out = std::make_unique<juce::FileOutputStream> (beep);
+
+                if (auto w = juce::WavAudioFormat().createWriterFor (out, juce::AudioFormatWriterOptions{}.withSampleRate (48000.0).withNumChannels (2).withBitsPerSample (24)))
+                    w->writeFromAudioSampleBuffer (b, 0, b.getNumSamples());
+            }
+
+            const auto path = juce::JSON::toString (beep.getFullPathName());
+            const auto r = method ("tools/call", "{\"name\":\"get_analysis\",\"arguments\":{\"file\":" + path + "}}")["result"];
+            check (! (bool) r["isError"] && r["content"].size() == 2 && r["content"][1]["type"].toString() == "image" && r["content"][1]["data"].toString().startsWith ("iVBOR"),
+                   "get_analysis: the numbers, and the spectrogram as a picture");
+            const auto file = tool ("get_analysis", "{\"file\":" + path + ",\"picture\":false}");
+            check (! file.error && std::abs ((double) file.data["whole"]["rms_db"] + 9.03) < 0.05, "...of a file, its level right");
+            const auto part = tool ("get_analysis", R"({"track":"3","from_beat":0,"to_beat":4})");
+            check (! part.error && part.data["title"].toString() == "Hat" && part.data["parts"].size() >= 1 && (double) part.data["parts"][0]["beat"] == 0.0, "...of a track over four beats, in sections");
+            check (tool ("get_analysis", R"({"from_beat":4,"to_beat":2})").text.startsWith ("[invalid]") && tool ("get_analysis", R"({"file":"nope.wav"})").text.startsWith ("[invalid]"), "...nonsense refused");
+            check (tool ("run_command", R"({"command":"analyse"})").text.contains ("get_analysis"), "run_command analyse points to it");
+            check (app->um()->getUndoDescription() == undo && ! app->hasBackgroundWork(), "...and it's no edit");
         }
 
         // ctrl+z takes an agent's edit back; ctrl+y puts it back.
@@ -3969,6 +4008,9 @@ int main (int argc, char** argv)
             app.pumpBackgroundWork();
             std::printf ("%s %-24s %s\n", r.ok ? "ok  " : "FAIL", args[i].toRawUTF8(), r.message.toRawUTF8());
             failures += r.ok ? 0 : 1;
+
+            if (const auto measured = std::exchange (app.lastAnalysis, std::nullopt))
+                std::printf ("%s\n", measured->table().toRawUTF8());
         }
 
         if (app.session == nullptr)

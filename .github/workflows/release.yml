@@ -64,6 +64,7 @@ jobs:
           "$taw" --counttest
           "$taw" --livetest
           "$taw" --paramtest "$RUNNER_TEMP/paramtest"
+          "$taw" --analysistest "$RUNNER_TEMP/analysistest"
 
       # Each of taw's plugins: its own tests (sound, settings, presets, state), then its built VST3
       # in a VST3 host, loading every preset.
@@ -130,6 +131,7 @@ jobs:
           "$taw" --counttest
           "$taw" --livetest
           "$taw" --paramtest "$RUNNER_TEMP/paramtest"
+          "$taw" --analysistest "$RUNNER_TEMP/analysistest"
 
       # Each of taw's plugins: its own tests (sound, settings, presets, state), then its built VST3
       # in a VST3 host, loading every preset.

@@ -18,7 +18,7 @@ struct BouncePicture
 class Bounce final : private juce::Thread
 {
 public:
-    enum class Format { wav, mp3, video };
+    enum class Format { wav, mp3, video, exact }; // exact: a WAV in 32-bit float, to measure (nothing clips)
 
     using Picture = BouncePicture;
 

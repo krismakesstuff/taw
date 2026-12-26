@@ -842,6 +842,7 @@ int App::run()
         { timing::Scope t ("slow: plugin messages", 150.0); pollPlugins(); }
         safety::doing ("bounces, agents, imports, the phone, the library");
         pollBounce();
+        pollAnalysis();
         pollBackgroundBounces();
         pollCopySession();
         pollAgents(); // before pollImport: an agent's import finishes inside its guard
@@ -1991,6 +1992,7 @@ void App::pumpBackgroundWork()
     collectFinishedTakes();
     pollPlugins();
     pollBounce();
+    pollAnalysis();
     pollImport();
     pollPhone();
     pollIndexing();
@@ -2188,7 +2190,7 @@ std::unique_ptr<Graph> App::buildGraph (bool offline)
     bool anySolo = false;
 
     for (int i = 0; i < n; ++i)
-        anySolo = anySolo || (bool) session->track (i)[ids::solo];
+        anySolo = anySolo || heardAlone >= 0 || (bool) session->track (i)[ids::solo];
 
     for (int i = 0; i < n; ++i)
     {
@@ -2197,8 +2199,8 @@ std::unique_ptr<Graph> App::buildGraph (bool offline)
         tp.inputChannel = (int) t[ids::input] - 1;
         tp.armed = t[ids::armed];
         tp.inputOnly = t[ids::monitor]; // "mon": hear the input during playback too
-        tp.soloAudible = ! anySolo || (bool) t[ids::solo];
-        tp.audible = ! (bool) t[ids::mute] && tp.soloAudible;
+        tp.soloAudible = ! anySolo || (heardAlone >= 0 ? i == heardAlone : (bool) t[ids::solo]);
+        tp.audible = (i == heardAlone || ! (bool) t[ids::mute]) && tp.soloAudible;
         tp.gain = juce::Decibels::decibelsToGain ((float) (double) t[ids::gainDb], -96.0f);
         tp.volumeCurve = automationCurve (t, "vol");
         tp.panCurve = automationCurve (t, "pan");
@@ -2384,7 +2386,8 @@ std::unique_ptr<Graph> App::buildGraph (bool offline)
     }
 
     // The mix bus's inserts (their latency joins delay compensation's in applyRouting).
-    addInserts (g->mixBus, session->tree(), offline);
+    if (heardAlone < 0)
+        addInserts (g->mixBus, session->tree(), offline);
 
     for (const auto& fx : g->mixBus.inserts)
         g->mixBus.latency += fx->latency();
@@ -2421,6 +2424,13 @@ std::unique_ptr<Graph> App::buildGraph (bool offline)
     // Mix mute is for your ears: a bounce plays the mix as it is, muted or not.
     g->mixMuted = ! offline && (bool) s[ids::mixMute];
     g->mixCurve = automationCurve (s, "vol");
+
+    if (heardAlone >= 0)
+    {
+        g->mixGain = 1.0f;
+        g->mixCurve = {};
+    }
+
     g->bpm = session->bpm();
     g->timeSigNum = session->beatsPerBar();
     g->timeSigDen = juce::jmax (1, (int) s[ids::timeSigDen]);
@@ -3191,6 +3201,173 @@ void App::pollBounce()
     }
 
     bounce.reset();
+}
+
+//==============================================================================
+// Analysis (Analysis.h): what the mix, a track or a file sounds like, measured and drawn
+
+Result App::analyseCommand (const juce::String& rest, int track)
+{
+    AnalysisAsk ask;
+    ask.track = track;
+    ask.range = timeSelection();
+
+    if (rest.isNotEmpty())
+    {
+        if (track >= 0)
+            return Result::fail ("analyse a track or a file, not both");
+
+        ask.file = Import::resolve (rest.unquoted(), session->folder());
+
+        if (! ask.file.existsAsFile())
+            return Result::fail ("no file " + rest.quoted());
+    }
+
+    return startAnalysis (std::move (ask));
+}
+
+Result App::startAnalysis (AnalysisAsk ask)
+{
+    if (analysing != nullptr)
+        return Result::fail (L"already analysing \x00b7 try again in a moment");
+
+    if (recording)
+        return Result::fail ("stop recording first");
+
+    auto a = std::make_unique<Analysing>();
+    const bool ofFile = ask.file != juce::File();
+    a->title = ofFile ? ask.file.getFileNameWithoutExtension() : ask.track >= 0 ? session->track (ask.track)[ids::name].toString() : session->name();
+    const auto name = ofFile ? a->title : ask.track >= 0 ? juce::String (ask.track + 1) + " " + a->title : juce::String ("mix");
+    a->picture = session->folder().getChildFile ("analysis").getChildFile (juce::File::createLegalFileName (name) + ".png");
+
+    if (ofFile)
+    {
+        a->job = std::make_unique<AnalysisJob> (ask.file, a->title, std::vector<Analysis::Section>(), a->picture);
+        a->job->startThread();
+    }
+    else
+    {
+        auto range = ask.range;
+
+        if (range.isEmpty())
+        {
+            const auto end = session->contentEnd();
+
+            if (end <= 0)
+                return Result::fail ("nothing to analyse yet");
+
+            range = { 0, end + (juce::int64) (2.0 * sampleRate()) }; // and what rings on
+        }
+
+        // Its sections: from marker to marker. With no markers in it, eight bars at a time.
+        std::vector<std::pair<juce::int64, juce::String>> starts;
+
+        for (const auto& m : session->tree())
+            if (m.hasType (ids::MARKER) && (juce::int64) m[ids::position] < range.getEnd())
+                starts.push_back ({ (juce::int64) m[ids::position], m[ids::name].toString() });
+
+        std::stable_sort (starts.begin(), starts.end(), [] (const auto& x, const auto& y) { return x.first < y.first; });
+
+        // The last marker before it names what it starts in.
+        while (starts.size() > 1 && starts[1].first <= range.getStart())
+            starts.erase (starts.begin());
+
+        if (starts.empty())
+            for (int bar = 0; (juce::int64) (bar * session->samplesPerBar()) < range.getEnd() && starts.size() < 100; bar += 8)
+                if ((juce::int64) ((bar + 8) * session->samplesPerBar()) > range.getStart())
+                    starts.push_back ({ (juce::int64) std::llround (bar * session->samplesPerBar()), "bar " + juce::String (bar + 1) });
+
+        for (size_t i = 0; i < starts.size(); ++i)
+        {
+            const auto from = juce::jmax (range.getStart(), starts[i].first), to = i + 1 < starts.size() ? starts[i + 1].first : range.getEnd();
+
+            if (to > from)
+                a->sections.push_back ({ starts[i].second, (double) (from - range.getStart()) / sampleRate(), (double) (to - range.getStart()) / sampleRate(),
+                                         (double) from / session->samplesPerBeat() });
+        }
+
+        a->temp = std::make_unique<juce::TemporaryFile> (".wav");
+        const juce::ScopedValueSetter<int> alone (heardAlone, ask.track);
+        a->render = std::make_unique<Bounce> (buildGraph (true), range, sampleRate(), Bounce::Format::exact, a->temp->getFile());
+        a->render->start();
+    }
+
+    a->ask = std::move (ask);
+    const auto title = a->title;
+    analysing = std::move (a);
+    return Result::good ("analysing " + title);
+}
+
+void App::pollAnalysis()
+{
+    if (analysing == nullptr)
+        return;
+
+    auto& a = *analysing;
+    juce::String error;
+
+    if (a.job == nullptr)
+    {
+        if (! a.render->isDone())
+        {
+            if (! a.ask.call.has_value())
+            {
+                message = "analysing " + a.title + " " + juce::String (juce::roundToInt (a.render->progress() * 100.0f)) + L"% \x00b7 esc cancels";
+                messageIsError = false;
+            }
+
+            return;
+        }
+
+        if (a.render->succeeded())
+        {
+            a.job = std::make_unique<AnalysisJob> (a.temp->getFile(), a.title, a.sections, a.picture);
+            a.job->startThread();
+            return;
+        }
+
+        error = a.render->errorMessage();
+    }
+    else if (! a.job->isDone())
+        return;
+    else
+        error = a.job->errorMessage();
+
+    const auto done = std::exchange (analysing, nullptr);
+
+    if (error.isEmpty())
+        lastAnalysis = done->job->result();
+
+    if (! done->ask.call.has_value())
+    {
+        if (error.isNotEmpty())
+        {
+            say (Result::fail ("couldn't analyse: " + error));
+            return;
+        }
+
+        say (Result::good (lastAnalysis->summary() + L" \x00b7 " + done->picture.getFullPathName()));
+
+        if (interactive)
+            done->picture.startAsProcess(); // in whatever shows pictures
+
+        return;
+    }
+
+    // An agent's, maybe in a closed session's copy: the taw it asked answers.
+    auto answer = agents::Answer::fail ("failed", "couldn't analyse: " + error);
+
+    if (error.isEmpty())
+    {
+        answer = agents::Answer::good (lastAnalysis->summary(), lastAnalysis->json());
+        answer.data.getDynamicObject()->setProperty ("picture", done->picture.getFullPathName());
+    }
+
+    auto& host = liveApp != nullptr ? *liveApp : *this;
+    host.noteAgentCall (*done->ask.call, answer);
+
+    if (host.agentServer != nullptr)
+        host.agentServer->answer (*done->ask.call, answer);
 }
 
 Result App::revealBounces (const juce::String& arg)
@@ -5656,6 +5833,11 @@ void App::handleMainKey (const Key& k)
                 say (stop());
             else if (bounce != nullptr)
                 bounce->cancel();
+            else if (analysing != nullptr && ! analysing->ask.call.has_value()) // an agent's isn't yours to wait for
+            {
+                analysing.reset();
+                say (Result::good ("analysis cancelled"));
+            }
             else if (import != nullptr)
                 import->cancel();
             else if (helpVisible)

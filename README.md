@@ -6,13 +6,15 @@ and driven by a small command language that people and agents share.
 Early proof of concept. See [docs/design.md](docs/design.md) for the design and what's planned.
 
 **Platforms:** Windows (cmd / Windows Terminal, ASIO) and macOS (Apple Silicon; Terminal,
-CoreAudio, Audio Units). Linux will follow; the engine, sessions and command language are
-platform-neutral.
+CoreAudio, Audio Units). Linux is experimental: it runs without a screen or an audio device, for
+agents, bounces and cloud sessions; playing and recording live there is untested.
 
 ## Download
 
 Ready-made builds are on the [Releases](../../releases) page. They aren't code-signed yet, so the
-first run takes one extra step.
+first run takes one extra step. The one marked **Latest** is the last full release; a
+**Pre-release** is a beta of the next one, newer and less tried. Linux downloads start with the
+0.3.0 betas.
 
 **Windows (x64):** unzip `taw-<version>-windows-x64.zip` anywhere and run `taw.exe` from cmd or
 Windows Terminal, in the folder where you keep your sessions. If SmartScreen says "Windows
@@ -28,6 +30,15 @@ xattr -dr com.apple.quarantine ~/Downloads/taw-<version>-macos-arm64
 ```
 
 For MP3 bounces and video, `brew install ffmpeg`. Intel Macs: build from source (below).
+
+**Linux (x64, experimental; Ubuntu 22.04, Debian 13 or anything newer):** no video yet. ffmpeg is
+for MP3 bounces.
+
+```
+sudo apt-get install -y libasound2-dev libfontconfig1 libfreetype6 libatomic1 ffmpeg
+tar xzf taw-<version>-linux-x64.tar.gz
+taw-<version>-linux-x64/taw
+```
 
 Or build it yourself:
 

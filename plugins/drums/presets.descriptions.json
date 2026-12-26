@@ -1,0 +1,86 @@
+{
+    "deep-kit": {
+        "description": "Round, analog-style kit in the manner of an 808: a soft low kick with some length, a snappy thin snare, ticking metal hats and ringing toms. A neutral starting point; suits hip-hop, electro and slower synth music.",
+        "tags": ["drums", "kit", "808-style", "analog", "warm"],
+        "source": "patch",
+        "reviewed": false
+    },
+    "punch-kit": {
+        "description": "Hard, forward kit in the manner of a 909: a kick that drops fast and hits short, a noisy cracking snare, bright dense hats. Suits house, techno and anything that has to cut through.",
+        "tags": ["drums", "kit", "909-style", "punchy", "bright"],
+        "source": "patch",
+        "reviewed": false
+    },
+    "half-and-half": {
+        "description": "The hard kick, clap and cymbals over the softer snare, hats and toms. Suits pop and mid-tempo dance tracks.",
+        "tags": ["drums", "kit", "punchy", "warm", "versatile"],
+        "source": "patch",
+        "reviewed": false
+    },
+    "night-drive": {
+        "description": "Eighties kit: a firm kick, a low snare with a long tail of noise, big falling toms and quiet hats, set wide. Suits synthwave and film-style synth tracks; gate a reverb on the snare for more of it.",
+        "tags": ["drums", "kit", "synthwave", "80s", "wide"],
+        "source": "patch",
+        "reviewed": false
+    },
+    "heartbeat": {
+        "description": "Soft, low and quiet: a kick with almost no attack, dull snare, faint ticks for hats, all spread wide. Suits ambient tracks and slow intros where drums should stay behind.",
+        "tags": ["drums", "kit", "ambient", "soft", "dark"],
+        "source": "patch",
+        "reviewed": false
+    },
+    "long-boom": {
+        "description": "A driven kick that rings for seconds and works as the bass, with a tight bright snare and very short hats for fast rolls. Tune the kick to the song's key. Suits trap and modern hip-hop.",
+        "tags": ["drums", "kit", "808-style", "sub", "long"],
+        "source": "patch",
+        "reviewed": false
+    },
+    "slow-jam": {
+        "description": "Mellow kit with a slow round kick, soft snare, long clap and the rim and congas brought forward. Suits R&B and slow grooves.",
+        "tags": ["drums", "kit", "808-style", "mellow", "warm"],
+        "source": "patch",
+        "reviewed": false
+    },
+    "street-electro": {
+        "description": "Short, clicky analog-style kit with a loud cowbell and snapping snare. Suits electro and breakdance beats at 110 bpm and up.",
+        "tags": ["drums", "kit", "808-style", "tight", "electro"],
+        "source": "patch",
+        "reviewed": false
+    },
+    "warehouse": {
+        "description": "Driven, hard kit: a distorted kick with a sharp front, short snare, cutting open hat and ride. Suits techno, four to the floor.",
+        "tags": ["drums", "kit", "909-style", "distorted", "hard"],
+        "source": "patch",
+        "reviewed": false
+    },
+    "clean-house": {
+        "description": "Clean and even: a rounded short kick, forward clap and offbeat open hat, with little drive. Suits house and disco.",
+        "tags": ["drums", "kit", "909-style", "clean", "house"],
+        "source": "patch",
+        "reviewed": false
+    },
+    "small-and-dry": {
+        "description": "Everything cut very short: clicks, ticks and taps with no tails. Suits minimal and microhouse, or a reverb of its own.",
+        "tags": ["drums", "kit", "dry", "short", "minimal"],
+        "source": "patch",
+        "reviewed": false
+    },
+    "worn-tape": {
+        "description": "Dull and saturated, with the top taken off the snare and hats and everything pressed together. Suits lo-fi hip-hop and dusty loops.",
+        "tags": ["drums", "kit", "lo-fi", "saturated", "dark"],
+        "source": "patch",
+        "reviewed": false
+    },
+    "overload": {
+        "description": "Heavily clipped: every hit is flattened and buzzing, and hits together push each other down. Suits industrial and aggressive electronic music, or blending under a cleaner kit.",
+        "tags": ["drums", "kit", "distorted", "aggressive", "industrial"],
+        "source": "patch",
+        "reviewed": false
+    },
+    "glass-and-tin": {
+        "description": "Everything tuned up high: small ringing drums, thin metal and hard-panned percussion. Suits glitch, IDM and percussion layers over another kit.",
+        "tags": ["drums", "kit", "bright", "metallic", "wide"],
+        "source": "patch",
+        "reviewed": false
+    }
+}

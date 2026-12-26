@@ -1,7 +1,7 @@
 # The stock plugins
 
-The VST3 plugins that come with taw: EQ, compressor, limiter, reverb, delay, an additive synth
-and a wavetable granular synth. Parameters, sources and the reasons are in
+The VST3 plugins that come with taw: EQ, compressor, limiter, reverb, delay, an additive synth,
+a wavetable granular synth and a drum machine. Parameters, sources and the reasons are in
 [docs/plan-stock-plugins.md](../docs/plan-stock-plugins.md). They work in any VST3 host.
 
 ## Typing to them

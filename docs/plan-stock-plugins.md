@@ -4,8 +4,8 @@ Status (2026-12-25): built, on branch `claude/awesome-goldberg-rmn9kt`. Still to
 presets and marking their descriptions reviewed. The compressor's external sidechain works in taw:
 `2 ins a key 1`, then `2 set a sidechain external`.
 
-Seven VST3 plugins that come with taw: EQ, compressor, limiter, reverb, delay, an additive synth
-and a wavetable granular synth. They are also the worked examples for
+Eight VST3 plugins that come with taw: EQ, compressor, limiter, reverb, delay, an additive synth,
+a wavetable granular synth and a drum machine. They are also the worked examples for
 [OpenPresets](https://github.com/krismakesstuff/openpresets) 0.1: real plugins whose presets any
 agent can search and load.
 
@@ -183,6 +183,46 @@ position in it.
 | `output` | Output | -24 to +12 dB | 0 |
 
 Loading the user's own wavetable or sample is not in the first version.
+
+## 8. Drum machine (`taw Drums`)
+
+A whole kit on one track, played by MIDI and made from oscillators and noise: no samples. So a session
+has drums where there's no sample library, as in the cloud. Seven of its drums have two models, "808"
+(ringing sines, metal from six square waves) and "909" (driven sines that fall further; more noise). The
+909's hats and cymbals were recordings; here they're made too, in that manner.
+
+Decided with the user (2026-12-26): the whole kit is one instrument on one track, not a plugin a drum.
+Spreading it over a taw kit's pads, each with its own inserts and fader, comes later: it needs pads that
+play an instrument, or a plugin's extra outputs, and taw has neither yet.
+
+Keys are General MIDI's: kick 36 (35), rim 37, snare 38 (40), clap 39, low, mid and high tom 41, 45, 48
+(43, 47, 50), closed hat 42 (44 shorter), open hat 46, crash 49 (52, 55, 57), ride 51 (53 its bell, 59),
+cowbell 56, high, mid and low conga 62, 63, 64, maracas 70, clave 75. The rest are silent. Every hit
+plays out, whatever the note's length; a hat of either kind stops the other. A hit keeps the settings it
+started with: only levels, width, drive and output move while it sounds.
+
+| id | Name | Range | Default |
+|---|---|---|---|
+| `kick_model`, `snare_model`, `rim_model`, `clap_model`, `tom_model`, `hat_model`, `cym_model` | Kick Model... | 808, 909 | 808 |
+| `kick_tune` | Kick Tune | 30 to 100 Hz | 50 |
+| `kick_sweep`, `kick_click`, `kick_drive` | Kick Sweep, Click, Drive | 0 to 100% | 50, 40, 10 |
+| `snare_tune`, `rim_tune`, `tom_tune`, `hat_tune`, `conga_tune`, `cow_tune`, `cym_tune` | Snare Tune... | -12 to +12 st | 0 |
+| `snare_tone`, `clap_tone`, `hat_tone`, `tom_tone` | Snare Tone... | 0 to 100% | 50, 50, 50, 30 |
+| `snare_snappy` | Snare Snappy (its noise) | 0 to 100% | 50 |
+| `clap_spread` | Clap Spread (between the hands) | 4 to 30 ms | 10 |
+| `kick_decay` | Kick Decay | 80 ms to 6 s | 900 ms |
+| `snare_decay`, `clap_decay`, `tom_decay`, `conga_decay` | Snare Decay... | 50 (tom 80) ms to 2, 3, 3, 2 s | 300, 350, 500, 350 ms |
+| `ch_decay`, `oh_decay` | Closed Hat Decay, Open Hat Decay | 15 to 500 ms, 100 ms to 4 s | 90, 700 ms |
+| `crash_decay`, `ride_decay` | Crash Decay, Ride Decay | 200 ms to 10 s, to 6 s | 2.5, 1.5 s |
+| `kick_level`, `snare_level`, `rim_level`, `clave_level`, `clap_level`, `tom_level`, `ch_level`, `oh_level`, `conga_level`, `crash_level`, `ride_level`, `cow_level`, `mar_level` | Kick Level... | off, -40 to +6 dB | 0 |
+| `vel` | Velocity Amount | 0 to 100% | 70 |
+| `width` | Width | 0 to 100% | 30 |
+| `drive` | Drive (the whole kit) | 0 to 100% | 0 |
+| `output` | Output | -24 to +12 dB | 0 |
+
+A decay is the time to fall 60 dB. "808" and "909" name the choices in the window; the plugin's and
+presets' names leave them out, as the numbers are Roland's. The saved value is the choice's place in the
+list, so the labels can change without touching sessions.
 
 ## Presets and OpenPresets
 

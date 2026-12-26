@@ -70,7 +70,7 @@ jobs:
       - name: Plugins' tests
         shell: bash
         run: |
-          for p in eq compressor limiter reverb delay additive grain; do
+          for p in eq compressor limiter reverb delay additive grain drums; do
             check=$(find "build/plugins/$p" -type f \( -name "taw_${p}_check" -o -name "taw_${p}_check.exe" \) -path "*Release*" | head -1)
             "$check" test
             cmake --build build --config Release --target "taw_${p}_verify"
@@ -136,7 +136,7 @@ jobs:
       - name: Plugins' tests
         shell: bash
         run: |
-          for p in eq compressor limiter reverb delay additive grain; do
+          for p in eq compressor limiter reverb delay additive grain drums; do
             check=$(find "build/plugins/$p" -type f \( -name "taw_${p}_check" -o -name "taw_${p}_check.exe" \) -path "*Release*" | head -1)
             "$check" test
             cmake --build build --config Release --target "taw_${p}_verify"

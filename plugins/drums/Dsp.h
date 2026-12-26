@@ -650,7 +650,7 @@ private:
             for (auto& h : hits[closedHat])
                 h.stop (4.0f);
 
-        auto* next = std::find_if (own.begin(), own.end(), [] (const Hit& h) { return ! h.on; });
+        auto next = std::find_if (own.begin(), own.end(), [] (const Hit& h) { return ! h.on; });
 
         if (next == own.end())
             next = own.begin() + (int) (turn % own.size()); // a roll faster than the fades

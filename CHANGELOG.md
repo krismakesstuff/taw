@@ -6,6 +6,16 @@
   oscillators and noise with no samples to find. Kick, snare, rim, clap, toms, hats and cymbals each
   have an 808 and a 909 model (`3 set inst kick model 909`), and there are congas, cowbell, clave and
   maracas. General MIDI's keys, 14 kits as presets.
+
+- `analyse` measures the time selection (or the song): loudness in LUFS, levels, and a spectrogram
+  with your markers on it. `3 analyse` does one track by itself, `analyse <file>` an audio file,
+  and `taw --analyse <file>` works from the shell. Agents have it as `get_analysis`, which gives
+  them the levels in nine bands for each section and shows them the picture, so they can check a
+  mix. How to work that way in the cloud is in `docs/cloud-sessions.md`.
+
+- Credits say each thing you asked an agent for once, with the choices it made for it listed
+  underneath, instead of repeating your words for every edit it took.
+
 - Loop recording: each earlier pass on its playlist now cuts what it covers out of the main's
   clips copied there, as the last pass does on the main (a clip under it no longer lay hidden
   in the playlist, to come back when that playlist was made the main).

@@ -37,6 +37,7 @@ jobs:
           "$taw" --paralleltest
           "$taw" --mcptest "$RUNNER_TEMP/mcptest"
           "$taw" --paramtest "$RUNNER_TEMP/paramtest"
+          "$taw" --analysistest "$RUNNER_TEMP/analysistest"
           # (no --bouncetest: Windows Server images may lack the MP3 encoder)
 
       # Each of taw's plugins: its own tests (sound, settings, presets, state), then its built VST3
@@ -97,6 +98,7 @@ jobs:
           "$taw" --paralleltest
           "$taw" --mcptest "$RUNNER_TEMP/mcptest"
           "$taw" --paramtest "$RUNNER_TEMP/paramtest"
+          "$taw" --analysistest "$RUNNER_TEMP/analysistest"
           "$taw" --bouncetest "$RUNNER_TEMP/bouncetest"
 
       # Each of taw's plugins: its own tests (sound, settings, presets, state), then its built VST3

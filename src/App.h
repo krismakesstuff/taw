@@ -1,5 +1,6 @@
 ﻿#pragma once
 
+#include "Analysis.h"
 #include "Agents.h"
 #include "AudioEngine.h"
 #include "Bounce.h"
@@ -154,7 +155,7 @@ public:
 
     // Headless use (taw --exec): finish background work (imports, bounces, takes) the way the
     // UI loop would.
-    bool hasBackgroundWork() const { return import != nullptr || bounce != nullptr || plugins.isScanning() || ! pluginQueue.empty() || copyJob != nullptr; }
+    bool hasBackgroundWork() const { return import != nullptr || bounce != nullptr || analysing != nullptr || plugins.isScanning() || ! pluginQueue.empty() || copyJob != nullptr; }
     void pumpBackgroundWork();
     void buildPlayback() { rebuildGraph(); } // headless: the live graph now (its plugins queue to load)
     std::unique_ptr<Graph> offlineGraph() { return buildGraph (true); } // tests: what would play, to look at
@@ -307,6 +308,19 @@ public:
     Result setClick (const juce::String& arg); // "" toggle | on | off | rec | always | <dB>
     juce::String clickStatus() const;
     Result setLoop (const juce::String& arg); // "" = loop the selection, or toggle | on | off
+    // analyse: levels, loudness, bands by section and a spectrogram of the time selection (else the
+    // song), rendered as a bounce is; of one track by itself (track >= 0, before the mix's volume
+    // and inserts); or of an audio file. Done, it's in lastAnalysis.
+    struct AnalysisAsk
+    {
+        int track = -1; // -1: the mix
+        juce::File file; // this instead
+        juce::Range<juce::int64> range; // empty: all of the song
+        std::optional<agents::Call> call; // an agent's: answered when it's done
+    };
+    Result startAnalysis (AnalysisAsk);
+    Result analyseCommand (const juce::String& rest, int track);
+    std::optional<Analysis> lastAnalysis; // taw --exec prints it
     Result startBounce (const juce::StringArray& args, bool withVideo = false); // withVideo: bv, an MP4 with the picture
     // New track per file at the cursor; with target >= 0, onto that track instead (a clip, or for
     // samples, the track's new sample).
@@ -1460,6 +1474,7 @@ private:
     bool cursorMovedWhileRolling = false;
     double cursorMovedAt = 0.0; // ms; the view stops following the playhead briefly after
     void pollBounce();
+    void pollAnalysis();
     void pollImport();
     void finishDrop();
     void pasteFromKey(); // taw's own clip paste (ctrl+v with a clip and nothing typed)
@@ -1511,6 +1526,20 @@ private:
     juce::String lastEditKey;
     double lastEditTime = 0.0;
     std::unique_ptr<Bounce> bounce;
+
+    // An analysis under way: the render (none for a file), then the measuring.
+    struct Analysing
+    {
+        AnalysisAsk ask;
+        juce::String title;
+        std::vector<Analysis::Section> sections;
+        juce::File picture;
+        std::unique_ptr<juce::TemporaryFile> temp; // before the threads using it, so it goes after them
+        std::unique_ptr<Bounce> render;
+        std::unique_ptr<AnalysisJob> job;
+    };
+    std::unique_ptr<Analysing> analysing;
+    int heardAlone = -1; // buildGraph: this track as if only it were soloed, before the mix's own volume and inserts
     std::unique_ptr<Import> import;
     juce::int64 importAt = 0;
     int importTarget = -1;

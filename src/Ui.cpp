@@ -3044,6 +3044,7 @@ void Ui::drawHelp (App& app)
                 { L"open the bounce folder", L"bounces" },
                 { L"...don't open after", L"bounces off" },
                 { L"bounce with video (mp4)", L"bv" },
+                { L"levels and spectrogram", L"analyse" },
                 { L"named (no sel: all)", L"bv cue 3" } } } },
           { { L"VIDEO", {
                 { L"picture window; or drop", L"video f" },

@@ -229,6 +229,16 @@ taw Compressor, taw Limiter, taw Reverb, taw Delay, two synths, taw Additive and
 machine, taw Drums. Keep the folder next to the taw binary. To use them in other DAWs, `taw --install-plugins` copies them and their
 presets to your own plugin folders.
 
+## Seeing the sound
+
+`analyse` measures the time selection, or the whole song with nothing selected: its loudness in
+LUFS, its peak, and a spectrogram (time across, pitch up, brighter is louder) with your markers
+along the top, which opens when it's done. `3 analyse` does track 3 by itself, and `analyse
+<file>` any audio file. The pictures are kept in the session's `analysis` folder.
+
+`taw --analyse <file> [picture.png]` does a file from the shell, and prints its levels in nine
+frequency bands.
+
 ## Video
 
 For scoring to picture: `video D:\cuts\reel1.mp4` (or type `video`, drop the file on the
@@ -267,6 +277,10 @@ synth into bar 17", "which tracks have no output?", "find a warm vocal preset an
 down a little". The agent reads the session (tracks, clips, notes, hits, markers, automation and
 plugin parameters) and edits it: tracks, MIDI notes, hits, markers, automation, plugin settings and
 presets, and any command you could type. It can list, make and open sessions too.
+
+It can check its work as well: "is the bass getting lost in the chorus?" It can't hear, so it
+measures the mix or a track by itself, section by section, and looks at a spectrogram.
+Agents working in the cloud, with no screen or speakers: [docs/cloud-sessions.md](docs/cloud-sessions.md).
 
 It works around you, not over you:
 

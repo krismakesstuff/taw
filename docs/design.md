@@ -923,7 +923,7 @@ client) work in the one open in a running taw while you record and audition in i
   MCP over stdio and relays tool calls there; it picks the newest taw with a session open
   (`--session <folder or name>` picks another). A bridge that crashes or talks rubbish only loses
   its connection. Claude Code: `claude mcp add taw -- <path>\taw.exe --mcp`.
-- **Tools:** `get_session`, `get_track` (reads, also while playing); `add_track`, `remove_track`,
+- **Tools:** `get_session`, `get_track`, `get_analysis` (reads, also while playing); `add_track`, `remove_track`,
   `write_notes`, `write_hits`, `remove_clip`, `add_marker`; and `run_command`, a line of the
   command language as typed (not save, close, quit, the transport, undo/redo, bounce, the
   cursor, focus or clipboard, or anything that opens a window).
@@ -948,6 +948,10 @@ client) work in the one open in a running taw while you record and audition in i
   `asks you` (the tempo box), or ✗ and why. An edit refused while playing also puts a yellow
   `● claude-code waiting ×3` chip on the transport; on stop the status line says it tried and can
   edit now.
+- **Analysis:** `get_analysis` (the mix or a `track`, `from_beat`, `to_beat`, or a `file`) answers
+  with what "Analysis" measures and the spectrogram as an image. It renders on other threads, so
+  the call waits for it while taw carries on; one at a time. `docs/cloud-sessions.md` says how to
+  mix with it.
 - **Automation:** `write_automation` (a track or `mix`; `vol`, `pan`, `mute`, `send a`-`e`, or a
   plugin parameter by name or by `get_parameters`' param; points as beat and value in the lane's
   units, or text as `pt` takes it). By default it replaces only the span it writes; `replace:
@@ -1285,6 +1289,29 @@ over the time selection, offline on its own thread, faster than real time. `Esc`
   by default; `bounces off` / `bounces on`). `bounces` opens the folder any time. Headless runs
   (`--exec`) never open it.
 - `taw --bouncetest <dir>` renders a synthetic mix to both formats without a device.
+
+## Analysis
+
+`analyse` (`analyze` too) says what the time selection, or the song, sounds like, in numbers and
+as a spectrogram (`src/Analysis.*`). For people it's the picture; for agents it's how they check
+a mix they can't hear.
+
+- **What:** the mix as it bounces; `3 analyse` one track by itself, as if soloed (its effects,
+  sends and the buses it runs through, muted or not) but before the mix's volume and effects,
+  whose compressor and limiter would treat it differently alone; `analyse <file>` an audio file.
+- **How:** a bounce to a temporary 32-bit float WAV (`Bounce::Format::exact`: nothing clips), then
+  `AnalysisJob` reads that on its own thread. So it runs while taw plays, with its own copies of
+  the plugins, as a bounce does. `Esc` cancels.
+- **Measured,** for the whole and each section (marker to marker; with no markers, eight bars at
+  a time): RMS and peak in dBFS, left/right correlation, brightness (spectral centroid), and the
+  level in nine bands (the sample library's edges, from 20 Hz), which add up to the RMS. For the whole, also
+  integrated loudness (BS.1770, gated).
+- **The picture:** 30 Hz to 20 kHz on a log scale, the top 80 dB, sections marked. Windows of 2048
+  to 8192 samples: longer for longer audio, which tells low notes apart; shorter for one-shots,
+  which places a hit. Written to `analysis/` in the session (`mix.png`, `3 Bass.png`), each new
+  one over the last. It opens when it's done, except in headless runs or when an agent asked.
+- `--exec` prints the table. `taw --analyse <file> [picture.png]` needs no session.
+  `taw --analysistest <dir>` checks the measurements on sounds whose answers are known.
 
 ## Video
 
@@ -1669,7 +1696,7 @@ threads at low priority so it doesn't crowd the audio.
   `TAW_WARNINGS_AS_ERRORS` makes any warning an error, on taw's files only; CI turns it on,
   local builds leave it off so a stray warning doesn't stop work in progress.
 - **Tests:** the self-tests that need no audio device (`--keycasttest`, `--counttest`,
-  `--livetest`, `--cliptest`, `--paralleltest`, `--bouncetest`, `--mcptest`, `--paramtest`, and `--keytest` on macOS),
+  `--livetest`, `--cliptest`, `--paralleltest`, `--bouncetest`, `--mcptest`, `--paramtest`, `--analysistest`, and `--keytest` on macOS),
   each exiting non-zero on a failure. `--paramtest <folder>` checks values, presets and the
   OpenPresets reader, and with the `plugins` folder beside taw, one of taw's own plugins too. Each of those has its own
   tests: `taw_<name>_check test` (the plugin alone) and the target `taw_<name>_verify` (the built VST3 in a host).

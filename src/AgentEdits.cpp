@@ -114,7 +114,7 @@ juce::ValueTree clipOf (const juce::ValueTree& node)
 const juce::StringArray& usersOnly()
 {
     static const juce::StringArray verbs { "save", "saveas", "close", "q", "quit", "exit", "play", "stop", "rec", "undo", "redo", "dev", "panel", "buffer", "buf",
-                                           "b", "bounce", "bv", "bounces", "hub", "scan", "midi", "crashtest", "keycast", "cam", "credits", "video",
+                                           "b", "bounce", "bv", "bounces", "analyse", "analyze", "hub", "scan", "midi", "crashtest", "keycast", "cam", "credits", "video",
                                            "help", "?", "project", "settings", "stats", "browse", "index", "io", "fill", "light",
                                            "dark", "grey", "gray", "noise", "follow", "ed", "map", "unmap", "aw", "auto", "copy", "cut", "paste", "sel",
                                            "agents" };
@@ -1362,6 +1362,56 @@ struct AgentTools
         return t < 0 ? Answer::fail ("invalid", error) : Answer::good ({}, describeTrack (t, true, locks()));
     }
 
+    // Rendered and measured on other threads, so it's answered later (App::pollAnalysis) and works
+    // while taw plays.
+    Answer getAnalysis()
+    {
+        if (app.session == nullptr)
+            return Answer::fail ("no-session", "no session is open in taw (give session, from list_sessions, to work on one that isn't open)");
+
+        App::AnalysisAsk ask;
+        ask.call = call;
+
+        if (const auto path = arg ("file").toString().trim(); path.isNotEmpty())
+        {
+            if (! juce::File::isAbsolutePath (path) || ! juce::File (path).existsAsFile())
+                return Answer::fail ("invalid", "file: the full path of an audio file");
+
+            ask.file = juce::File (path);
+        }
+        else
+        {
+            if (auto wait = pluginsWait ("get_analysis"))
+                return *wait;
+
+            if (const auto track = arg ("track").toString().trim(); track.isNotEmpty() && ! track.equalsIgnoreCase ("mix"))
+            {
+                juce::String error;
+                ask.track = findTrack (arg ("track"), error);
+
+                if (ask.track < 0)
+                    return Answer::fail ("invalid", error);
+            }
+
+            if (call.args.hasProperty ("from_beat") || call.args.hasProperty ("to_beat"))
+            {
+                const auto from = (double) arg ("from_beat"), to = call.args.hasProperty ("to_beat") ? (double) arg ("to_beat") : (double) session().contentEnd() / spb();
+
+                if (from < 0.0 || to <= from)
+                    return Answer::fail ("invalid", "from_beat is 0 or more, and to_beat comes after it");
+
+                ask.range = { (juce::int64) std::llround (from * spb()), (juce::int64) std::llround (to * spb()) };
+            }
+        }
+
+        if (const auto r = app.startAnalysis (std::move (ask)); ! r.ok)
+            return Answer::fail (app.analysing != nullptr || app.recording ? "busy" : "failed", r.message);
+
+        auto a = Answer::good ("analysing");
+        a.code = "waiting";
+        return a;
+    }
+
     // Editing ---------------------------------------------------------------------------
     Answer runCommand()
     {
@@ -1383,6 +1433,9 @@ struct AgentTools
 
         if (shape.verb.isEmpty())
             return Answer::fail ("invalid", "a bare track number focuses that track, and the focus is the user's");
+
+        if (shape.verb == "analyse" || shape.verb == "analyze")
+            return Answer::fail ("invalid", "use the get_analysis tool: it gives you the numbers and the picture");
 
         if (usersOnly().contains (shape.verb))
             return Answer::fail ("invalid", shape.verb.quoted() + " is left to the user (agents can't save, play, undo, bounce, open windows or use the clipboard)");
@@ -2031,6 +2084,8 @@ struct AgentTools
             return getSession();
         if (tool == "get_track")
             return getTrack();
+        if (tool == "get_analysis")
+            return getAnalysis();
         if (tool == "run_command")
             return runCommand();
         if (tool == "add_track")
@@ -2420,7 +2475,7 @@ App* App::backgroundFor (const juce::File& folder, juce::String& error)
         auto oldest = backgroundSessions.end();
 
         for (auto it = backgroundSessions.begin(); it != backgroundSessions.end(); ++it)
-            if (! it->app->agentWaiting.has_value() && it->app->import == nullptr && (oldest == backgroundSessions.end() || it->lastUsed < oldest->lastUsed))
+            if (! it->app->agentWaiting.has_value() && it->app->import == nullptr && it->app->analysing == nullptr && (oldest == backgroundSessions.end() || it->lastUsed < oldest->lastUsed))
                 oldest = it;
 
         if (oldest == backgroundSessions.end())
@@ -2458,7 +2513,7 @@ bool App::backgroundBusy (const juce::File& folder) const
 {
     for (const auto& b : backgroundSessions)
         if (b.app->session != nullptr && b.app->session->location() == folder)
-            return b.app->agentWaiting.has_value() || b.app->import != nullptr;
+            return b.app->agentWaiting.has_value() || b.app->import != nullptr || b.app->analysing != nullptr;
 
     return false;
 }
@@ -2466,6 +2521,9 @@ bool App::backgroundBusy (const juce::File& folder) const
 void App::pollBackgroundSessions()
 {
     const auto now = juce::Time::getMillisecondCounterHiRes();
+
+    for (auto& b : backgroundSessions)
+        b.app->pollAnalysis();
 
     // A call waiting for its import: answered once it's in.
     for (auto& b : backgroundSessions)
@@ -2496,7 +2554,7 @@ void App::pollBackgroundSessions()
 
     // Idle ones go: their edits are in unsaved\ already; plugin states too, and the lock goes.
     backgroundSessions.erase (std::remove_if (backgroundSessions.begin(), backgroundSessions.end(), [&] (const BackgroundSession& b)
-                                              { return ! b.app->agentWaiting.has_value() && b.app->import == nullptr
+                                              { return ! b.app->agentWaiting.has_value() && b.app->import == nullptr && b.app->analysing == nullptr
                                                        && now - b.lastUsed > backgroundIdle * 1000.0; }),
                               backgroundSessions.end());
 }

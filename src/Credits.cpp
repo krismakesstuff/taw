@@ -565,18 +565,52 @@ juce::String Credits::report (const juce::ValueTree& session, const juce::String
         out.add ("REQUESTS");
         out.add ("  What a person asked an agent for, and what the agent says it decided itself.");
 
+        // One ask is often many edits, each with its own choices: the ask once, then the choices
+        // made for it, each with every request that made it.
+        struct Choice
+        {
+            juce::String chose, at;
+            juce::StringArray ids;
+        };
+        struct Ask
+        {
+            juce::String by, said;
+            std::vector<Choice> choices;
+        };
+        std::vector<Ask> asks;
+
         for (const auto& c : session)
-            if (c.hasType (ids::REQUEST) && requests.contains (c[ids::rid].toString()))
+        {
+            if (! c.hasType (ids::REQUEST) || ! requests.contains (c[ids::rid].toString()))
+                continue;
+
+            const auto by = c[ids::by].toString(), said = c[ids::said].toString(), chose = c[ids::chose].toString();
+            auto ask = std::find_if (asks.begin(), asks.end(), [&] (const Ask& a) { return a.by == by && a.said == said; });
+
+            if (ask == asks.end())
+                ask = asks.insert (asks.end(), Ask { by, said, {} });
+
+            auto choice = std::find_if (ask->choices.begin(), ask->choices.end(), [&] (const Choice& o) { return o.chose == chose; });
+
+            if (choice == ask->choices.end())
+                choice = ask->choices.insert (ask->choices.end(), Choice { chose, c[ids::at].toString(), {} });
+
+            choice->ids.add (c[ids::rid].toString());
+        }
+
+        for (const auto& ask : asks)
+        {
+            out.add ({});
+            out.add ("  " + ask.by + (ask.said.isNotEmpty() ? " was asked: " + ask.said : juce::String (" (it gave no request)")));
+
+            for (const auto& choice : ask.choices)
             {
-                out.add ({});
-                out.add ("  " + c[ids::rid].toString() + "  " + c[ids::by].toString() + ", " + c[ids::at].toString());
+                out.add ("    " + choice.ids.joinIntoString (", ") + "  " + choice.at);
 
-                if (const auto said = c[ids::said].toString(); said.isNotEmpty())
-                    out.add ("      asked: " + said);
-
-                if (const auto chose = c[ids::chose].toString(); chose.isNotEmpty())
-                    out.add ("      chose: " + chose);
+                if (choice.chose.isNotEmpty())
+                    out.add ("      chose: " + choice.chose);
             }
+        }
     }
 
     return out.joinIntoString (nl) + nl;

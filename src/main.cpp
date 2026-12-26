@@ -3777,6 +3777,26 @@ int main (int argc, char** argv)
             check (written.ok && text.contains ("asked: put a hit on the and of two") && text.contains ("chose: a quiet one, 0.5") && text.contains ("mcptest (r1)"),
                    "credits: " + written.message.substring (0, 70));
 
+            // One ask over many edits is printed once, each choice under it with the requests that made it.
+            {
+                auto many = cs.tree().createCopy();
+                auto into = Session::hitClips (many.getChild (cs.tree().indexOf (hat)))[0];
+                const auto addAsk = [&] (const juce::String& id, const juce::String& chose, double beat)
+                {
+                    juce::ValueTree node (ids::REQUEST);
+                    node.setProperty (ids::rid, id, nullptr).setProperty (ids::by, "mcptest", nullptr).setProperty (ids::at, "2026-01-01 00:00:00", nullptr)
+                        .setProperty (ids::said, "put a hit on the and of two", nullptr).setProperty (ids::chose, chose, nullptr);
+                    many.appendChild (node, nullptr);
+                    into.appendChild (Session::makeHit (beat, 0.5f).setProperty (ids::by, "mcptest", nullptr).setProperty (ids::req, id, nullptr), nullptr);
+                };
+                addAsk ("r8", "a loud one", 0.25);
+                addAsk ("r9", "a quiet one, 0.5", 0.75);
+                const auto once = Credits::report (many, "song");
+                const auto times = [&] (const juce::String& what) { return juce::StringArray::fromTokens (once.replace (what, "\x01"), "\x01", {}).size() - 1; };
+                check (times ("asked: put a hit on the and of two") == 1 && times ("chose: a quiet one, 0.5") == 1 && times ("chose: a loud one") == 1 && once.contains ("r1, r9  "),
+                       "...one ask over three edits is there once, its two choices under it");
+            }
+
             app->credits.tick();
             app->credits.note (Credits::human(), "test");
             const auto history = cs.folder().getChildFile ("history.log").loadFileAsString();

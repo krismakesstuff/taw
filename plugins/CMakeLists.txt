@@ -114,7 +114,7 @@ function(taw_stock_plugin folder)
     add_dependencies(taw_presets ${target}_presets)
 endfunction()
 
-foreach(folder eq compressor limiter reverb delay additive grain)
+foreach(folder eq compressor limiter reverb delay additive grain drums)
     if ((NOT TAW_ONLY_PLUGINS OR folder IN_LIST TAW_ONLY_PLUGINS) AND EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/${folder}/CMakeLists.txt)
         add_subdirectory(${folder})
     endif()

@@ -1,0 +1,60 @@
+{
+    "presets": [
+        {
+            "id": "deep-kit", "name": "Deep Kit", "category": "Kits",
+            "values": {}
+        },
+        {
+            "id": "punch-kit", "name": "Punch Kit", "category": "Kits",
+            "values": {"kick_model": "909", "snare_model": "909", "rim_model": "909", "clap_model": "909", "tom_model": "909", "hat_model": "909", "cym_model": "909", "kick_decay": 600, "kick_tune": 52, "kick_click": 50, "snare_decay": 260}
+        },
+        {
+            "id": "half-and-half", "name": "Half and Half", "category": "Kits",
+            "values": {"kick_model": "909", "kick_decay": 700, "clap_model": "909", "cym_model": "909", "snare_snappy": 40, "tom_decay": 650}
+        },
+        {
+            "id": "night-drive", "name": "Night Drive", "category": "Synthwave",
+            "values": {"kick_model": "909", "snare_model": "909", "rim_model": "909", "clap_model": "909", "tom_model": "909", "hat_model": "808", "cym_model": "909", "kick_tune": 49, "kick_decay": 550, "kick_click": 35, "snare_tune": -3, "snare_decay": 750, "snare_snappy": 65, "snare_tone": 42, "clap_decay": 700, "tom_tune": -2, "tom_tone": 45, "tom_decay": 1100, "hat_tone": 40, "ch_level": -3, "oh_level": -4, "drive": 15, "width": 60}
+        },
+        {
+            "id": "heartbeat", "name": "Heartbeat", "category": "Ambient",
+            "values": {"kick_tune": 44, "kick_sweep": 30, "kick_decay": 1100, "kick_click": 8, "kick_drive": 0, "snare_snappy": 35, "snare_tone": 25, "snare_level": -8, "snare_decay": 450, "hat_tone": 35, "ch_decay": 45, "ch_level": -10, "oh_level": -12, "oh_decay": 1200, "clap_tone": 30, "clap_level": -9, "rim_level": -5, "tom_tone": 10, "tom_decay": 900, "tom_level": -4, "crash_level": -8, "ride_level": -8, "mar_level": -6, "width": 70}
+        },
+        {
+            "id": "long-boom", "name": "Long Boom", "category": "Hip-Hop",
+            "values": {"kick_tune": 46, "kick_decay": 3200, "kick_drive": 45, "kick_click": 45, "snare_tune": 3, "snare_snappy": 65, "snare_tone": 60, "snare_decay": 240, "clap_level": 2, "ch_decay": 60, "hat_tone": 60, "oh_decay": 500, "output": -4}
+        },
+        {
+            "id": "slow-jam", "name": "Slow Jam", "category": "Hip-Hop",
+            "values": {"kick_decay": 1500, "kick_click": 25, "snare_snappy": 45, "snare_tone": 40, "rim_level": 2, "clap_decay": 500, "clap_level": -1, "cow_level": -3, "conga_level": 1, "hat_tone": 42, "ch_level": -2, "width": 45}
+        },
+        {
+            "id": "street-electro", "name": "Street Electro", "category": "Electro",
+            "values": {"kick_decay": 450, "kick_click": 65, "kick_drive": 25, "kick_tune": 54, "snare_tune": 2, "snare_snappy": 60, "snare_decay": 200, "ch_decay": 55, "oh_decay": 350, "cow_level": 2, "tom_decay": 350, "hat_tone": 58, "drive": 12}
+        },
+        {
+            "id": "warehouse", "name": "Warehouse", "category": "Techno",
+            "values": {"kick_model": "909", "snare_model": "909", "rim_model": "909", "clap_model": "909", "tom_model": "909", "hat_model": "909", "cym_model": "909", "kick_tune": 48, "kick_decay": 480, "kick_drive": 55, "kick_click": 60, "kick_sweep": 60, "snare_decay": 180, "clap_spread": 12, "clap_decay": 300, "hat_tone": 55, "oh_decay": 450, "ride_level": 1, "ride_decay": 1100, "tom_tune": -4, "drive": 45, "output": -1}
+        },
+        {
+            "id": "clean-house", "name": "Clean House", "category": "House",
+            "values": {"kick_model": "909", "snare_model": "909", "rim_model": "909", "clap_model": "909", "tom_model": "909", "hat_model": "909", "cym_model": "909", "kick_decay": 520, "kick_tune": 55, "kick_drive": 5, "snare_level": -3, "clap_level": 1, "clap_decay": 420, "oh_level": 1, "oh_decay": 400, "ch_decay": 70, "cow_level": -6, "mar_level": 1, "width": 45}
+        },
+        {
+            "id": "small-and-dry", "name": "Small and Dry", "category": "Minimal",
+            "values": {"kick_decay": 260, "kick_tune": 58, "kick_click": 55, "kick_level": -1, "snare_decay": 110, "snare_snappy": 55, "clap_decay": 120, "clap_spread": 7, "tom_decay": 180, "tom_tune": 4, "ch_decay": 28, "oh_decay": 180, "conga_decay": 160, "conga_tune": 3, "crash_decay": 700, "ride_decay": 500, "width": 40}
+        },
+        {
+            "id": "worn-tape", "name": "Worn Tape", "category": "Lo-Fi",
+            "values": {"kick_tune": 47, "kick_decay": 600, "kick_click": 15, "kick_drive": 40, "snare_model": "909", "snare_tone": 20, "snare_snappy": 45, "snare_tune": -2, "hat_tone": 12, "ch_level": -2, "oh_level": -3, "clap_tone": 25, "tom_tone": 20, "cym_tune": -5, "crash_level": -4, "ride_level": -3, "drive": 50, "width": 15, "output": -1}
+        },
+        {
+            "id": "overload", "name": "Overload", "category": "Character",
+            "values": {"kick_model": "909", "kick_drive": 100, "kick_decay": 900, "kick_sweep": 80, "snare_model": "909", "snare_snappy": 80, "clap_model": "909", "tom_model": "909", "tom_tone": 80, "hat_model": "909", "cym_model": "909", "drive": 100, "output": -2}
+        },
+        {
+            "id": "glass-and-tin", "name": "Glass and Tin", "category": "Character",
+            "values": {"kick_tune": 70, "kick_decay": 300, "kick_sweep": 90, "snare_tune": 9, "snare_tone": 80, "snare_snappy": 35, "rim_tune": 7, "clap_tone": 80, "hat_tune": 9, "hat_tone": 75, "tom_tune": 12, "tom_decay": 700, "tom_tone": 0, "conga_tune": 12, "conga_decay": 600, "cow_tune": 7, "cym_model": "909", "cym_tune": 7, "width": 100}
+        }
+    ]
+}

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- taw Drums, a drum machine: a whole kit on one instrument track (`add inst taw drums`), made from
+  oscillators and noise with no samples to find. Kick, snare, rim, clap, toms, hats and cymbals each
+  have an 808 and a 909 model (`3 set inst kick model 909`), and there are congas, cowbell, clave and
+  maracas. General MIDI's keys, 14 kits as presets.
 - Loop recording: each earlier pass on its playlist now cuts what it covers out of the main's
   clips copied there, as the last pass does on the main (a clip under it no longer lay hidden
   in the playlist, to come back when that playlist was made the main).

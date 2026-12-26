@@ -225,8 +225,8 @@ is, and `ctrl+z` takes a change back. `3 preset b warm vocal` loads a preset by 
 [OpenPresets](https://github.com/krismakesstuff/openpresets) files, as taw's do).
 
 taw comes with plugins of its own, in the `plugins` folder beside it, ready without a scan: taw EQ,
-taw Compressor, taw Limiter, taw Reverb, taw Delay, and two synths, taw Additive and taw Grain. Keep
-the folder next to the taw binary. To use them in other DAWs, `taw --install-plugins` copies them and their
+taw Compressor, taw Limiter, taw Reverb, taw Delay, two synths, taw Additive and taw Grain, and a drum
+machine, taw Drums. Keep the folder next to the taw binary. To use them in other DAWs, `taw --install-plugins` copies them and their
 presets to your own plugin folders.
 
 ## Video

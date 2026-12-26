@@ -1,0 +1,448 @@
+{
+  "openpresets": "0.1",
+  "plugin": {
+    "name": "taw Drums",
+    "vendor": "taw",
+    "version": "1.0.0",
+    "kind": "instrument",
+    "ids": {
+      "vst3": "ABCDEF019182FAEB5461776154774472"
+    }
+  },
+  "presets": [
+    {
+      "id": "deep-kit",
+      "name": "Deep Kit",
+      "author": "taw",
+      "category": "Kits",
+      "description": "Round, analog-style kit in the manner of an 808: a soft low kick with some length, a snappy thin snare, ticking metal hats and ringing toms. A neutral starting point; suits hip-hop, electro and slower synth music.",
+      "tags": [
+        "drums",
+        "kit",
+        "808-style",
+        "analog",
+        "warm"
+      ],
+      "source": "patch",
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Kits/Deep Kit.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Kits",
+            "Deep Kit"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "punch-kit",
+      "name": "Punch Kit",
+      "author": "taw",
+      "category": "Kits",
+      "description": "Hard, forward kit in the manner of a 909: a kick that drops fast and hits short, a noisy cracking snare, bright dense hats. Suits house, techno and anything that has to cut through.",
+      "tags": [
+        "drums",
+        "kit",
+        "909-style",
+        "punchy",
+        "bright"
+      ],
+      "source": "patch",
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Kits/Punch Kit.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Kits",
+            "Punch Kit"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "half-and-half",
+      "name": "Half and Half",
+      "author": "taw",
+      "category": "Kits",
+      "description": "The hard kick, clap and cymbals over the softer snare, hats and toms. Suits pop and mid-tempo dance tracks.",
+      "tags": [
+        "drums",
+        "kit",
+        "punchy",
+        "warm",
+        "versatile"
+      ],
+      "source": "patch",
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Kits/Half and Half.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Kits",
+            "Half and Half"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "night-drive",
+      "name": "Night Drive",
+      "author": "taw",
+      "category": "Synthwave",
+      "description": "Eighties kit: a firm kick, a low snare with a long tail of noise, big falling toms and quiet hats, set wide. Suits synthwave and film-style synth tracks; gate a reverb on the snare for more of it.",
+      "tags": [
+        "drums",
+        "kit",
+        "synthwave",
+        "80s",
+        "wide"
+      ],
+      "source": "patch",
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Synthwave/Night Drive.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Synthwave",
+            "Night Drive"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "heartbeat",
+      "name": "Heartbeat",
+      "author": "taw",
+      "category": "Ambient",
+      "description": "Soft, low and quiet: a kick with almost no attack, dull snare, faint ticks for hats, all spread wide. Suits ambient tracks and slow intros where drums should stay behind.",
+      "tags": [
+        "drums",
+        "kit",
+        "ambient",
+        "soft",
+        "dark"
+      ],
+      "source": "patch",
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Ambient/Heartbeat.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Ambient",
+            "Heartbeat"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "long-boom",
+      "name": "Long Boom",
+      "author": "taw",
+      "category": "Hip-Hop",
+      "description": "A driven kick that rings for seconds and works as the bass, with a tight bright snare and very short hats for fast rolls. Tune the kick to the song's key. Suits trap and modern hip-hop.",
+      "tags": [
+        "drums",
+        "kit",
+        "808-style",
+        "sub",
+        "long"
+      ],
+      "source": "patch",
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Hip-Hop/Long Boom.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Hip-Hop",
+            "Long Boom"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "slow-jam",
+      "name": "Slow Jam",
+      "author": "taw",
+      "category": "Hip-Hop",
+      "description": "Mellow kit with a slow round kick, soft snare, long clap and the rim and congas brought forward. Suits R&B and slow grooves.",
+      "tags": [
+        "drums",
+        "kit",
+        "808-style",
+        "mellow",
+        "warm"
+      ],
+      "source": "patch",
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Hip-Hop/Slow Jam.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Hip-Hop",
+            "Slow Jam"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "street-electro",
+      "name": "Street Electro",
+      "author": "taw",
+      "category": "Electro",
+      "description": "Short, clicky analog-style kit with a loud cowbell and snapping snare. Suits electro and breakdance beats at 110 bpm and up.",
+      "tags": [
+        "drums",
+        "kit",
+        "808-style",
+        "tight",
+        "electro"
+      ],
+      "source": "patch",
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Electro/Street Electro.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Electro",
+            "Street Electro"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "warehouse",
+      "name": "Warehouse",
+      "author": "taw",
+      "category": "Techno",
+      "description": "Driven, hard kit: a distorted kick with a sharp front, short snare, cutting open hat and ride. Suits techno, four to the floor.",
+      "tags": [
+        "drums",
+        "kit",
+        "909-style",
+        "distorted",
+        "hard"
+      ],
+      "source": "patch",
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Techno/Warehouse.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Techno",
+            "Warehouse"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "clean-house",
+      "name": "Clean House",
+      "author": "taw",
+      "category": "House",
+      "description": "Clean and even: a rounded short kick, forward clap and offbeat open hat, with little drive. Suits house and disco.",
+      "tags": [
+        "drums",
+        "kit",
+        "909-style",
+        "clean",
+        "house"
+      ],
+      "source": "patch",
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "House/Clean House.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "House",
+            "Clean House"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "small-and-dry",
+      "name": "Small and Dry",
+      "author": "taw",
+      "category": "Minimal",
+      "description": "Everything cut very short: clicks, ticks and taps with no tails. Suits minimal and microhouse, or a reverb of its own.",
+      "tags": [
+        "drums",
+        "kit",
+        "dry",
+        "short",
+        "minimal"
+      ],
+      "source": "patch",
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Minimal/Small and Dry.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Minimal",
+            "Small and Dry"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "worn-tape",
+      "name": "Worn Tape",
+      "author": "taw",
+      "category": "Lo-Fi",
+      "description": "Dull and saturated, with the top taken off the snare and hats and everything pressed together. Suits lo-fi hip-hop and dusty loops.",
+      "tags": [
+        "drums",
+        "kit",
+        "lo-fi",
+        "saturated",
+        "dark"
+      ],
+      "source": "patch",
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Lo-Fi/Worn Tape.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Lo-Fi",
+            "Worn Tape"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "overload",
+      "name": "Overload",
+      "author": "taw",
+      "category": "Character",
+      "description": "Heavily clipped: every hit is flattened and buzzing, and hits together push each other down. Suits industrial and aggressive electronic music, or blending under a cleaner kit.",
+      "tags": [
+        "drums",
+        "kit",
+        "distorted",
+        "aggressive",
+        "industrial"
+      ],
+      "source": "patch",
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Character/Overload.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Character",
+            "Overload"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "glass-and-tin",
+      "name": "Glass and Tin",
+      "author": "taw",
+      "category": "Character",
+      "description": "Everything tuned up high: small ringing drums, thin metal and hard-panned percussion. Suits glitch, IDM and percussion layers over another kit.",
+      "tags": [
+        "drums",
+        "kit",
+        "bright",
+        "metallic",
+        "wide"
+      ],
+      "source": "patch",
+      "load": [
+        {
+          "type": "file",
+          "format": "vst3",
+          "location": "standard",
+          "path": "Character/Glass and Tin.vstpreset"
+        },
+        {
+          "type": "manual",
+          "steps": [
+            "Preset menu, at the top of the window",
+            "Character",
+            "Glass and Tin"
+          ]
+        }
+      ]
+    }
+  ]
+}

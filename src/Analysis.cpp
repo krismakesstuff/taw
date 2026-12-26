@@ -421,7 +421,7 @@ juce::String AnalysisJob::measure()
     // wants the second, a song the first. A column shows the loudest of the windows in it.
     const bool drawing = picture != juce::File();
     const int order = a.seconds < 3.0 ? 11 : a.seconds < 20.0 ? 12 : 13;
-    Spectra shown (order, (int) juce::jlimit<juce::int64> (32, 1 << (order - 1), length / (plotW * 2)));
+    Spectra shown (order, (int) juce::jlimit<juce::int64> (32, (juce::int64) 1 << (order - 1), length / (plotW * 2)));
     std::vector<float> cells (drawing ? (size_t) (plotW * plotH) : 0, -200.0f);
     std::vector<bool> drawn ((size_t) plotW, false);
 

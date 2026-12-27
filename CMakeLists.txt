@@ -1,5 +1,13 @@
 ﻿cmake_minimum_required(VERSION 3.24)
-project(taw VERSION 0.2.0 LANGUAGES C CXX)
+project(taw VERSION 0.3.0 LANGUAGES C CXX)
+
+# "beta.1" while betas of this version go out, "" for the release itself (docs/releasing.md).
+set(TAW_PRERELEASE "beta.1")
+set(TAW_FULL_VERSION ${PROJECT_VERSION})
+
+if (TAW_PRERELEASE)
+    string(APPEND TAW_FULL_VERSION "-${TAW_PRERELEASE}")
+endif()
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -114,7 +122,7 @@ target_compile_definitions(taw PRIVATE
     JUCE_USE_CAMERA=1 # the cam window (Cam.h)
     JUCE_DISPLAY_SPLASH_SCREEN=0
     JUCE_PLUGINHOST_VST3=1 # instrument tracks host VST3 plugins (in process for now)
-    TAW_VERSION="${PROJECT_VERSION}")
+    TAW_VERSION="${TAW_FULL_VERSION}")
 
 if (APPLE)
     target_compile_definitions(taw PRIVATE JUCE_PLUGINHOST_AU=1) # and Audio Units on macOS

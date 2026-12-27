@@ -33,7 +33,7 @@ being worked out.
   glyphs that Consolas has (block elements, box drawing). Input uses the Win32 console API,
   which reports modifiers reliably (Shift/Ctrl+arrows).
 - **Cross-platform:** Windows first, macOS in progress (Apple Silicon builds and ships), Linux
-  next. JUCE already covers audio devices (Core Audio, ALSA/JACK) and file formats, and the
+  experimental (headless; docs/cloud-sessions.md). JUCE already covers audio devices (Core Audio, ALSA/JACK) and file formats, and the
   Windows-only parts are kept behind small seams so each can get a POSIX counterpart:
   - `Console`: Win32 console input → a termios backend that parses VT key sequences (with an
     extended keyboard protocol where the terminal has one, so modifiers stay reliable).

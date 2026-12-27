@@ -1,7 +1,8 @@
-# A release: merge main into the publish branch and push it. Builds Windows and macOS from
-# publish, packages them, and makes a draft GitHub release for the version in CMakeLists.txt
-# (project(VERSION)), with that version's notes from CHANGELOG.md, to look over and publish by
-# hand. Publishing the draft creates the tag (v0.2.0) on the commit it was built from.
+# A release: merge main into the publish branch (a full release) or the beta branch (a beta) and
+# push it. Builds Windows, macOS and Linux from it, packages them, and makes a draft GitHub
+# release for the version in CMakeLists.txt, to look over and publish by hand. A beta is marked
+# as a pre-release, so the last full release stays "Latest". Publishing the draft creates the tag
+# (v0.3.0, v0.3.0-beta.1) on the commit it was built from. The steps are in docs/releasing.md.
 #
 # Nothing else makes a release: not pushes to main, not tags. A version that already has a
 # release (or a tag) stops the run before anything is built: bump the version first.
@@ -9,7 +10,7 @@ name: Release
 
 on:
   push:
-    branches: [publish]
+    branches: [publish, beta]
   workflow_dispatch: # a dry run from any branch: builds and uploads the packages as workflow artifacts, no release
 
 concurrency:
@@ -21,18 +22,36 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.v.outputs.version }}
+      prerelease: ${{ steps.v.outputs.prerelease }}
+      notes: ${{ steps.v.outputs.notes }}
       ffmpeg: ${{ steps.v.outputs.ffmpeg }}
     steps:
       - uses: actions/checkout@v4
       - id: v
         run: |
           version=$(sed -n 's/^project(taw VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+          prerelease=$(sed -n 's/^set(TAW_PRERELEASE "\([^"]*\)").*/\1/p' CMakeLists.txt)
+          version="$version${prerelease:+-$prerelease}"
+          notes=${prerelease:+Unreleased} # the CHANGELOG section the notes come from
+          notes=${notes:-$version}
           ffmpeg=$(sed -n 's|.*codexffmpeg/releases/download/\([0-9.]*\)/.*|\1|p' CMakeLists.txt)
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "ffmpeg=$ffmpeg" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
+          echo "notes=$notes" >> "$GITHUB_OUTPUT"
 
-          if ! grep -Eq "^## \[?$version\]?" CHANGELOG.md; then
-            echo "::error::CHANGELOG.md has no section for $version"
+          if [ "$GITHUB_REF" = refs/heads/publish ] && [ -n "$prerelease" ]; then
+            echo "::error::$version is a beta: push it to the beta branch, or set TAW_PRERELEASE to \"\" in CMakeLists.txt"
+            exit 1
+          fi
+
+          if [ "$GITHUB_REF" = refs/heads/beta ] && [ -z "$prerelease" ]; then
+            echo "::error::$version isn't a beta: push it to the publish branch, or set TAW_PRERELEASE in CMakeLists.txt"
+            exit 1
+          fi
+
+          if ! grep -Eq "^## \[?$notes\]?" CHANGELOG.md; then
+            echo "::error::CHANGELOG.md has no section for $notes"
             exit 1
           fi
 
@@ -166,9 +185,65 @@ jobs:
           name: macos
           path: dist/*.zip
 
+  # On the oldest Ubuntu GitHub has: a build runs on its own C library's version and newer ones.
+  linux:
+    needs: version
+    runs-on: ubuntu-22.04
+    env:
+      PKG: taw-${{ needs.version.outputs.version }}-linux-x64
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libasound2-dev libjack-jackd2-dev libfreetype-dev \
+            libfontconfig1-dev libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxi-dev \
+            libxinerama-dev libxrandr-dev libxrender-dev libxss-dev libgl1-mesa-dev ffmpeg
+
+      - name: Build
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
+          cmake --build build
+          cmake --build build --target taw_presets
+
+      - name: Self-tests
+        run: |
+          taw=build/taw_artefacts/Release/taw
+          "$taw" --version
+          "$taw" --keytest
+          "$taw" --keycasttest
+          "$taw" --counttest
+          "$taw" --livetest
+          "$taw" --cliptest
+          "$taw" --paralleltest
+          "$taw" --mcptest "$RUNNER_TEMP/mcptest"
+          "$taw" --paramtest "$RUNNER_TEMP/paramtest"
+          "$taw" --analysistest "$RUNNER_TEMP/analysistest"
+          "$taw" --bouncetest "$RUNNER_TEMP/bouncetest"
+
+      # Each of taw's plugins: its own tests (sound, settings, presets, state), then its built VST3
+      # in a VST3 host, loading every preset.
+      - name: Plugins' tests
+        shell: bash
+        run: |
+          for p in eq compressor limiter reverb delay additive grain drums; do
+            check=$(find "build/plugins/$p" -type f -name "taw_${p}_check" -path "*Release*" | head -1)
+            "$check" test
+            cmake --build build --config Release --target "taw_${p}_verify"
+          done
+
+      - name: Package
+        run: sh cmake/package-linux.sh "$PKG"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: dist/*.tar.gz
+
   release:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/publish'
-    needs: [version, windows, macos]
+    if: github.event_name == 'push'
+    needs: [version, windows, macos, linux]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -184,10 +259,26 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.version.outputs.version }}
+          PRERELEASE: ${{ needs.version.outputs.prerelease }}
+          NOTES: ${{ needs.version.outputs.notes }}
         run: |
           cd dist && sha256sum * > SHA256SUMS.txt && cd ..
-          # This version's section of CHANGELOG.md (from its heading to the next).
-          awk -v v="$VERSION" '$0 ~ "^## \\[?" v "\\]?" {on=1; next} /^## / && on {exit} on' CHANGELOG.md > notes.md
+          # This version's section of CHANGELOG.md (from its heading to the next); a beta's is
+          # Unreleased.
+          awk -v v="$NOTES" '$0 ~ "^## \\[?" v "\\]?" {on=1; next} /^## / && on {exit} on' CHANGELOG.md > notes.md
+
+          if [ -n "$PRERELEASE" ]; then
+            {
+              echo "A beta of taw ${VERSION%%-*}, for trying what's coming. Save copies of sessions you care about"
+              echo "before opening them in it: older versions may not open what it saves. The last full"
+              echo "release is the one marked Latest."
+              echo
+              echo "The Linux build is experimental: it's tested without a screen or an audio device (agents,"
+              echo "bounces, cloud sessions), not yet for playing or recording live."
+              cat notes.md
+            } > beta.md
+            mv beta.md notes.md
+          fi
 
           # A draft for this version already (made by an earlier push, not yet published): stop,
           # rather than make a second one. Delete the old draft to rebuild it.
@@ -196,4 +287,4 @@ jobs:
             exit 1
           fi
 
-          gh release create "v$VERSION" dist/* --draft --target "$GITHUB_SHA" --title "taw $VERSION" --notes-file notes.md
+          gh release create "v$VERSION" dist/* --draft ${PRERELEASE:+--prerelease} --target "$GITHUB_SHA" --title "taw $VERSION" --notes-file notes.md

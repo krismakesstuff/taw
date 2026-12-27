@@ -55,4 +55,5 @@ See [releasing.md](releasing.md) for the steps.
 - [ ] **Windows signing** (Azure Trusted Signing, about $10/month): removes the SmartScreen
       warning.
 - [ ] **Intel Macs:** a download (needs FFmpeg for x86_64, or a build without video).
-- [ ] **Linux.**
+- [ ] **Linux:** headless downloads come with the 0.3.0 betas. Left: a real terminal, an audio device,
+      video.

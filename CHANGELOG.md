@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Betas: builds of what's coming, marked Pre-release on the Releases page beside the last full
+  release. `taw --version` says which one you have (`0.3.0-beta.1`).
+
+- Linux (x64) downloads, experimental: for agents, bounces and cloud sessions, on machines without
+  a screen or an audio device. Playing and recording live there is untested, and there's no video.
+
 - taw Drums, a drum machine: a whole kit on one instrument track (`add inst taw drums`), made from
   oscillators and noise with no samples to find. Kick, snare, rim, clap, toms, hats and cymbals each
   have an 808 and a 909 model (`3 set inst kick model 909`), and there are congas, cowbell, clave and

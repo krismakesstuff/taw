@@ -1,18 +1,22 @@
 # Working on music in a cloud session
 
 For an agent (Claude Code on the web, or anything like it) making or mixing music with taw on a
-Linux machine with no screen, no audio device and nobody listening. taw doesn't support Linux as
-a release yet, but it builds and runs headless there.
+Linux machine with no screen, no audio device and nobody listening.
+
+## Getting taw
+
+Betas from 0.3.0 on have a Linux download, `taw-<version>-linux-x64.tar.gz` on the Releases page. It
+needs a few libraries (README.md, "Download") and no building. taw's own plugins come with it.
 
 ## Building
 
-On Ubuntu:
+For what's on `main` since. On Ubuntu:
 
 ```
 apt-get install -y clang cmake ninja-build pkg-config xvfb ffmpeg libasound2-dev \
   libjack-jackd2-dev libfreetype-dev libfontconfig1-dev libx11-dev libxcomposite-dev \
   libxcursor-dev libxext-dev libxi-dev libxinerama-dev libxrandr-dev libxrender-dev libxss-dev \
-  libgl1-mesa-dev libcurl4-openssl-dev libavformat-dev libavcodec-dev libavutil-dev libswscale-dev
+  libgl1-mesa-dev
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
 ninja -C build taw taw_plugins taw_presets
 ```

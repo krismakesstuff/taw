@@ -102,7 +102,10 @@ function(taw_stock_plugin folder)
     target_include_directories(${target}_check PRIVATE ${here})
     target_link_libraries(${target}_check PRIVATE ${target} ${target}_data taw_signalsmith taw_stock)
 
+    # The folder first, with CMake: the plugins' presets are written side by side, and JUCE's
+    # createDirectory fails when another process makes a folder they share just before it does.
     add_custom_target(${target}_presets
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${TAW_STOCK_OUT}/Presets/taw/${P_NAME}"
         COMMAND ${target}_check presets "${TAW_STOCK_OUT}/Presets/taw/${P_NAME}" ${here}/factory.openpresets.json
         COMMAND ${CMAKE_COMMAND} -E make_directory "${TAW_STOCK_OUT}/OpenPresets/taw/${P_NAME}"
         COMMAND ${CMAKE_COMMAND} -E copy ${here}/factory.openpresets.json "${TAW_STOCK_OUT}/OpenPresets/taw/${P_NAME}"

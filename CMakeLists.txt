@@ -147,9 +147,9 @@ if (APPLE)
     target_sources(taw PRIVATE src/TerminalSetup.cpp src/MacFocus.mm)
 endif()
 
-# The audio hub (docs/plan-audio-hub.md): macOS only so far. Off builds taw as it is on
-# Windows, without it (the hub command and page say so).
-option(TAW_WITH_HUB "Build the audio hub (macOS only so far)" ${APPLE})
+# The audio hub (docs/plan-audio-hub.md): macOS only so far, and off unless asked
+# for (-DTAW_WITH_HUB=ON): taw is built without it (the hub command and page say so).
+option(TAW_WITH_HUB "Build the audio hub (macOS only so far)" OFF)
 
 if (APPLE AND TAW_WITH_HUB)
     # The hub's virtual devices: taw.driver, a CoreAudio plug-in ("taw 1" to "taw 4", and the

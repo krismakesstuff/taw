@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- The audio hub (macOS) is no longer in taw's builds. With it running, the Mac's volume keys could
+  stop working on the built-in speakers, and its app devices (taw 1 to taw 4) had no volume of their
+  own. If you installed it, take it out with the taw you have now, before updating (the new one
+  can't): `taw --uninstall-hub`, then `taw --uninstall-driver`, which asks for your password and
+  stops all sound for a moment. Then choose another device in any app that used a taw one. The code
+  is still there: build with `-DTAW_WITH_HUB=ON` to have it.
+
 - Betas: builds of what's coming, marked Pre-release on the Releases page beside the last full
   release. `taw --version` says which one you have (`0.3.0-beta.1`).
 

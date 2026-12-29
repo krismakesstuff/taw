@@ -6146,7 +6146,7 @@ int main (int argc, char** argv)
     // Not a session called hub by mistake (taw ./hub is one).
     if (args.size() == 1 && args[0] == "hub")
     {
-        std::printf ("the audio hub runs on macOS only so far\n");
+        std::printf ("this build of taw has no audio hub\n");
         return 1;
     }
 #endif

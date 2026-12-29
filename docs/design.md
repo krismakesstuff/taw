@@ -1485,8 +1485,8 @@ join it later through virtual devices.
   Song`, `start`, `stop` (`hub` in front is fine, and in a session it's needed). `this` is the
   session here. Channels pair up (one to many spreads, many to one sums, none given: 1-2). A
   taw with no session open joins with no name and gets no routes until one opens.
-- **Without the hub** (Windows so far, or `-DTAW_WITH_HUB=OFF`): the hub command and page say
-  it's macOS only, `taw hub` too (rather than making a session called hub).
+- **Without the hub** (every build unless `-DTAW_WITH_HUB=ON`, macOS only so far): the hub
+  command and page say this build has none, `taw hub` too (rather than making a session called hub).
 - **The hub going away:** sessions hear it, wait for it, and carry on when it's back (same rate
   and block), without choosing the device again.
 - **Tests:** `taw --hubtest` (an engine and server in process, a thread for the interface, two

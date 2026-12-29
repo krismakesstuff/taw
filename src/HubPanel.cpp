@@ -1022,9 +1022,9 @@ void App::handleHubPageKey (const Key& k)
     }
 }
 #else
-Result App::hubCommand (const juce::String&) { return Result::fail ("the hub runs on macOS only so far"); }
-Result App::hubRoute (const juce::String&, bool) { return Result::fail ("the hub runs on macOS only so far"); }
-void App::openHubPage() { say (Result::fail ("the hub runs on macOS only so far")); }
+Result App::hubCommand (const juce::String&) { return Result::fail ("this build of taw has no audio hub"); }
+Result App::hubRoute (const juce::String&, bool) { return Result::fail ("this build of taw has no audio hub"); }
+void App::openHubPage() { say (Result::fail ("this build of taw has no audio hub")); }
 void App::closeHubPage() {}
 void App::handleHubPageKey (const Key&) {}
 void App::openHubInterfacePicker() {}
